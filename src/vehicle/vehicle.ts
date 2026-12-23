@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import type { DriveInput } from "../core/input";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { stepBoost } from "./boost";
+import { NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
 import { createEngineState, stepEngine } from "./engine";
 import type { VehicleTuning } from "./tuning";
 
@@ -40,6 +41,8 @@ export interface VehiclePose {
   latAccel: number;
   /** Sideways sliding speed of the car while on the ground, m/s. */
   slip: number;
+  /** The car is in a held slide (see `drift.ts`), not merely sliding. */
+  drifting: boolean;
   /** Nothing touches the ground: neither the wheels nor the bodywork. */
   airborne: boolean;
   /** Number of landings since creation. A change means the car touched down on this tick. */
@@ -84,8 +87,6 @@ const MAX_SUSPENSION_FORCE = 200_000;
 const MIN_JUMP_SECONDS = 0.3;
 /** Y of the car's up axis above which a landing counts as clean (about 23 degrees of tilt). */
 const CLEAN_LANDING_UPRIGHTNESS = 0.92;
-/** Slides only count as drifts above this forward speed, so parking manoeuvres earn nothing. */
-const MIN_DRIFT_SPEED = 10;
 /** Engine speed at full reverse speed, as a fraction of redline. */
 const REVERSE_RPM_FRACTION = 0.6;
 /** Boost force tapers to zero over this last fraction of its speed limit, instead of cutting out. */
@@ -158,6 +159,7 @@ function restingPose(tuning: VehicleTuning, position: Vec3): VehiclePose {
     longAccel: 0,
     latAccel: 0,
     slip: 0,
+    drifting: false,
     airborne: false,
     landings: 0,
     landingImpact: 0,
@@ -226,6 +228,8 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   let brakingApplied = 0;
   /** True from the moment the brake is pressed while rolling until it is released. */
   let brakingToStop = false;
+  let drift: DriftState = NO_DRIFT;
+  let driftAngle = 0;
 
   /** Pushes the live-tunable wheel parameters to Rapier. Cheap enough to do every tick. */
   const syncWheelTuning = (input: DriveInput, brakePedal: number): void => {
@@ -239,14 +243,21 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       controller.setWheelMaxSuspensionForce(wheel, MAX_SUSPENSION_FORCE);
       controller.setWheelSideFrictionStiffness(wheel, grip.sideStiffness);
     }
-    const rearGrip = input.handbrake ? grip.rearHandbrake : grip.rear * (1 - brakes.rearGripLoss * brakePedal);
-    for (const wheel of FRONT_WHEELS) controller.setWheelFrictionSlip(wheel, grip.front);
+    // In a drift the throttle is the grip control: power spins the rear tyres and widens the
+    // slide, lifting lets them bite and brings the tail back.
+    const { rearGripLift, rearGripPower, frontGrip } = tuning.drift;
+    const driftRearGrip = rearGripLift + (rearGripPower - rearGripLift) * input.throttle;
+    const gripRearGrip = grip.rear * (1 - brakes.rearGripLoss * brakePedal);
+    const rearGrip = input.handbrake ? grip.rearHandbrake : drift.active ? driftRearGrip : gripRearGrip;
+    const frontDrifting = drift.active && !input.handbrake;
+    for (const wheel of FRONT_WHEELS) controller.setWheelFrictionSlip(wheel, frontDrifting ? frontGrip : grip.front);
     for (const wheel of REAR_WHEELS) controller.setWheelFrictionSlip(wheel, rearGrip);
   };
 
   const applySteering = (steer: number, stepSeconds: number): void => {
     const { maxAngle, speedSensitivity, rate } = tuning.steering;
-    const lock = maxAngle / (1 + Math.abs(forwardSpeed) * speedSensitivity);
+    const speedLock = maxAngle / (1 + Math.abs(forwardSpeed) * speedSensitivity);
+    const lock = drift.active ? Math.min(maxAngle, speedLock * tuning.drift.steerLock) : speedLock;
     steerAngle = moveToward(steerAngle, STEER_RIGHT_SIGN * steer * lock, rate * stepSeconds);
     for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, steerAngle);
   };
@@ -267,12 +278,15 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
 
   const applyDrivetrain = (input: DriveInput, brakePedal: number, reversing: boolean, stepSeconds: number): void => {
     const { brakes } = tuning;
-    const throttle = brakePedal > 0 || input.handbrake || reversing ? 0 : input.throttle;
+    // Rapier ignores the brake on a wheel with engine force, so the handbrake cannot brake and
+    // drive at once. In a drift it only breaks the rear tyres loose and the engine keeps pulling;
+    // anywhere else it brakes the rear axle and cuts the drive.
+    const handbraking = input.handbrake && !drift.active;
+    const throttle = brakePedal > 0 || handbraking || reversing ? 0 : input.throttle;
     const step = stepEngine(engine, forwardSpeed, throttle, tuning.engine, stepSeconds);
     engine = step.state;
 
     const { reverseForce, reverseTopSpeed, idleRpm, redlineRpm } = tuning.engine;
-    // Rapier ignores the brake on a wheel with engine force, so the handbrake must cut the drive.
     const reverseDrive = input.handbrake ? 0 : -reverseForce * input.brake * speedFade(forwardSpeed, reverseTopSpeed);
     const driveForce = reversing ? reverseDrive : step.force;
     // The gearbox only models forward gears: reverse gets its own rev read-out from road speed.
@@ -280,17 +294,17 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     rpm = reversing ? idleRpm + (redlineRpm - idleRpm) * reverseRevs : engine.rpm;
     gear = reversing ? REVERSE_GEAR : engine.gear + 1;
     throttleApplied = reversing ? input.brake : throttle;
-    brakingApplied = input.handbrake ? 1 : brakePedal;
+    brakingApplied = handbraking ? 1 : brakePedal;
 
     // Rapier takes brakes as an impulse per step and ignores them on a wheel with engine force.
     const pedalForce = brakes.force * brakePedal;
     // Engine braking belongs to a lifted throttle only: on the limiter or during a shift cut the
     // drive force is also zero, and braking there would hold the car below its top speed.
-    const coasting = throttle === 0 && !reversing && pedalForce === 0 && !input.handbrake;
+    const coasting = throttle === 0 && !reversing && pedalForce === 0 && !handbraking;
     const coastImpulse = coasting ? (brakes.coastForce * stepSeconds) / WHEEL_COUNT : 0;
     const frontImpulse = (pedalForce * brakes.frontBias * stepSeconds) / 2 + coastImpulse;
     const rearPedalImpulse = (pedalForce * (1 - brakes.frontBias) * stepSeconds) / 2 + coastImpulse;
-    const rearImpulse = input.handbrake ? (brakes.handbrakeForce * stepSeconds) / 2 : rearPedalImpulse;
+    const rearImpulse = handbraking ? (brakes.handbrakeForce * stepSeconds) / 2 : rearPedalImpulse;
 
     for (const wheel of FRONT_WHEELS) {
       controller.setWheelEngineForce(wheel, 0);
@@ -305,14 +319,14 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   const applyBoost = (input: DriveInput, brakePedal: number, reversing: boolean, stepSeconds: number): void => {
     const grounded = wheelsInContact > 0;
     const limit = tuning.engine.topSpeed * tuning.boost.topSpeedFactor;
-    const canPush = grounded && forwardSpeed < limit && brakePedal === 0 && !reversing && !input.handbrake;
+    const handbraking = input.handbrake && !drift.active;
+    const canPush = grounded && forwardSpeed < limit && brakePedal === 0 && !reversing && !handbraking;
     const step = stepBoost(
       boostCharge,
       {
         requested: input.boost && canPush,
         airborne: airborne && airSeconds >= MIN_JUMP_SECONDS,
-        drifting:
-          grounded && forwardSpeed > MIN_DRIFT_SPEED && Math.abs(lateralSpeed) > tuning.boost.driftSlipSpeed,
+        drifting: grounded && drift.active,
         cleanLanding: cleanLandingPending,
       },
       tuning.boost,
@@ -327,6 +341,44 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     const taper = Math.min(1, Math.max(0, (limit - forwardSpeed) / (limit * BOOST_TAPER)));
     const push = tuning.boost.force * taper * stepSeconds;
     chassis.applyImpulse(scale(rotateVector(chassis.rotation(), LOCAL_FORWARD), push), true);
+  };
+
+  /**
+   * Holds a drift together. Tyres that are sliding give little drive and no stability, so the
+   * body gets both directly: a push along the nose that the throttle meters, and a turning
+   * moment toward the angle the driver is asking for with throttle and steering.
+   */
+  const applyDrift = (input: DriveInput, brakePedal: number, stepSeconds: number): void => {
+    const wasDrifting = drift.active;
+    const grounded = wheelsInContact > 0;
+    const throttle = brakePedal > 0 ? 0 : input.throttle;
+    drift = stepDrift(
+      drift,
+      { handbrake: input.handbrake, steer: input.steer, throttle, forwardSpeed, lateralSpeed, grounded },
+      tuning.drift,
+      stepSeconds,
+    );
+    const angle = slipAngle(forwardSpeed, lateralSpeed);
+    const angleRate = wasDrifting ? (angle - driftAngle) / stepSeconds : 0;
+    driftAngle = angle;
+    if (!drift.active || !grounded) return;
+
+    const { push, pushAtAngle, maxAngle, angleStiffness, angleDamping } = tuning.drift;
+    const rotation = chassis.rotation();
+    if (forwardSpeed < tuning.engine.topSpeed) {
+      const forward = rotateVector(rotation, LOCAL_FORWARD);
+      // The wider the angle, the more speed the tyres scrub off, and the more push it takes to carry it.
+      const force = push * throttle * (1 + pushAtAngle * Math.min(1, Math.abs(angle) / maxAngle));
+      chassis.applyImpulse(scale(forward, force * stepSeconds), true);
+    }
+
+    // While the handbrake is held it is the handbrake that swings the tail: steering the angle
+    // would fight it.
+    if (input.handbrake) return;
+    // Turning left (positive yaw) moves the nose left of the path, which is a positive angle.
+    const target = driftTargetAngle(drift, throttle, input.steer, tuning.drift);
+    const moment = (target - angle) * angleStiffness - angleRate * angleDamping;
+    chassis.applyTorqueImpulse(scale(rotateVector(rotation, LOCAL_UP), moment * stepSeconds), true);
   };
 
   /** Lets the driver trim the car's attitude in the air to set up the landing. */
@@ -413,6 +465,7 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       longAccel,
       latAccel,
       slip: wheelsInContact > 0 ? Math.abs(lateralSpeed) : 0,
+      drifting: drift.active,
       airborne,
       landings,
       landingImpact,
@@ -422,6 +475,7 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   return {
     applyInput(input, stepSeconds) {
       const { brakePedal, reversing } = readPedals(input);
+      applyDrift(input, brakePedal, stepSeconds);
       syncWheelTuning(input, brakePedal);
       applySteering(input.steer, stepSeconds);
       applyDrivetrain(input, brakePedal, reversing, stepSeconds);
@@ -448,6 +502,8 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       throttleApplied = 0;
       brakingApplied = 0;
       brakingToStop = false;
+      drift = NO_DRIFT;
+      driftAngle = 0;
       cleanLandingPending = false;
       // Forget the motion before the teleport, so it is not read as a fall, a landing or a jolt.
       forwardSpeed = 0;

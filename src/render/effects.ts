@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { VehicleTuning } from "../vehicle/tuning";
 import { wheelMounts, type VehiclePose } from "../vehicle/vehicle";
+import { createSkidMarks } from "./skidMarks";
 
 export interface CarEffects {
   /** Add to the scene, not to the car: particles stay where they were emitted. */
@@ -85,7 +86,7 @@ function createFlames(tuning: VehicleTuning): THREE.Group {
 }
 
 /**
- * Landing dust, tyre smoke and boost flames. Everything is driven by the pose alone,
+ * Landing dust, tyre smoke, skid marks and boost flames. Everything is driven by the pose alone,
  * so the same code will draw the effects of a replay.
  */
 export function createCarEffects(tuning: VehicleTuning): CarEffects {
@@ -123,8 +124,9 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
   points.frustumCulled = false;
 
   const flames = createFlames(tuning);
+  const skidMarks = createSkidMarks(REAR_WHEELS.length);
   const object = new THREE.Group();
-  object.add(points, flames);
+  object.add(points, flames, skidMarks.object);
 
   const contact = new THREE.Vector3();
 
@@ -170,6 +172,15 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
     }
   };
 
+  /** Rear tyres leave rubber while the car drifts or slides hard, for as long as they touch the road. */
+  const laySkidMarks = (pose: VehiclePose, car: THREE.Object3D): void => {
+    const sliding = pose.drifting || pose.slip >= SMOKE_SLIP;
+    REAR_WHEELS.forEach((wheel, trail) => {
+      if (sliding && pose.wheels[wheel]?.inContact) skidMarks.lay(trail, wheelContact(pose, car, wheel));
+      else skidMarks.lift(trail);
+    });
+  };
+
   const animateParticles = (frameSeconds: number): void => {
     particles.forEach((particle, index) => {
       const alphaIndex = index * 4 + 3;
@@ -200,6 +211,7 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
       if (seenLandings !== null && pose.landings !== seenLandings) emitLandingDust(pose, car);
       seenLandings = pose.landings;
       emitTyreSmoke(pose, car, frameSeconds);
+      laySkidMarks(pose, car);
       animateParticles(frameSeconds);
 
       flames.visible = pose.boosting;
@@ -218,6 +230,7 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
     clear() {
       for (const particle of particles) particle.life = 0;
       smokeDebt = 0;
+      skidMarks.clear();
     },
   };
 }

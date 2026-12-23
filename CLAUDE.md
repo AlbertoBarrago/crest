@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Crest is a 3D racing game for the browser: TypeScript (strict), Three.js for rendering, Rapier (`@dimforge/rapier3d-compat`, WASM) for physics, Vite, pnpm. All cars, tracks and names are original.
 
-Roadmap: M0 scaffold, M1 handling on a test arena, M1.5 feel (gearbox, boost, air control, camera, effects, synthesised sound) and M2 (spline-based circuit with elevation, banking and jumps) are done. Next: M3 time attack (checkpoints, laps, ghost), M4 cinematic replay, M5 AI opponents, M6 audio, effects and menus.
+Roadmap: M0 scaffold, M1 handling on a test arena, M1.5 feel (gearbox, boost, drift, air control, camera, effects, synthesised sound) and M2 (spline-based circuit with elevation, banking and jumps) are done. Next: M3 time attack (checkpoints, laps, ghost), M4 cinematic replay, M5 AI opponents, M6 audio, effects and menus.
 
 ## Commands
 
@@ -29,7 +29,7 @@ Data flows one way per simulation tick: devices → `DriveInput` → vehicle →
 - **`DriveInput`** (`src/core/input.ts`) is the only thing the vehicle knows about the player. Keyboard and gamepad are mapped by pure functions.
 - **`VehiclePose` is the only thing the presentation knows about the car.** Car view, chase camera, HUD, effects and sound read the pose and nothing else (rpm, gear, boost, accelerations, slip, landings are all in it). The replay (M4) will record poses per tick and feed them to the same code, not re-simulate from inputs: Rapier is not treated as deterministic here. A new effect that needs new information gets a new pose field, never a side channel into the vehicle.
 - **One-off events travel as counters**: `pose.landings` increments on touchdown and consumers compare it with the last value they saw. A boolean "landed this tick" would be missed whenever a frame covers two ticks.
-- **Pure rules beside the vehicle**: `vehicle/engine.ts` (gearbox, rpm, drive force) and `vehicle/boost.ts` (tank drain and refill) are pure step functions with their own tests; `vehicle.ts` only orchestrates them around Rapier.
+- **Pure rules beside the vehicle**: `vehicle/engine.ts` (gearbox, rpm, drive force), `vehicle/boost.ts` (tank drain and refill) and `vehicle/drift.ts` (when a slide is a drift, and the angle the driver is asking for) are pure step functions with their own tests; `vehicle.ts` only orchestrates them around Rapier.
 - **Simulation is renderer-free**: `src/physics` and `src/vehicle` never import Three.js and use the plain `Vec3`/`Quat` shapes of `src/physics/math.ts`. That is what lets `vehicle.test.ts` drive the real car headless in Node. Keep it that way.
 - **One source of truth for geometry**: a `Level` (`src/level/level.ts`) is plain data: ground, static boxes, an optional `Track`, a spawn. `physics/world.ts` builds colliders from it and `render/scene.ts` builds meshes from it, both through the same `buildTrackMesh` output. Never give the renderer geometry the physics does not have, except scenery that is deliberately not solid (trees).
 - **The track is its stations**: `track/track.ts` turns a hand-authored definition (control points, banks, jumps) into evenly spaced stations with a full frame each (`forward`, `left`, `up`). Distance along the lap is `index * spacing`. Mesh, collider and scenery come from the stations, and lap progress, the racing line and replay cameras (M3 to M5) must too. `track/lap.test.ts` holds a minimal driver that laps the circuit headless: it is the regression test for "the track is drivable" and the seed of the AI.
@@ -39,6 +39,7 @@ Data flows one way per simulation tick: devices → `DriveInput` → vehicle →
 ## Conventions that are easy to get wrong
 
 - Axes: +Y up, +Z forward, so the car's right is **-X** and its left is +X. `DriveInput.steer` is +1 for right, `DriveInput.pitch` is +1 for nose down.
+- A drift is a state, not a reading of the slide (`pose.drifting`): a handbrake flick in a corner starts it, and while it lasts the vehicle steers the body toward an angle set by throttle and steering instead of leaving it to the tyre model, which cannot hold a slide. Slip angle is signed, positive with the nose left of the path.
 - Squat, dive and body roll are cosmetic (`render/carView.ts` leans the bodywork from the pose accelerations). The physics chassis is kept stiff on purpose: do not soften it to get visible weight transfer.
 - Wheel order everywhere: front left, front right, rear left, rear right.
 - Track frames follow the car's convention: `left = up x forward`, a positive `bank` lowers the left edge, mesh rows run left to right and triangles wind to face up.
