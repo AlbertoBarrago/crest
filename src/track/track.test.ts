@@ -1,0 +1,186 @@
+import { describe, expect, it } from "vitest";
+import type { Vec3 } from "../physics/math";
+import { CIRCUIT } from "./circuit";
+import { buildTrackMesh, type MeshData } from "./mesh";
+import { buildTrack, type TrackDefinition } from "./track";
+
+const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+
+/** A flat square with rounded corners, 100 m a side. */
+const SQUARE: TrackDefinition = {
+  width: 10,
+  jumps: [],
+  points: [
+    { x: 0, y: 0, z: 0 },
+    { x: 0, y: 0, z: 100 },
+    { x: 100, y: 0, z: 100 },
+    { x: 100, y: 0, z: 0 },
+  ],
+};
+
+/** Y component of the normal of every triangle, from its winding. */
+const triangleNormalsY = (mesh: MeshData): number[] => {
+  const vertex = (index: number): Vec3 => ({
+    x: mesh.positions[index * 3] ?? 0,
+    y: mesh.positions[index * 3 + 1] ?? 0,
+    z: mesh.positions[index * 3 + 2] ?? 0,
+  });
+  const normals: number[] = [];
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const [a, b, c] = [vertex(mesh.indices[i] ?? 0), vertex(mesh.indices[i + 1] ?? 0), vertex(mesh.indices[i + 2] ?? 0)];
+    const [ux, uz, vx, vz] = [b.x - a.x, b.z - a.z, c.x - a.x, c.z - a.z];
+    normals.push(uz * vx - ux * vz);
+  }
+  return normals;
+};
+
+describe("buildTrack", () => {
+  const track = buildTrack(SQUARE);
+
+  it("rejects a jump with no run-up or no landing slope", () => {
+    const jump = { point: 0, offset: 0, runUp: 10, rise: 1, fall: 0 };
+    expect(() => buildTrack({ ...SQUARE, jumps: [jump] })).toThrow();
+  });
+
+  it("spaces the stations evenly around a closed loop", () => {
+    const { stations, spacing, length } = track;
+    expect(spacing).toBeGreaterThan(1.5);
+    expect(spacing).toBeLessThan(2.5);
+    expect(stations.length * spacing).toBeCloseTo(length);
+    stations.forEach((station, index) => {
+      const next = stations[(index + 1) % stations.length];
+      if (!next) throw new Error("missing station");
+      expect(distance(station.position, next.position)).toBeGreaterThan(spacing * 0.9);
+      expect(distance(station.position, next.position)).toBeLessThan(spacing * 1.1);
+    });
+  });
+
+  it("passes through its control points and reports where they are along the lap", () => {
+    SQUARE.points.forEach((point, index) => {
+      const at = Math.round((track.pointDistances[index] ?? 0) / track.spacing) % track.stations.length;
+      expect(distance(track.stations[at]?.position ?? { x: 9, y: 9, z: 9 }, point)).toBeLessThan(track.spacing);
+    });
+  });
+
+  it("gives every station a right-handed frame with +X as left when heading +Z", () => {
+    for (const { forward, left, up } of track.stations) {
+      expect(Math.hypot(forward.x, forward.y, forward.z)).toBeCloseTo(1);
+      expect(Math.hypot(left.x, left.y, left.z)).toBeCloseTo(1);
+      expect(dot(forward, left)).toBeCloseTo(0);
+      expect(up.y).toBeGreaterThan(0.9);
+    }
+    const start = track.stations[0];
+    expect(start?.forward.z).toBeGreaterThan(0.6);
+    expect(start?.left.x).toBeGreaterThan(0.6);
+  });
+
+  it("lowers the left edge for a positive bank", () => {
+    const banked = buildTrack({ ...SQUARE, points: SQUARE.points.map((point) => ({ ...point, bank: 0.2 })) });
+    for (const station of banked.stations) expect(station.left.y).toBeCloseTo(-Math.sin(0.2));
+  });
+
+  it("raises a jump to its full height at the lip and returns to the road after the fall", () => {
+    const jump = { point: 0, offset: 20, runUp: 10, rise: 2, fall: 30 };
+    const jumped = buildTrack({ ...SQUARE, jumps: [jump] });
+    const heightAt = (metres: number): number =>
+      jumped.stations[Math.round(metres / jumped.spacing)]?.position.y ?? Number.NaN;
+
+    expect(heightAt(18)).toBeCloseTo(0);
+    expect(heightAt(25)).toBeCloseTo(1, 0);
+    expect(heightAt(30)).toBeGreaterThan(1.7);
+    expect(heightAt(45)).toBeLessThan(1.5);
+    expect(heightAt(62)).toBeCloseTo(0);
+  });
+});
+
+describe("buildTrackMesh", () => {
+  const track = buildTrack(SQUARE);
+  const mesh = buildTrackMesh(track);
+
+  it("makes a road as wide as the track, with every triangle facing up", () => {
+    const normals = triangleNormalsY(mesh.road);
+    expect(normals.length).toBe(track.stations.length * 4);
+    expect(Math.min(...normals.map(Math.abs))).toBeGreaterThan(1e-6);
+    expect(Math.min(...normals)).toBeGreaterThan(0);
+
+    const left = { x: mesh.road.positions[0] ?? 0, y: mesh.road.positions[1] ?? 0, z: mesh.road.positions[2] ?? 0 };
+    const right = { x: mesh.road.positions[6] ?? 0, y: mesh.road.positions[7] ?? 0, z: mesh.road.positions[8] ?? 0 };
+    expect(distance(left, right)).toBeCloseTo(track.width);
+  });
+
+  it("drops the shoulders to the ground, facing up, outside the road", () => {
+    expect(Math.min(...triangleNormalsY(mesh.shoulders))).toBeGreaterThan(0);
+    const heights = Array.from(mesh.shoulders.positions).filter((_, index) => index % 3 === 1);
+    expect(Math.min(...heights)).toBe(0);
+  });
+
+  it("runs the texture forward all the way round, ending the lap at the lap length", () => {
+    const along = Array.from(mesh.road.uvs).filter((_, index) => index % 2 === 1);
+    const rows = along.filter((_, index) => index % 3 === 0);
+
+    expect(rows[0]).toBe(0);
+    expect(rows[rows.length - 1]).toBeCloseTo(track.length);
+    rows.slice(1).forEach((distanceAlong, index) => {
+      expect(distanceAlong - (rows[index] ?? 0)).toBeCloseTo(track.spacing);
+    });
+  });
+
+  it("only references vertices that exist", () => {
+    for (const part of [mesh.road, mesh.shoulders]) {
+      expect(Math.max(...part.indices)).toBeLessThan(part.positions.length / 3);
+    }
+  });
+});
+
+describe("the circuit", () => {
+  const track = buildTrack(CIRCUIT);
+  const count = track.stations.length;
+
+  it("is a lap of between one and two and a half kilometres", () => {
+    expect(track.length).toBeGreaterThan(1000);
+    expect(track.length).toBeLessThan(2500);
+  });
+
+  it("never comes close enough to itself for two stretches of road to overlap", () => {
+    // Stations more than 60 m apart along the lap must be more than a road width apart in space.
+    const gap = Math.ceil(60 / track.spacing);
+    let closest = Infinity;
+    for (let a = 0; a < count; a++) {
+      for (let b = a + gap; b < count; b++) {
+        if (count - b + a < gap) continue;
+        const [first, second] = [track.stations[a], track.stations[b]];
+        if (first && second) closest = Math.min(closest, distance(first.position, second.position));
+      }
+    }
+    expect(closest).toBeGreaterThan(track.width * 2);
+  });
+
+  it("has no corner tighter than 30 m of radius", () => {
+    let tightest = Infinity;
+    for (let index = 0; index < count; index++) {
+      const here = track.stations[index];
+      const ahead = track.stations[(index + 5) % count];
+      if (!here || !ahead) continue;
+      // Headings on the horizontal plane: the pitch change over a jump is not a corner.
+      const heading = Math.atan2(here.forward.x, here.forward.z);
+      const headingAhead = Math.atan2(ahead.forward.x, ahead.forward.z);
+      const turn = Math.abs(Math.atan2(Math.sin(headingAhead - heading), Math.cos(headingAhead - heading)));
+      if (turn > 1e-6) tightest = Math.min(tightest, (5 * track.spacing) / turn);
+    }
+    expect(tightest).toBeGreaterThan(30);
+  });
+
+  it("stays above the ground everywhere", () => {
+    const lowestEdge = Math.min(
+      ...track.stations.map(({ position, left }) => position.y - Math.abs(left.y) * (track.width / 2)),
+    );
+    expect(lowestEdge).toBeGreaterThan(0);
+  });
+
+  it("starts heading +Z, the way the car spawns", () => {
+    // Within about one degree: the car spawns with no rotation.
+    expect(track.stations[0]?.forward.z).toBeGreaterThan(0.9998);
+    expect(Math.abs(track.stations[3]?.position.x ?? 1)).toBeLessThan(0.05);
+  });
+});
