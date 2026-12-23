@@ -1,0 +1,481 @@
+import RAPIER from "@dimforge/rapier3d-compat";
+import type { DriveInput } from "../core/input";
+import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
+import { stepBoost } from "./boost";
+import { createEngineState, stepEngine } from "./engine";
+import type { VehicleTuning } from "./tuning";
+
+export interface WheelPose {
+  /** Current spring length: the wheel centre sits this far below its mount. */
+  suspensionLength: number;
+  /** Steering angle around the chassis up axis, radians. */
+  steering: number;
+  /** Accumulated rolling angle around the axle, radians. */
+  spin: number;
+  inContact: boolean;
+}
+
+/**
+ * Everything needed to draw and hear the car at one tick. The renderer, the HUD, the effects and
+ * the sound read only this, so a recorded list of poses is a complete replay.
+ */
+export interface VehiclePose {
+  position: Vec3;
+  rotation: Quat;
+  /** Order: front left, front right, rear left, rear right. */
+  wheels: WheelPose[];
+  /** Signed speed along the car's forward axis, m/s. */
+  speed: number;
+  rpm: number;
+  /** 1-based forward gear, or -1 in reverse. */
+  gear: number;
+  /** Pedal positions as applied to the car, 0..1. `braking` includes the handbrake. */
+  throttle: number;
+  braking: number;
+  boosting: boolean;
+  /** Boost tank level, 0..1. */
+  boostCharge: number;
+  /** Smoothed acceleration along the forward axis and toward the car's left, m/s^2. Fades to zero in the air. */
+  longAccel: number;
+  latAccel: number;
+  /** Sideways sliding speed of the car while on the ground, m/s. */
+  slip: number;
+  /** Nothing touches the ground: neither the wheels nor the bodywork. */
+  airborne: boolean;
+  /** Number of landings since creation. A change means the car touched down on this tick. */
+  landings: number;
+  /** Downward speed at the latest landing, m/s. */
+  landingImpact: number;
+}
+
+export interface Vehicle {
+  /** Turns the driving command into wheel forces. Call before stepping the world. */
+  applyInput(input: DriveInput, stepSeconds: number): void;
+  /** Records the pose produced by the world step. Call right after stepping the world. */
+  capturePose(): void;
+  /** Puts the car back on its wheels at the spawn point. */
+  reset(): void;
+  /** Pose at the previous and at the latest tick, for render interpolation. */
+  readonly previousPose: VehiclePose;
+  readonly currentPose: VehiclePose;
+  /** Signed speed along the car's forward axis, m/s. */
+  readonly forwardSpeed: number;
+  /** Number of wheels touching the ground at the latest tick. */
+  readonly wheelsInContact: number;
+}
+
+const WHEEL_COUNT = 4;
+const FRONT_WHEELS = [0, 1] as const;
+const REAR_WHEELS = [2, 3] as const;
+
+const LOCAL_FORWARD: Vec3 = { x: 0, y: 0, z: 1 };
+const LOCAL_UP: Vec3 = { x: 0, y: 1, z: 0 };
+const LOCAL_LEFT: Vec3 = { x: 1, y: 0, z: 0 };
+const IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
+const REVERSE_GEAR = -1;
+
+/** Rapier turns the wheels counter-clockwise (seen from above) for positive angles: that is a left turn. */
+const STEER_RIGHT_SIGN = -1;
+/** Below this forward speed the car counts as stopped for engaging reverse. */
+const REVERSE_ENGAGE_SPEED = 1;
+/** Rapier clamps each spring to this force. The default is too low for a 1200 kg car landing a jump. */
+const MAX_SUSPENSION_FORCE = 200_000;
+/** Shorter hops than this are bumps, not jumps: they earn no boost and no landing bonus. */
+const MIN_JUMP_SECONDS = 0.3;
+/** Y of the car's up axis above which a landing counts as clean (about 23 degrees of tilt). */
+const CLEAN_LANDING_UPRIGHTNESS = 0.92;
+/** Slides only count as drifts above this forward speed, so parking manoeuvres earn nothing. */
+const MIN_DRIFT_SPEED = 10;
+/** Engine speed at full reverse speed, as a fraction of redline. */
+const REVERSE_RPM_FRACTION = 0.6;
+/** Boost force tapers to zero over this last fraction of its speed limit, instead of cutting out. */
+const BOOST_TAPER = 0.05;
+/** Per-tick blend of the acceleration read-outs, which are too noisy to show raw. */
+const ACCEL_SMOOTHING = 0.15;
+
+/** Wheel mount points in chassis space. +X is the car's left because +Z is forward. */
+export function wheelMounts(tuning: VehicleTuning): Vec3[] {
+  const { halfTrack, halfWheelbase, mountHeight } = tuning.wheels;
+  return [
+    { x: halfTrack, y: mountHeight, z: halfWheelbase },
+    { x: -halfTrack, y: mountHeight, z: halfWheelbase },
+    { x: halfTrack, y: mountHeight, z: -halfWheelbase },
+    { x: -halfTrack, y: mountHeight, z: -halfWheelbase },
+  ];
+}
+
+const moveToward = (current: number, target: number, maxDelta: number): number =>
+  current + Math.max(-maxDelta, Math.min(maxDelta, target - current));
+
+/** Fraction of a force still available at `speed`, fading to zero at `limit`. */
+const speedFade = (speed: number, limit: number): number => Math.max(0, 1 - (speed / limit) ** 2);
+
+const scale = (v: Vec3, factor: number): Vec3 => ({ x: v.x * factor, y: v.y * factor, z: v.z * factor });
+
+function createChassis(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3): RAPIER.Collider {
+  const { mass, halfWidth, halfHeight, halfLength, centerOfMassDrop } = tuning.chassis;
+  const body = world.createRigidBody(
+    RAPIER.RigidBodyDesc.dynamic().setTranslation(spawn.x, spawn.y, spawn.z).setCanSleep(false),
+  );
+
+  // Inertia of a solid box. The height is padded to a full car body: the collision box is only
+  // the floor pan, and its real inertia would make the car roll and pitch far too eagerly.
+  const width = halfWidth * 2;
+  const height = Math.max(halfHeight * 2, 1.2);
+  const length = halfLength * 2;
+  const inertia = {
+    x: (mass / 12) * (height ** 2 + length ** 2),
+    y: (mass / 12) * (width ** 2 + length ** 2),
+    z: (mass / 12) * (width ** 2 + height ** 2),
+  };
+
+  return world.createCollider(
+    RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight, halfLength)
+      .setMassProperties(mass, { x: 0, y: -centerOfMassDrop, z: 0 }, inertia, IDENTITY)
+      .setFriction(0.3)
+      .setRestitution(0),
+    body,
+  );
+}
+
+function restingPose(tuning: VehicleTuning, position: Vec3): VehiclePose {
+  return {
+    position: { ...position },
+    rotation: { ...IDENTITY },
+    wheels: Array.from({ length: WHEEL_COUNT }, () => ({
+      suspensionLength: tuning.suspension.restLength,
+      steering: 0,
+      spin: 0,
+      inContact: false,
+    })),
+    speed: 0,
+    rpm: tuning.engine.idleRpm,
+    gear: 1,
+    throttle: 0,
+    braking: 0,
+    boosting: false,
+    boostCharge: tuning.boost.startCharge,
+    longAccel: 0,
+    latAccel: 0,
+    slip: 0,
+    airborne: false,
+    landings: 0,
+    landingImpact: 0,
+  };
+}
+
+/**
+ * Creates a rear-wheel-drive car on Rapier's raycast vehicle controller: the chassis is one rigid
+ * body and each wheel is a ray with a spring, which keeps the car stable at speed and over jumps.
+ */
+export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3): Vehicle {
+  const chassisCollider = createChassis(world, tuning, spawn);
+  const chassis = chassisCollider.parent();
+  if (!chassis) throw new Error("The chassis collider was created without a rigid body");
+  const controller = world.createVehicleController(chassis);
+  controller.indexUpAxis = 1;
+  controller.setIndexForwardAxis = 2;
+
+  const suspensionDirection = { x: 0, y: -1, z: 0 };
+  // The axle must point to the car's right for a positive engine force to push the car forward
+  // (covered by the "accelerates forward along +Z" test).
+  const axle = { x: -1, y: 0, z: 0 };
+  for (const mount of wheelMounts(tuning)) {
+    controller.addWheel(mount, suspensionDirection, axle, tuning.suspension.restLength, tuning.wheels.radius);
+  }
+
+  // The suspension rays start inside the chassis box and must not hit it.
+  const ignoreOwnChassis = (collider: RAPIER.Collider): boolean => collider.parent()?.handle !== chassis.handle;
+
+  /** True when the bodywork itself rests on something: a car on its roof is not flying. */
+  const bodyworkTouching = (): boolean => {
+    let touching = false;
+    world.contactPairsWith(chassisCollider, (other) => {
+      world.contactPair(chassisCollider, other, (manifold) => {
+        if (manifold.numContacts() > 0) touching = true;
+      });
+    });
+    return touching;
+  };
+
+  let previousPose = restingPose(tuning, spawn);
+  let currentPose = restingPose(tuning, spawn);
+
+  // Motion read back from the physics after each step.
+  let forwardSpeed = 0;
+  let lateralSpeed = 0;
+  let verticalSpeed = 0;
+  let uprightness = 1;
+  let wheelsInContact = 0;
+  let airborne = false;
+  let airSeconds = 0;
+  let longAccel = 0;
+  let latAccel = 0;
+  let landings = 0;
+  let landingImpact = 0;
+  let cleanLandingPending = false;
+
+  // Driver-side state carried between ticks.
+  let steerAngle = 0;
+  let engine = createEngineState(tuning.engine);
+  let rpm = tuning.engine.idleRpm;
+  let boostCharge = tuning.boost.startCharge;
+  let boosting = false;
+  let gear = 1;
+  let throttleApplied = 0;
+  let brakingApplied = 0;
+  /** True from the moment the brake is pressed while rolling until it is released. */
+  let brakingToStop = false;
+
+  /** Pushes the live-tunable wheel parameters to Rapier. Cheap enough to do every tick. */
+  const syncWheelTuning = (input: DriveInput, brakePedal: number): void => {
+    const { suspension, grip, brakes } = tuning;
+    for (let wheel = 0; wheel < WHEEL_COUNT; wheel++) {
+      controller.setWheelSuspensionRestLength(wheel, suspension.restLength);
+      controller.setWheelMaxSuspensionTravel(wheel, suspension.maxTravel);
+      controller.setWheelSuspensionStiffness(wheel, suspension.stiffness);
+      controller.setWheelSuspensionCompression(wheel, suspension.compressionDamping);
+      controller.setWheelSuspensionRelaxation(wheel, suspension.relaxationDamping);
+      controller.setWheelMaxSuspensionForce(wheel, MAX_SUSPENSION_FORCE);
+      controller.setWheelSideFrictionStiffness(wheel, grip.sideStiffness);
+    }
+    const rearGrip = input.handbrake ? grip.rearHandbrake : grip.rear * (1 - brakes.rearGripLoss * brakePedal);
+    for (const wheel of FRONT_WHEELS) controller.setWheelFrictionSlip(wheel, grip.front);
+    for (const wheel of REAR_WHEELS) controller.setWheelFrictionSlip(wheel, rearGrip);
+  };
+
+  const applySteering = (steer: number, stepSeconds: number): void => {
+    const { maxAngle, speedSensitivity, rate } = tuning.steering;
+    const lock = maxAngle / (1 + Math.abs(forwardSpeed) * speedSensitivity);
+    steerAngle = moveToward(steerAngle, STEER_RIGHT_SIGN * steer * lock, rate * stepSeconds);
+    for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, steerAngle);
+  };
+
+  /**
+   * Decides what the brake pedal means on this tick. A stop under braking holds the car still:
+   * reverse only engages once the pedal has been released and pressed again, so a hard stop
+   * never ends with the car lurching backwards.
+   */
+  const readPedals = (input: DriveInput): { brakePedal: number; reversing: boolean } => {
+    if (input.brake === 0) brakingToStop = false;
+    else if (forwardSpeed >= REVERSE_ENGAGE_SPEED) brakingToStop = true;
+
+    const stopped = forwardSpeed < REVERSE_ENGAGE_SPEED;
+    const reversing = input.brake > 0 && input.throttle === 0 && stopped && !brakingToStop;
+    return { brakePedal: reversing ? 0 : input.brake, reversing };
+  };
+
+  const applyDrivetrain = (input: DriveInput, brakePedal: number, reversing: boolean, stepSeconds: number): void => {
+    const { brakes } = tuning;
+    const throttle = brakePedal > 0 || input.handbrake || reversing ? 0 : input.throttle;
+    const step = stepEngine(engine, forwardSpeed, throttle, tuning.engine, stepSeconds);
+    engine = step.state;
+
+    const { reverseForce, reverseTopSpeed, idleRpm, redlineRpm } = tuning.engine;
+    // Rapier ignores the brake on a wheel with engine force, so the handbrake must cut the drive.
+    const reverseDrive = input.handbrake ? 0 : -reverseForce * input.brake * speedFade(forwardSpeed, reverseTopSpeed);
+    const driveForce = reversing ? reverseDrive : step.force;
+    // The gearbox only models forward gears: reverse gets its own rev read-out from road speed.
+    const reverseRevs = Math.min(1, Math.abs(forwardSpeed) / reverseTopSpeed) * REVERSE_RPM_FRACTION;
+    rpm = reversing ? idleRpm + (redlineRpm - idleRpm) * reverseRevs : engine.rpm;
+    gear = reversing ? REVERSE_GEAR : engine.gear + 1;
+    throttleApplied = reversing ? input.brake : throttle;
+    brakingApplied = input.handbrake ? 1 : brakePedal;
+
+    // Rapier takes brakes as an impulse per step and ignores them on a wheel with engine force.
+    const pedalForce = brakes.force * brakePedal;
+    // Engine braking belongs to a lifted throttle only: on the limiter or during a shift cut the
+    // drive force is also zero, and braking there would hold the car below its top speed.
+    const coasting = throttle === 0 && !reversing && pedalForce === 0 && !input.handbrake;
+    const coastImpulse = coasting ? (brakes.coastForce * stepSeconds) / WHEEL_COUNT : 0;
+    const frontImpulse = (pedalForce * brakes.frontBias * stepSeconds) / 2 + coastImpulse;
+    const rearPedalImpulse = (pedalForce * (1 - brakes.frontBias) * stepSeconds) / 2 + coastImpulse;
+    const rearImpulse = input.handbrake ? (brakes.handbrakeForce * stepSeconds) / 2 : rearPedalImpulse;
+
+    for (const wheel of FRONT_WHEELS) {
+      controller.setWheelEngineForce(wheel, 0);
+      controller.setWheelBrake(wheel, frontImpulse);
+    }
+    for (const wheel of REAR_WHEELS) {
+      controller.setWheelEngineForce(wheel, driveForce / 2);
+      controller.setWheelBrake(wheel, rearImpulse);
+    }
+  };
+
+  const applyBoost = (input: DriveInput, brakePedal: number, reversing: boolean, stepSeconds: number): void => {
+    const grounded = wheelsInContact > 0;
+    const limit = tuning.engine.topSpeed * tuning.boost.topSpeedFactor;
+    const canPush = grounded && forwardSpeed < limit && brakePedal === 0 && !reversing && !input.handbrake;
+    const step = stepBoost(
+      boostCharge,
+      {
+        requested: input.boost && canPush,
+        airborne: airborne && airSeconds >= MIN_JUMP_SECONDS,
+        drifting:
+          grounded && forwardSpeed > MIN_DRIFT_SPEED && Math.abs(lateralSpeed) > tuning.boost.driftSlipSpeed,
+        cleanLanding: cleanLandingPending,
+      },
+      tuning.boost,
+      stepSeconds,
+    );
+    cleanLandingPending = false;
+    boostCharge = step.charge;
+    boosting = step.active;
+    if (!boosting) return;
+
+    // Pushes the body directly instead of going through the tyres: boost must not turn into wheelspin.
+    const taper = Math.min(1, Math.max(0, (limit - forwardSpeed) / (limit * BOOST_TAPER)));
+    const push = tuning.boost.force * taper * stepSeconds;
+    chassis.applyImpulse(scale(rotateVector(chassis.rotation(), LOCAL_FORWARD), push), true);
+  };
+
+  /** Lets the driver trim the car's attitude in the air to set up the landing. */
+  const applyAirControl = (input: DriveInput, stepSeconds: number): void => {
+    if (!airborne) return;
+    const { pitchTorque, yawTorque } = tuning.air;
+    // Positive rotation around +X (the car's left) lowers the nose; around +Y it turns left.
+    const local = { x: input.pitch * pitchTorque, y: -input.steer * yawTorque, z: 0 };
+    chassis.applyTorqueImpulse(scale(rotateVector(chassis.rotation(), local), stepSeconds), true);
+  };
+
+  const applyAero = (stepSeconds: number): void => {
+    const { drag, downforce, airAngularDamping } = tuning.aero;
+    const velocity = chassis.linvel();
+    const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
+    chassis.applyImpulse(scale(velocity, -drag * speed * stepSeconds), true);
+
+    const grounded = wheelsInContact > 0;
+    if (grounded) {
+      const up = rotateVector(chassis.rotation(), LOCAL_UP);
+      chassis.applyImpulse(scale(up, -downforce * forwardSpeed ** 2 * stepSeconds), true);
+    }
+    chassis.setAngularDamping(grounded ? 0 : airAngularDamping);
+  };
+
+  /** Reads the body's motion after a step and tracks jumps and landings. */
+  const readMotion = (rotation: Quat, contacts: number): void => {
+    const stepSeconds = world.timestep;
+    const velocity = chassis.linvel();
+    const speedBefore = forwardSpeed;
+    const fallSpeedBefore = -verticalSpeed;
+
+    forwardSpeed = dot(velocity, rotateVector(rotation, LOCAL_FORWARD));
+    lateralSpeed = dot(velocity, rotateVector(rotation, LOCAL_LEFT));
+    verticalSpeed = velocity.y;
+    const up = rotateVector(rotation, LOCAL_UP);
+    uprightness = up.y;
+
+    const wasAirborne = airborne;
+    wheelsInContact = contacts;
+    airborne = contacts === 0 && !bodyworkTouching();
+    if (airborne) {
+      airSeconds += stepSeconds;
+    } else {
+      if (wasAirborne && airSeconds >= MIN_JUMP_SECONDS) {
+        landings += 1;
+        landingImpact = Math.max(0, fallSpeedBefore);
+        // Wheels first: hitting a wall with the bodywork ends the jump but earns nothing.
+        cleanLandingPending = contacts > 0 && uprightness > CLEAN_LANDING_UPRIGHTNESS;
+      }
+      airSeconds = 0;
+    }
+
+    const grounded = contacts > 0;
+    const yawRate = dot(chassis.angvel(), up);
+    const rawLong = grounded ? (forwardSpeed - speedBefore) / stepSeconds : 0;
+    const rawLat = grounded ? yawRate * forwardSpeed : 0;
+    longAccel += (rawLong - longAccel) * ACCEL_SMOOTHING;
+    latAccel += (rawLat - latAccel) * ACCEL_SMOOTHING;
+  };
+
+  const readPose = (): VehiclePose => {
+    const position = chassis.translation();
+    const rotation = chassis.rotation();
+    const wheels = Array.from({ length: WHEEL_COUNT }, (_, wheel) => ({
+      suspensionLength: controller.wheelSuspensionLength(wheel) ?? tuning.suspension.restLength,
+      steering: controller.wheelSteering(wheel) ?? 0,
+      spin: controller.wheelRotation(wheel) ?? 0,
+      inContact: controller.wheelIsInContact(wheel),
+    }));
+    readMotion(rotation, wheels.filter((wheel) => wheel.inContact).length);
+
+    return {
+      position: { x: position.x, y: position.y, z: position.z },
+      rotation: { x: rotation.x, y: rotation.y, z: rotation.z, w: rotation.w },
+      wheels,
+      speed: forwardSpeed,
+      rpm,
+      gear,
+      throttle: throttleApplied,
+      braking: brakingApplied,
+      boosting,
+      boostCharge,
+      longAccel,
+      latAccel,
+      slip: wheelsInContact > 0 ? Math.abs(lateralSpeed) : 0,
+      airborne,
+      landings,
+      landingImpact,
+    };
+  };
+
+  return {
+    applyInput(input, stepSeconds) {
+      const { brakePedal, reversing } = readPedals(input);
+      syncWheelTuning(input, brakePedal);
+      applySteering(input.steer, stepSeconds);
+      applyDrivetrain(input, brakePedal, reversing, stepSeconds);
+      applyBoost(input, brakePedal, reversing, stepSeconds);
+      applyAirControl(input, stepSeconds);
+      applyAero(stepSeconds);
+      controller.updateVehicle(stepSeconds, undefined, undefined, ignoreOwnChassis);
+    },
+    capturePose() {
+      previousPose = currentPose;
+      currentPose = readPose();
+    },
+    reset() {
+      chassis.setTranslation(spawn, true);
+      chassis.setRotation(IDENTITY, true);
+      chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      steerAngle = 0;
+      engine = createEngineState(tuning.engine);
+      rpm = tuning.engine.idleRpm;
+      boostCharge = tuning.boost.startCharge;
+      boosting = false;
+      gear = 1;
+      throttleApplied = 0;
+      brakingApplied = 0;
+      brakingToStop = false;
+      cleanLandingPending = false;
+      // Forget the motion before the teleport, so it is not read as a fall, a landing or a jolt.
+      forwardSpeed = 0;
+      verticalSpeed = 0;
+      airborne = false;
+      airSeconds = 0;
+      longAccel = 0;
+      latAccel = 0;
+      lateralSpeed = 0;
+      wheelsInContact = 0;
+      for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, 0);
+      // The controller still holds wheel contacts from the old position until its next update, so
+      // the pose is rebuilt at rest instead of read back. Both poses jump together, otherwise the
+      // renderer would sweep the car across the arena. Landings are a running count and survive.
+      currentPose = { ...restingPose(tuning, spawn), landings, landingImpact };
+      previousPose = currentPose;
+    },
+    get previousPose() {
+      return previousPose;
+    },
+    get currentPose() {
+      return currentPose;
+    },
+    get forwardSpeed() {
+      return forwardSpeed;
+    },
+    get wheelsInContact() {
+      return wheelsInContact;
+    },
+  };
+}

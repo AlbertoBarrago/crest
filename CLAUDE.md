@@ -1,0 +1,47 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Crest is a 3D racing game for the browser: TypeScript (strict), Three.js for rendering, Rapier (`@dimforge/rapier3d-compat`, WASM) for physics, Vite, pnpm. All cars, tracks and names are original.
+
+Roadmap: M0 scaffold, M1 handling on a test arena and M1.5 feel (gearbox, boost, air control, camera, effects, synthesised sound) are done. Next: M2 spline-based track with elevation and jumps, M3 time attack (checkpoints, laps, ghost), M4 cinematic replay, M5 AI opponents, M6 audio, effects and menus.
+
+## Commands
+
+```sh
+pnpm dev                 # Vite dev server
+pnpm typecheck           # tsc --noEmit
+pnpm test                # vitest run (all tests)
+pnpm exec vitest run src/vehicle/vehicle.test.ts          # one file
+pnpm exec vitest run -t "lands upright"                   # one test by name
+pnpm build               # typecheck + production build
+```
+
+There is no linter yet. vitest hides `console.log` from passing tests: to trace a simulation, write the trace to a file.
+
+## Architecture
+
+Data flows one way per simulation tick: devices → `DriveInput` → vehicle → physics world → `VehiclePose` → renderer.
+
+- **Fixed step** (`src/core/loop.ts`): the simulation runs at 60 Hz regardless of display rate. `main.ts` runs, in this order, `vehicle.applyInput()`, `world.step()`, `vehicle.capturePose()`. The renderer interpolates between `previousPose` and `currentPose` with the alpha returned by the stepper. Anything that teleports the car must make both poses equal (see `reset()`), or the renderer sweeps the car across the map.
+- **`DriveInput`** (`src/core/input.ts`) is the only thing the vehicle knows about the player. Keyboard and gamepad are mapped by pure functions.
+- **`VehiclePose` is the only thing the presentation knows about the car.** Car view, chase camera, HUD, effects and sound read the pose and nothing else (rpm, gear, boost, accelerations, slip, landings are all in it). The replay (M4) will record poses per tick and feed them to the same code, not re-simulate from inputs: Rapier is not treated as deterministic here. A new effect that needs new information gets a new pose field, never a side channel into the vehicle.
+- **One-off events travel as counters**: `pose.landings` increments on touchdown and consumers compare it with the last value they saw. A boolean "landed this tick" would be missed whenever a frame covers two ticks.
+- **Pure rules beside the vehicle**: `vehicle/engine.ts` (gearbox, rpm, drive force) and `vehicle/boost.ts` (tank drain and refill) are pure step functions with their own tests; `vehicle.ts` only orchestrates them around Rapier.
+- **Simulation is renderer-free**: `src/physics` and `src/vehicle` never import Three.js and use the plain `Vec3`/`Quat` shapes of `src/physics/math.ts`. That is what lets `vehicle.test.ts` drive the real car headless in Node. Keep it that way.
+- **One source of truth for geometry**: `src/physics/arena.ts` describes the static world as data; `physics/world.ts` builds colliders from it and `render/scene.ts` builds meshes from it. The M2 track must follow the same rule (one spline feeding mesh, collider, lap progress, AI line and replay cameras).
+- **Tuning is read live**: `VehicleTuning` (`src/vehicle/tuning.ts`) is a mutable object edited by the debug panel (`src/debug/tuningPanel.ts`); the vehicle pushes it to Rapier every tick. Chassis mass and geometry are the exception: they are baked into the rigid body at creation.
+
+## Conventions that are easy to get wrong
+
+- Axes: +Y up, +Z forward, so the car's right is **-X** and its left is +X. `DriveInput.steer` is +1 for right, `DriveInput.pitch` is +1 for nose down.
+- Squat, dive and body roll are cosmetic (`render/carView.ts` leans the bodywork from the pose accelerations). The physics chassis is kept stiff on purpose: do not soften it to get visible weight transfer.
+- Wheel order everywhere: front left, front right, rear left, rear right.
+- Rapier's raycast vehicle: the axle vector must be `-X` for a positive engine force to drive forward; positive wheel steering turns left; `setWheelEngineForce` takes a force (N) but `setWheelBrake` takes an impulse per step (N·s), and a wheel with engine force ignores its brake. Suspension stiffness and damping are per unit of chassis mass.
+- The sign conventions above are pinned by `src/vehicle/vehicle.test.ts`. If one of those tests fails after a change, the change is wrong, not the test.
+
+## Verifying a change
+
+Handling changes: run the tests, then drive the real app (`pnpm dev` on a free port, Playwright with real key presses). In dev builds `window.__crest.vehicle` exposes `currentPose`, `forwardSpeed` and `wheelsInContact` for assertions. How the car feels and sounds is judged by the owner, not by tests: audio in particular cannot be checked from a headless browser.

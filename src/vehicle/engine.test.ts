@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { FIXED_STEP_SECONDS } from "../core/loop";
+import { createEngineState, stepEngine, type EngineState } from "./engine";
+import { DEFAULT_TUNING } from "./tuning";
+
+const engine = DEFAULT_TUNING.engine;
+const step = (state: EngineState, speed: number, throttle = 1) =>
+  stepEngine(state, speed, throttle, engine, FIXED_STEP_SECONDS);
+
+/** Lets the gearbox settle at a constant road speed. */
+const settleAt = (speed: number, throttle = 1) => {
+  let result = step(createEngineState(engine), speed, throttle);
+  for (let tick = 0; tick < 120; tick++) result = step(result.state, speed, throttle);
+  return result;
+};
+
+describe("stepEngine", () => {
+  it("pulls hardest in first gear and progressively less in the higher ones", () => {
+    const forces = [0.1, 0.3, 0.5, 0.7, 0.9].map((fraction) => settleAt(engine.topSpeed * fraction).force);
+
+    expect(forces[0]).toBeGreaterThan(engine.maxForce * 0.7);
+    for (let index = 1; index < forces.length; index++) {
+      expect(forces[index]).toBeLessThan(forces[index - 1] ?? 0);
+    }
+  });
+
+  it("revs up for a launch from standstill and idles without throttle", () => {
+    expect(settleAt(0, 1).state.rpm).toBeCloseTo(engine.launchRpm);
+    expect(settleAt(0, 0).state.rpm).toBeCloseTo(engine.idleRpm);
+    expect(settleAt(0, 0).force).toBe(0);
+  });
+
+  it("cuts power for the duration of an upshift, then drops the revs", () => {
+    const firstGearTop = (engine.gearRatios[0] ?? 0) * engine.topSpeed;
+    const before = step(createEngineState(engine), firstGearTop * 0.9);
+    const shifting = step(before.state, firstGearTop * 0.99);
+    const after = settleAt(firstGearTop * 0.99);
+
+    expect(before.state.gear).toBe(0);
+    expect(before.force).toBeGreaterThan(0);
+    expect(shifting.state.gear).toBe(1);
+    expect(shifting.force).toBe(0);
+    expect(after.force).toBeGreaterThan(0);
+    expect(after.state.rpm).toBeLessThan(before.state.rpm);
+  });
+
+  it("keeps the power cut for the whole shift time, then pulls again in the new gear", () => {
+    const speed = (engine.gearRatios[0] ?? 0) * engine.topSpeed * 0.99;
+    let result = step(createEngineState(engine), speed);
+    let cutTicks = 0;
+    while (result.force === 0 && cutTicks < 600) {
+      cutTicks++;
+      result = step(result.state, speed);
+    }
+
+    expect(cutTicks * FIXED_STEP_SECONDS).toBeGreaterThanOrEqual(engine.shiftSeconds - FIXED_STEP_SECONDS);
+    expect(cutTicks * FIXED_STEP_SECONDS).toBeLessThanOrEqual(engine.shiftSeconds + 2 * FIXED_STEP_SECONDS);
+    expect(result.state.gear).toBe(1);
+    expect(result.force).toBeGreaterThan(0);
+  });
+
+  it("uses every gear on the way to top speed and gives no force beyond it", () => {
+    const gears = new Set<number>();
+    for (let speed = 0; speed <= engine.topSpeed; speed += 0.5) gears.add(settleAt(speed).state.gear);
+
+    expect(gears.size).toBe(engine.gearRatios.length);
+    expect(settleAt(engine.topSpeed * 1.01).force).toBe(0);
+  });
+
+  it("shifts back down when the car slows", () => {
+    const fast = settleAt(engine.topSpeed * 0.9);
+    let result = fast;
+    for (let tick = 0; tick < 120; tick++) result = step(result.state, engine.topSpeed * 0.1, 0);
+
+    expect(result.state.gear).toBeLessThan(fast.state.gear);
+    expect(result.state.gear).toBe(0);
+  });
+
+  it("does not hunt between two gears at a steady speed", () => {
+    const speed = (engine.gearRatios[1] ?? 0) * engine.topSpeed * 0.8;
+    let result = settleAt(speed);
+    const gear = result.state.gear;
+    for (let tick = 0; tick < 240; tick++) {
+      result = step(result.state, speed);
+      expect(result.state.gear).toBe(gear);
+    }
+  });
+});

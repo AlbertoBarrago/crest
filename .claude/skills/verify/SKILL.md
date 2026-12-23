@@ -1,0 +1,57 @@
+---
+name: verify
+description: Verify a change to Crest end to end before saying "ready for testing" or committing. Runs the cheap checks first, then drives the real game in a browser and reports the evidence plus the Verified trailer value.
+---
+
+# Verify Crest
+
+Run the steps in order and stop at the first failure. Fix the code, not the check.
+
+## Rules
+
+- Never add retries, sleeps or skips, and never edit the existing tests, typecheck config or this skill to make a step pass.
+- If a step still fails after three fix attempts, stop and report the failing output and what was tried.
+- Clean up what you started (servers, temp dirs) even when a step fails.
+
+## 1. Cheap checks
+
+    pnpm typecheck
+    pnpm test
+    pnpm build
+
+## 2. Run it
+
+Start the dev server on a free port (check with `wir --port <n> --short`):
+
+    BROWSER=none pnpm exec vite --port <n> --strictPort
+
+It is ready when `http://localhost:<n>/` answers with the page title `Crest`. Other sessions and agents run their own servers: never reuse or stop one you did not start. Stop yours by its exact PID when done.
+
+Drive it with Playwright MCP, using real key presses (`page.keyboard.down/up`), never by calling the simulation directly. Wait for `window.__crest` (dev builds only), then read `window.__crest.vehicle` (`currentPose.position`, `forwardSpeed`, `wheelsInContact`) for the assertions. Axes: +Z forward, +X is the car's left.
+
+Smoke flows (always):
+
+1. Start: load the page, wait 1 s. Expected: no console errors or warnings, `wheelsInContact === 4`, speed 0, HUD `#speed` shows `0`.
+2. Accelerate: hold `ArrowUp` for 2.5 s. Expected: `forwardSpeed` above 12 m/s, `position.z` above 15, `position.x` within 0.5 of 0, HUD matches the speed in km/h.
+3. Jump: keep `ArrowUp` held. Expected: within 8 s `wheelsInContact === 0` with `position.y` above 2.5, then `wheelsInContact === 4` again with the car upright.
+4. Steer: release the throttle, hold `KeyA` for 1.2 s. Expected: `position.x` grows by more than 3.
+5. Reset: press `KeyR`. Expected: position back at the spawn (x and z near 0), speed 0.
+6. Launch and gears: from rest hold `KeyW` for 1 s. Expected: `forwardSpeed` above 10 m/s, `currentPose.gear` at least 2, HUD `#gear` shows the same gear.
+7. Boost: with `KeyW` held, hold `ShiftLeft` for 0.7 s. Expected: `currentPose.boosting` true, `boostCharge` falling, `#boost` has class `active`.
+8. Landing: after the jump of step 3. Expected: `currentPose.landings` is 1 and `boostCharge` is higher than before take-off.
+9. Brake and reverse: hold `KeyS` from speed for 4 s. Expected: speed 0 and gear still positive. Release, press `KeyS` again for 1.2 s. Expected: negative `forwardSpeed`, gear -1, HUD `#gear` shows `R`.
+10. Frame rate: count `requestAnimationFrame` callbacks for 1 s. Expected: at least 50.
+
+Take a screenshot at steps 2, 3, 4, 7 (flames at the exhaust), 8 (dust at the wheels) and 9 (brake lights lit) and look at them: the car must be in frame, on the ground or visibly in the air, with shadows.
+
+Flows for the changed area: `CLAUDE.md` lists the milestones; add a flow here when a milestone adds player-visible behaviour (lap timing, replay).
+
+Out of scope: judging how the car feels, and the sound (not observable from a headless browser). That is the owner's call after driving it.
+
+## 3. Report
+
+Reply with:
+
+- each command run with its exit code;
+- the evidence for every flow (values read, screenshot path);
+- the `Verified:` trailer value: `verify` when steps 1 and 2 passed, `tests` when only step 1 ran, `none (<reason>)` otherwise.

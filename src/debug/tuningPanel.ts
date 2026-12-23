@@ -1,0 +1,65 @@
+import GUI from "three/addons/libs/lil-gui.module.min.js";
+import type { VehicleTuning } from "../vehicle/tuning";
+
+/**
+ * Live editor for the handling parameters. It writes straight into `tuning`, which the vehicle
+ * reads on every tick, so a change is felt immediately. Chassis and wheel geometry are left out:
+ * they are baked into the rigid body at creation.
+ */
+export function createTuningPanel(tuning: VehicleTuning): GUI {
+  const gui = new GUI({ title: "Handling" });
+
+  const suspension = gui.addFolder("Suspension");
+  suspension.add(tuning.suspension, "restLength", 0.15, 0.5, 0.01);
+  suspension.add(tuning.suspension, "maxTravel", 0.05, 0.4, 0.01);
+  suspension.add(tuning.suspension, "stiffness", 10, 120, 1);
+  suspension.add(tuning.suspension, "compressionDamping", 0.5, 12, 0.1);
+  suspension.add(tuning.suspension, "relaxationDamping", 0.5, 12, 0.1);
+
+  const grip = gui.addFolder("Grip");
+  grip.add(tuning.grip, "front", 0.5, 4, 0.05);
+  grip.add(tuning.grip, "rear", 0.5, 4, 0.05);
+  grip.add(tuning.grip, "rearHandbrake", 0.2, 2, 0.05);
+  grip.add(tuning.grip, "sideStiffness", 0.2, 1, 0.05);
+
+  const engine = gui.addFolder("Engine");
+  engine.add(tuning.engine, "maxForce", 4000, 26000, 100);
+  engine.add(tuning.engine, "topSpeed", 30, 110, 1);
+  engine.add(tuning.engine, "launchRpm", 1500, 7000, 100);
+  engine.add(tuning.engine, "shiftSeconds", 0, 0.4, 0.01);
+  engine.add(tuning.engine, "reverseForce", 1000, 8000, 100);
+  engine.add(tuning.engine, "reverseTopSpeed", 4, 30, 1);
+
+  const brakes = gui.addFolder("Brakes");
+  brakes.add(tuning.brakes, "force", 4000, 30000, 500);
+  brakes.add(tuning.brakes, "frontBias", 0.4, 0.8, 0.01);
+  brakes.add(tuning.brakes, "coastForce", 0, 3000, 50);
+  brakes.add(tuning.brakes, "handbrakeForce", 2000, 15000, 500);
+  brakes.add(tuning.brakes, "rearGripLoss", 0, 0.5, 0.01);
+
+  const boost = gui.addFolder("Boost");
+  boost.add(tuning.boost, "force", 2000, 20000, 500);
+  boost.add(tuning.boost, "topSpeedFactor", 1, 1.6, 0.01);
+  boost.add(tuning.boost, "fullBurnSeconds", 1, 8, 0.1);
+  boost.add(tuning.boost, "airGainPerSecond", 0, 1, 0.01);
+  boost.add(tuning.boost, "driftGainPerSecond", 0, 1, 0.01);
+  boost.add(tuning.boost, "driftSlipSpeed", 1, 10, 0.5);
+  boost.add(tuning.boost, "cleanLandingGain", 0, 0.5, 0.01);
+
+  const air = gui.addFolder("Air control");
+  air.add(tuning.air, "pitchTorque", 0, 8000, 100);
+  air.add(tuning.air, "yawTorque", 0, 8000, 100);
+
+  const steering = gui.addFolder("Steering");
+  steering.add(tuning.steering, "maxAngle", 0.2, 0.8, 0.01);
+  steering.add(tuning.steering, "speedSensitivity", 0, 0.15, 0.005);
+  steering.add(tuning.steering, "rate", 0.5, 8, 0.1);
+
+  const aero = gui.addFolder("Aero");
+  aero.add(tuning.aero, "drag", 0, 1.5, 0.01);
+  aero.add(tuning.aero, "downforce", 0, 4, 0.05);
+  aero.add(tuning.aero, "airAngularDamping", 0, 4, 0.1);
+
+  gui.close();
+  return gui;
+}
