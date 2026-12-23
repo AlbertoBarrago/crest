@@ -4,10 +4,13 @@ import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { createTuningPanel } from "./debug/tuningPanel";
 import { ARENA_LEVEL, createCircuitLevel, type Level } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
+import { loadBestLap, saveBestLap } from "./race/bestLapStore";
+import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createCarView } from "./render/carView";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
 import { createHud } from "./render/hud";
+import { createLapHud } from "./render/lapHud";
 import { createLevelView } from "./render/scene";
 import { DEFAULT_TUNING } from "./vehicle/tuning";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
@@ -15,7 +18,7 @@ import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 declare global {
   interface Window {
     /** Development-only handle for inspecting the simulation from the console or from browser tests. */
-    __crest?: { vehicle: Vehicle };
+    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null };
   }
 }
 
@@ -55,6 +58,8 @@ async function start(): Promise<void> {
   view.scene.add(car.group, effects.object);
   const chase = createChaseCamera(view.resize());
   const hud = createHud(document);
+  const lapHud = createLapHud(document);
+  const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
   createTuningPanel(tuning, soundSettings);
@@ -79,15 +84,18 @@ async function start(): Promise<void> {
     const drive = input.read();
     if (input.consumeReset() || vehicle.currentPose.position.y < FALL_RESET_HEIGHT) {
       vehicle.reset();
+      lapTimer?.reset();
       teleported = true;
     }
     vehicle.applyInput(drive, stepSeconds);
     world.step();
     vehicle.capturePose();
+    lapTimer?.step(vehicle.currentPose.position, vehicle.currentPose.speed, stepSeconds);
   });
 
   let lastTime = performance.now();
   let seenLandings = vehicle.currentPose.landings;
+  let savedBest = lapTimer?.times.best ?? null;
   const frame = (time: number): void => {
     const frameSeconds = Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
@@ -118,13 +126,19 @@ async function start(): Promise<void> {
     effects.update(pose, car.group, frameSeconds);
     sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
+    lapHud.update(lapTimer?.times ?? null);
+    const best = lapTimer?.times.best ?? null;
+    if (best !== null && best !== savedBest) {
+      saveBestLap(level.name, best);
+      savedBest = best;
+    }
     view.followWithSun(car.group.position);
     view.renderer.render(view.scene, chase.camera);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
-  if (import.meta.env.DEV) window.__crest = { vehicle };
+  if (import.meta.env.DEV) window.__crest = { vehicle, lapTimer };
 }
 
 start().catch((error: unknown) => {
