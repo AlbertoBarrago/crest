@@ -32,7 +32,7 @@ describe("stepEngine", () => {
 
   it("cuts power for the duration of an upshift, then drops the revs", () => {
     const firstGearTop = (engine.gearRatios[0] ?? 0) * engine.topSpeed;
-    const before = step(createEngineState(engine), firstGearTop * 0.9);
+    const before = settleAt(firstGearTop * 0.9);
     const shifting = step(before.state, firstGearTop * 0.99);
     const after = settleAt(firstGearTop * 0.99);
 
@@ -57,6 +57,21 @@ describe("stepEngine", () => {
     expect(cutTicks * FIXED_STEP_SECONDS).toBeLessThanOrEqual(engine.shiftSeconds + 2 * FIXED_STEP_SECONDS);
     expect(result.state.gear).toBe(1);
     expect(result.force).toBeGreaterThan(0);
+  });
+
+  it("sweeps the revs up over a fraction of a second, with the full pull from the first tick", () => {
+    const first = step(createEngineState(engine), 0);
+    let result = first;
+    let ticks = 1;
+    while (result.state.rpm < engine.launchRpm - 1 && ticks < 600) {
+      result = step(result.state, 0);
+      ticks++;
+    }
+
+    expect(first.state.rpm).toBeLessThan(engine.idleRpm + 600);
+    expect(first.force).toBeCloseTo(settleAt(0).force);
+    expect(ticks * FIXED_STEP_SECONDS).toBeGreaterThan(0.1);
+    expect(ticks * FIXED_STEP_SECONDS).toBeLessThan(0.6);
   });
 
   it("uses every gear on the way to top speed and gives no force beyond it", () => {

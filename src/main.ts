@@ -1,4 +1,4 @@
-import { createEngineSound } from "./audio/engineSound";
+import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { createTuningPanel } from "./debug/tuningPanel";
@@ -55,8 +55,9 @@ async function start(): Promise<void> {
   view.scene.add(car.group, effects.object);
   const chase = createChaseCamera(view.resize());
   const hud = createHud(document);
-  const sound = createEngineSound();
-  createTuningPanel(tuning);
+  const soundSettings = structuredClone(DEFAULT_SOUND);
+  const sound = createEngineSound(soundSettings);
+  createTuningPanel(tuning, soundSettings);
 
   const syncSize = (): void => {
     chase.camera.aspect = view.resize();
@@ -115,7 +116,7 @@ async function start(): Promise<void> {
     seenLandings = pose.landings;
 
     effects.update(pose, car.group, frameSeconds);
-    sound.update(pose);
+    sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
     view.followWithSun(car.group.position);
     view.renderer.render(view.scene, chase.camera);
