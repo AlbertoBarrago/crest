@@ -144,6 +144,30 @@ describe("lap timer", () => {
     expect(timer.times.best).toBeLessThan(best ?? 0);
   });
 
+  it("counts every lap begun, counted or not", () => {
+    const timer = createLapTimer(track);
+    timer.step(pointAt(track, 0), 0, FIXED_STEP_SECONDS);
+    expect(timer.times.starts).toBe(0);
+
+    // From the grid, then over the line at the end of a lap that counts.
+    const afterFirst = drive(timer, 0, track.length * 0.1);
+    expect(timer.times.starts).toBe(1);
+    drive(timer, afterFirst, track.length + 20);
+    expect(timer.times.starts).toBe(2);
+
+    // A lap with a cut in it does not count, but the line still begins the next one.
+    drive(timer, 20, track.length * 0.1);
+    drive(timer, track.length * 0.9, track.length + 20);
+    expect(timer.times.laps).toBe(1);
+    expect(timer.times.starts).toBe(3);
+
+    // A reset is not a lap begun: the next one begins when the car leaves the grid.
+    timer.reset();
+    expect(timer.times.starts).toBe(3);
+    drive(timer, 0, 20);
+    expect(timer.times.starts).toBe(4);
+  });
+
   it("starts from a stored best time", () => {
     const timer = createLapTimer(track, 10);
     drive(timer, 0, track.length + 20);

@@ -11,6 +11,11 @@ export interface LapTimes {
   best: number | null;
   /** Laps completed this session. */
   laps: number;
+  /**
+   * Laps begun this session, counted or not: goes up when the clock starts from the grid and at
+   * every crossing of the line. A change means `current` restarted on this tick.
+   */
+  starts: number;
   /** Whether the last completed lap set the best time. */
   lastWasBest: boolean;
 }
@@ -71,7 +76,7 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
   const line = track.stations[0];
   if (!line) throw new Error("A lap timer needs a track with stations");
 
-  const times: LapTimes = { running: false, current: 0, last: null, best: initialBest, laps: 0, lastWasBest: false };
+  const times: LapTimes = { running: false, current: 0, last: null, best: initialBest, laps: 0, starts: 0, lastWasBest: false };
   let station = 0;
   /** Stations covered since the line, signed: reversing takes progress back. */
   let covered = 0;
@@ -96,6 +101,7 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
       if (!times.running) {
         if (speed < START_SPEED) return;
         times.running = true;
+        times.starts += 1;
       }
       times.current += stepSeconds;
 
@@ -118,6 +124,7 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
         const afterLine = stepSeconds * (past / (past - previousPastLine));
         if (clean && covered >= count - LAP_TOLERANCE) completeLap(times.current - afterLine);
         times.current = afterLine;
+        times.starts += 1;
         covered = 0;
         clean = true;
       }

@@ -5,10 +5,12 @@ import { createTuningPanel } from "./debug/tuningPanel";
 import { ARENA_LEVEL, createCircuitLevel, type Level } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { loadBestLap, saveBestLap } from "./race/bestLapStore";
+import { createGhost, type Ghost } from "./race/ghost";
 import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createCarView } from "./render/carView";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
+import { createGhostView } from "./render/ghostView";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
 import { createLevelView } from "./render/scene";
@@ -18,7 +20,7 @@ import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 declare global {
   interface Window {
     /** Development-only handle for inspecting the simulation from the console or from browser tests. */
-    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null };
+    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null; ghost: Ghost | null };
   }
 }
 
@@ -60,6 +62,9 @@ async function start(): Promise<void> {
   const hud = createHud(document);
   const lapHud = createLapHud(document);
   const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
+  const ghost = lapTimer ? createGhost() : null;
+  const ghostView = ghost ? createGhostView(tuning) : null;
+  if (ghostView) view.scene.add(ghostView.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
   createTuningPanel(tuning, soundSettings);
@@ -85,12 +90,16 @@ async function start(): Promise<void> {
     if (input.consumeReset() || vehicle.currentPose.position.y < FALL_RESET_HEIGHT) {
       vehicle.reset();
       lapTimer?.reset();
+      ghost?.reset(vehicle.currentPose);
       teleported = true;
     }
     vehicle.applyInput(drive, stepSeconds);
     world.step();
     vehicle.capturePose();
-    lapTimer?.step(vehicle.currentPose.position, vehicle.currentPose.speed, stepSeconds);
+    if (lapTimer) {
+      lapTimer.step(vehicle.currentPose.position, vehicle.currentPose.speed, stepSeconds);
+      ghost?.step(vehicle.currentPose, lapTimer.times, stepSeconds);
+    }
   });
 
   let lastTime = performance.now();
@@ -127,6 +136,11 @@ async function start(): Promise<void> {
     sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
     lapHud.update(lapTimer?.times ?? null);
+    // The lap clock is a tick ahead of what is drawn, by the same share as the car itself.
+    const drawnLapSeconds = lapTimer?.times.running
+      ? lapTimer.times.current - (1 - alpha) * FIXED_STEP_SECONDS
+      : null;
+    ghostView?.update(drawnLapSeconds === null ? null : (ghost?.sample(drawnLapSeconds) ?? null));
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
       saveBestLap(level.name, best);
@@ -138,7 +152,7 @@ async function start(): Promise<void> {
   };
   requestAnimationFrame(frame);
 
-  if (import.meta.env.DEV) window.__crest = { vehicle, lapTimer };
+  if (import.meta.env.DEV) window.__crest = { vehicle, lapTimer, ghost };
 }
 
 start().catch((error: unknown) => {
