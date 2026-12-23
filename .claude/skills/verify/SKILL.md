@@ -25,11 +25,11 @@ Start the dev server on a free port (check with `wir --port <n> --short`):
 
     BROWSER=none pnpm exec vite --port <n> --strictPort
 
-It is ready when `http://localhost:<n>/` answers with the page title `Crest`. Other sessions and agents run their own servers: never reuse or stop one you did not start. Stop yours by its exact PID when done.
+It is ready when `http://localhost:<n>/` answers with the page title `Crest`. The default page is the circuit; the flat handling arena is at `http://localhost:<n>/?level=arena`. Other sessions and agents run their own servers: never reuse or stop one you did not start. Stop yours by its exact PID when done.
 
 Drive it with Playwright MCP, using real key presses (`page.keyboard.down/up`), never by calling the simulation directly. Wait for `window.__crest` (dev builds only), then read `window.__crest.vehicle` (`currentPose.position`, `forwardSpeed`, `wheelsInContact`) for the assertions. Axes: +Z forward, +X is the car's left.
 
-Smoke flows (always):
+Smoke flows on the handling arena (`?level=arena`, always):
 
 1. Start: load the page, wait 1 s. Expected: no console errors or warnings, `wheelsInContact === 4`, speed 0, HUD `#speed` shows `0`.
 2. Accelerate: hold `ArrowUp` for 2.5 s. Expected: `forwardSpeed` above 12 m/s, `position.z` above 15, `position.x` within 0.5 of 0, HUD matches the speed in km/h.
@@ -42,7 +42,13 @@ Smoke flows (always):
 9. Brake and reverse: hold `KeyS` from speed for 4 s. Expected: speed 0 and gear still positive. Release, press `KeyS` again for 1.2 s. Expected: negative `forwardSpeed`, gear -1, HUD `#gear` shows `R`.
 10. Frame rate: count `requestAnimationFrame` callbacks for 1 s. Expected: at least 50.
 
-Take a screenshot at steps 2, 3, 4, 7 (flames at the exhaust), 8 (dust at the wheels) and 9 (brake lights lit) and look at them: the car must be in frame, on the ground or visibly in the air, with shadows.
+Smoke flows on the circuit (default page, always):
+
+11. Start: load the page, wait 1 s. Expected: no console errors or warnings, `wheelsInContact === 4`, the car on the start line (`position.x` and `position.z` near 0, `position.y` below 1.2).
+12. Start straight and kicker: hold `KeyW`. Expected: within 9 s the car is airborne with `position.z` above 150, then `currentPose.landings` reaches 1 with `position.x` still within 3 of 0.
+13. Frame rate on the circuit: as step 10. Expected: at least 50.
+
+Take a screenshot at steps 11 (road, kerbs, trees and start gantry visible) and 12 (car in the air above the road). Take a screenshot at steps 2, 3, 4, 7 (flames at the exhaust), 8 (dust at the wheels) and 9 (brake lights lit) and look at them: the car must be in frame, on the ground or visibly in the air, with shadows.
 
 Flows for the changed area: `CLAUDE.md` lists the milestones; add a flow here when a milestone adds player-visible behaviour (lap timing, replay).
 
