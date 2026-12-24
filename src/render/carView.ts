@@ -23,7 +23,8 @@ const ROLL_PER_ACCEL = 0.004;
 const MAX_LEAN = 0.09;
 
 const BRAKE_LIGHT_OFF = 0.25;
-const BRAKE_LIGHT_ON = 5;
+/** Bright enough to bloom, not so bright that tone mapping bleaches the red to orange. */
+const BRAKE_LIGHT_ON = 2.2;
 
 const lerp = (from: number, to: number, alpha: number): number => from + (to - from) * alpha;
 const clampLean = (angle: number): number => THREE.MathUtils.clamp(angle, -MAX_LEAN, MAX_LEAN);
