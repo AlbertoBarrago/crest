@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
 import { rotateVector } from "../physics/math";
-import { ARENA_LEVEL } from "../level/level";
+import { ARENA_LEVEL, type Level } from "../level/level";
 import { createWorld, initPhysics } from "../physics/world";
 import { DEFAULT_TUNING } from "./tuning";
 import { createVehicle, type Vehicle, type VehiclePose } from "./vehicle";
@@ -523,18 +523,21 @@ describe("drifting", () => {
     expect(Math.abs(angle)).toBeLessThan(3);
   });
 
-  it("ends the drift on full opposite lock, and links into one the other way if the lock is held", () => {
+  it("ends the drift on full opposite lock, without swinging into one the other way if the lock is held", () => {
     const rig = startDrift();
     drive(rig, { throttle: 1, steer: -1 }, 1);
     let ended = false;
+    let widestBack = 0;
     drive(rig, { throttle: 1, steer: 1 }, 1.2, () => {
       ended ||= !rig.vehicle.currentPose.drifting;
     });
-    const angle = driveAndReadAngle(rig, { throttle: 1, steer: 1 }, 1.3);
+    for (let sample = 0; sample < 13; sample++) {
+      widestBack = Math.min(widestBack, driveAndReadAngle(rig, { throttle: 1, steer: 1 }, 0.1));
+      expect(rig.vehicle.currentPose.drifting).toBe(false);
+    }
 
     expect(ended).toBe(true);
-    expect(rig.vehicle.currentPose.drifting).toBe(true);
-    expect(angle).toBeLessThan(-30);
+    expect(widestBack).toBeGreaterThan(-8);
   });
 
   it("does not start a drift from cornering hard, with or without the brake", () => {
@@ -591,5 +594,151 @@ describe("drifting", () => {
     expect(rig.vehicle.currentPose.drifting).toBe(false);
     drive(rig, {}, 0.2);
     expect(rig.vehicle.currentPose.drifting).toBe(false);
+  });
+});
+
+describe("at high speed", () => {
+  /** Flat ground with room to reach top speed and corner there: the arena is too small for it. */
+  const OPEN_LEVEL: Level = {
+    name: "open",
+    ground: { halfSize: 6000, surface: "tarmac" },
+    boxes: [],
+    track: null,
+    spawn: { x: 0, y: 0.8, z: -5000 },
+  };
+  const FAST = 62;
+
+  const createFastRig = (): Rig => {
+    const world = createWorld(OPEN_LEVEL);
+    const rig = { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), OPEN_LEVEL.spawn) };
+    for (let seconds = 0; rig.vehicle.forwardSpeed < FAST; seconds++) {
+      if (seconds > 60) throw new Error("The car never got up to speed");
+      drive(rig, { throttle: 1 }, 1);
+    }
+    return rig;
+  };
+
+  /** A car at motorway speed rather than flat out: where a handbrake turn is a thing one does. */
+  const createOpenRigAt30 = (): Rig => {
+    const world = createWorld(OPEN_LEVEL);
+    const rig = { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), OPEN_LEVEL.spawn) };
+    drive(rig, { throttle: 1 }, 4);
+    return rig;
+  };
+
+  /** Sideways acceleration over the next `seconds`, m/s^2, from how fast the car's path turns. */
+  const cornering = (rig: Rig, input: Command, seconds: number): number => {
+    const course = (): number => {
+      const before = rig.vehicle.currentPose.position;
+      drive(rig, input, FIXED_STEP_SECONDS);
+      const now = rig.vehicle.currentPose.position;
+      return Math.atan2(now.x - before.x, now.z - before.z);
+    };
+    const start = course();
+    drive(rig, input, seconds - 2 * FIXED_STEP_SECONDS);
+    const turned = course() - start;
+    const rate = Math.atan2(Math.sin(turned), Math.cos(turned)) / (seconds - FIXED_STEP_SECONDS);
+    return Math.abs(rate) * Math.hypot(rig.vehicle.currentPose.speed, rig.vehicle.currentPose.slip);
+  };
+
+  /** Lets the car settle into the corner, then reads what it holds. */
+  const steadyCornering = (steer: number): number => {
+    const rig = createFastRig();
+    drive(rig, { throttle: 1, steer }, 1);
+    return cornering(rig, { throttle: 1, steer }, 1);
+  };
+
+  it("holds a line tighter than 150 m at full lock, without sliding", () => {
+    const rig = createFastRig();
+    drive(rig, { throttle: 1, steer: -1 }, 1);
+    const speed = rig.vehicle.forwardSpeed;
+    const accel = cornering(rig, { throttle: 1, steer: -1 }, 1);
+
+    expect((speed * speed) / accel).toBeLessThan(150);
+    expect(rig.vehicle.currentPose.slip).toBeLessThan(1);
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+  });
+
+  it("turns in proportion to the steering: half the lock is about half the turn", () => {
+    const share = steadyCornering(-0.5) / steadyCornering(-1);
+
+    expect(share).toBeGreaterThan(0.35);
+    expect(share).toBeLessThan(0.7);
+  });
+
+  it("builds the turn up over a moment instead of jumping to full grip on a key press", () => {
+    const full = steadyCornering(-1);
+    const rig = createFastRig();
+    const early = cornering(rig, { throttle: 1, steer: -1 }, 0.06);
+    drive(rig, { throttle: 1, steer: -1 }, 0.3);
+    const settled = cornering(rig, { throttle: 1, steer: -1 }, 0.2);
+
+    expect(early).toBeLessThan(full * 0.4);
+    expect(settled).toBeGreaterThan(full * 0.85);
+  });
+
+  it("ends a drift on opposite lock and stays straight", () => {
+    const rig = createFastRig();
+    drive(rig, { throttle: 1, steer: -1, handbrake: true }, 0.35);
+    drive(rig, { throttle: 1, steer: -1 }, 1.5);
+    expect(rig.vehicle.currentPose.drifting).toBe(true);
+
+    drive(rig, { throttle: 1, steer: 1 }, 0.8);
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+    let widest = 0;
+    drive(rig, { throttle: 1, steer: 1 }, 1.5, () => {
+      const pose = rig.vehicle.currentPose;
+      widest = Math.max(widest, Math.abs(Math.atan2(pose.slip, Math.abs(pose.speed))));
+      expect(pose.drifting).toBe(false);
+    });
+    expect((widest * 180) / Math.PI).toBeLessThan(8);
+  });
+
+  it("answers the steering again as soon as a drift has ended", () => {
+    const exitDrift = (): Rig => {
+      const rig = createFastRig();
+      drive(rig, { throttle: 1, steer: -1, handbrake: true }, 0.35);
+      drive(rig, { throttle: 1, steer: -1 }, 1.5);
+      let seconds = 0;
+      while (rig.vehicle.currentPose.drifting) {
+        if ((seconds += FIXED_STEP_SECONDS) > 2) throw new Error("Opposite lock did not end the drift");
+        drive(rig, { throttle: 1, steer: 1 }, FIXED_STEP_SECONDS);
+      }
+      return rig;
+    };
+
+    // Steering centred: the wheels come back from the opposite lock and the car runs straight.
+    const released = exitDrift();
+    drive(released, { throttle: 1 }, 0.3);
+    expect(cornering(released, { throttle: 1 }, 0.3)).toBeLessThan(3);
+
+    // Steering back into the corner, as in a chicane: the car turns that way, and soon.
+    const chicane = exitDrift();
+    const heading = (rig: Rig): number => {
+      const forward = rotateVector(rig.vehicle.currentPose.rotation, { x: 0, y: 0, z: 1 });
+      return Math.atan2(forward.x, forward.z);
+    };
+    drive(chicane, { throttle: 1, steer: -1 }, 0.3);
+    const before = heading(chicane);
+    const accel = cornering(chicane, { throttle: 1, steer: -1 }, 0.3);
+    const turned = heading(chicane) - before;
+    expect(accel).toBeGreaterThan(15);
+    // Negative steering is a left turn, which is a growing heading.
+    expect(Math.atan2(Math.sin(turned), Math.cos(turned))).toBeGreaterThan(0);
+  });
+
+  it("leaves a handbrake turn alone just after a drift", () => {
+    const rig = createOpenRigAt30();
+    drive(rig, { throttle: 1, steer: -1, handbrake: true }, 0.35);
+    drive(rig, { throttle: 1, steer: -1 }, 1);
+    drive(rig, {}, 0.8);
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+
+    let widest = 0;
+    drive(rig, { steer: -1, handbrake: true }, 1, () => {
+      const pose = rig.vehicle.currentPose;
+      widest = Math.max(widest, Math.abs(Math.atan2(pose.slip, Math.abs(pose.speed))));
+    });
+    expect((widest * 180) / Math.PI).toBeGreaterThan(40);
   });
 });

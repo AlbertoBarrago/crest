@@ -42,6 +42,11 @@ export interface VehicleTuning {
     rearHandbrake: number;
     /** How strongly tyres resist sliding sideways, 0..1. */
     sideStiffness: number;
+    /**
+     * Extra friction per m/s of speed, on every tyre. It stands in for aero load without pressing
+     * on the springs: without it the tightest line the car can hold widens with the square of speed.
+     */
+    speedGain: number;
   };
   engine: {
     /** Peak drive force in first gear, N at the rear wheels. Higher gears scale it down by their ratio. */
@@ -104,7 +109,7 @@ export interface VehicleTuning {
     settleSeconds: number;
     /** Rear friction limit in a drift at full throttle: lower slides wider. */
     rearGripPower: number;
-    /** Rear friction limit in a drift with the throttle lifted: higher straightens faster. */
+    /** Rear friction limit in a drift when the driver asks for no angle (throttle lifted, or opposite lock): higher straightens faster. */
     rearGripLift: number;
     /** Front friction limit in a drift. Below the normal one, so the nose does not hook into the corner. */
     frontGrip: number;
@@ -128,8 +133,19 @@ export interface VehicleTuning {
     maxAngle: number;
     /** Lock shrinks as 1 / (1 + speed * sensitivity), so the car is not twitchy when fast. */
     speedSensitivity: number;
+    /**
+     * Lock at speed stops at the angle that asks the front tyres for this multiple of their grip.
+     * Past that angle the tyres only saturate: the car turns no tighter, and a key press jumps
+     * from nothing to everything. Above 1 so that full lock still reaches the limit.
+     */
+    gripMargin: number;
     /** rad/s the wheels turn toward the requested angle: smooths keyboard input. */
     rate: number;
+    /**
+     * Shortest time from centre to full lock and back, seconds. The lock shrinks with speed, and at a fixed
+     * rate a key press would reach it at once: every tap at speed would be a jolt at full grip.
+     */
+    lockSeconds: number;
   };
   aero: {
     /** Drag force = drag * speed^2. */
@@ -151,7 +167,7 @@ export const DEFAULT_TUNING: VehicleTuning = {
     compressionDamping: 3.2,
     relaxationDamping: 4.6,
   },
-  grip: { front: 1.9, rear: 2.1, rearHandbrake: 0.9, sideStiffness: 1 },
+  grip: { front: 1.9, rear: 2.1, rearHandbrake: 0.9, sideStiffness: 1, speedGain: 0.006 },
   engine: {
     maxForce: 14000,
     topSpeed: 68,
@@ -190,6 +206,6 @@ export const DEFAULT_TUNING: VehicleTuning = {
     angleStiffness: 32000,
     angleDamping: 14000,
   },
-  steering: { maxAngle: 0.56, speedSensitivity: 0.055, rate: 2.6 },
+  steering: { maxAngle: 0.56, speedSensitivity: 0.055, gripMargin: 1.4, rate: 2.6, lockSeconds: 0.2 },
   aero: { drag: 0.42, downforce: 1.1, airAngularDamping: 1.2 },
 };

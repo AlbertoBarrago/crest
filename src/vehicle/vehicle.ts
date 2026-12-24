@@ -68,6 +68,17 @@ export interface Vehicle {
 }
 
 const WHEEL_COUNT = 4;
+/**
+ * Turning moment that lines the body up with its path once a drift has ended, N·m per radian and
+ * per rad/s. Far stiffer than the hold of a drift: here the tyres are gripping, and a few degrees
+ * left over are enough for them to shove the car sideways at full grip.
+ */
+const SETTLE_STIFFNESS = 150_000;
+const SETTLE_DAMPING = 40_000;
+/** m/s^2, as in the physics world. Only used to turn a friction limit into an acceleration. */
+const GRAVITY = 9.81;
+/** Share of the full drift angle below which the rear tyres start to bite again. */
+const DRIFT_BITE_BELOW = 0.05;
 const FRONT_WHEELS = [0, 1] as const;
 const REAR_WHEELS = [2, 3] as const;
 
@@ -245,20 +256,34 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     }
     // In a drift the throttle is the grip control: power spins the rear tyres and widens the
     // slide, lifting lets them bite and brings the tail back.
-    const { rearGripLift, rearGripPower, frontGrip } = tuning.drift;
-    const driftRearGrip = rearGripLift + (rearGripPower - rearGripLift) * input.throttle;
+    const { rearGripLift, rearGripPower, frontGrip, maxAngle } = tuning.drift;
+    // Opposite lock asks for a straight car as much as lifting does: the tyres bite then too,
+    // or at speed the slide would hang on a few degrees short of ending.
+    const asked = Math.abs(driftTargetAngle(drift, 1, input.steer, tuning.drift)) / maxAngle;
+    const power = input.throttle * Math.min(1, asked / DRIFT_BITE_BELOW);
+    const driftRearGrip = rearGripLift + (rearGripPower - rearGripLift) * power;
     const gripRearGrip = grip.rear * (1 - brakes.rearGripLoss * brakePedal);
     const rearGrip = input.handbrake ? grip.rearHandbrake : drift.active ? driftRearGrip : gripRearGrip;
     const frontDrifting = drift.active && !input.handbrake;
-    for (const wheel of FRONT_WHEELS) controller.setWheelFrictionSlip(wheel, frontDrifting ? frontGrip : grip.front);
-    for (const wheel of REAR_WHEELS) controller.setWheelFrictionSlip(wheel, rearGrip);
+    const atSpeed = 1 + grip.speedGain * Math.abs(forwardSpeed);
+    for (const wheel of FRONT_WHEELS) {
+      controller.setWheelFrictionSlip(wheel, (frontDrifting ? frontGrip : grip.front) * atSpeed);
+    }
+    for (const wheel of REAR_WHEELS) controller.setWheelFrictionSlip(wheel, rearGrip * atSpeed);
   };
 
   const applySteering = (steer: number, stepSeconds: number): void => {
-    const { maxAngle, speedSensitivity, rate } = tuning.steering;
-    const speedLock = maxAngle / (1 + Math.abs(forwardSpeed) * speedSensitivity);
-    const lock = drift.active ? Math.min(maxAngle, speedLock * tuning.drift.steerLock) : speedLock;
-    steerAngle = moveToward(steerAngle, STEER_RIGHT_SIGN * steer * lock, rate * stepSeconds);
+    const { maxAngle, speedSensitivity, gripMargin, rate, lockSeconds } = tuning.steering;
+    const speed = Math.abs(forwardSpeed);
+    const speedLock = maxAngle / (1 + speed * speedSensitivity);
+    // Angle at which the turn the wheels ask for, speed^2 / radius, is what the front tyres can give.
+    const gripAccel = GRAVITY * tuning.grip.front * (1 + tuning.grip.speedGain * speed) * gripMargin;
+    const gripLock = Math.atan((2 * tuning.wheels.halfWheelbase * gripAccel) / Math.max(speed * speed, 1));
+    const lock = drift.active ? Math.min(maxAngle, speedLock * tuning.drift.steerLock) : Math.min(speedLock, gripLock);
+    // Wheels beyond the lock (a drift just ended, and its wider lock with it) come back at the
+    // full rate: the slow rate is for building a turn up, not for holding on to an old one.
+    const turnRate = Math.abs(steerAngle) > lock ? rate : Math.min(rate, lock / lockSeconds);
+    steerAngle = moveToward(steerAngle, STEER_RIGHT_SIGN * steer * lock, turnRate * stepSeconds);
     for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, steerAngle);
   };
 
@@ -359,12 +384,21 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       stepSeconds,
     );
     const angle = slipAngle(forwardSpeed, lateralSpeed);
-    const angleRate = wasDrifting ? (angle - driftAngle) / stepSeconds : 0;
+    const settling = !drift.active && (drift.rest ?? 0) > 0;
+    const angleRate = wasDrifting || settling ? (angle - driftAngle) / stepSeconds : 0;
     driftAngle = angle;
-    if (!drift.active || !grounded) return;
+    if (!grounded) return;
 
     const { push, pushAtAngle, maxAngle, angleStiffness, angleDamping } = tuning.drift;
     const rotation = chassis.rotation();
+    // Not with the handbrake held: that is the driver swinging the tail on purpose.
+    if (settling && !input.handbrake) {
+      // The drift is over but the body still carries the swing that ended it: without this the
+      // tail goes straight through centre and the car spins the other way.
+      const moment = -angle * SETTLE_STIFFNESS - angleRate * SETTLE_DAMPING;
+      chassis.applyTorqueImpulse(scale(rotateVector(rotation, LOCAL_UP), moment * stepSeconds), true);
+    }
+    if (!drift.active) return;
     if (forwardSpeed < tuning.engine.topSpeed) {
       const forward = rotateVector(rotation, LOCAL_FORWARD);
       // The wider the angle, the more speed the tyres scrub off, and the more push it takes to carry it.
