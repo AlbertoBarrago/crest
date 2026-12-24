@@ -3,6 +3,7 @@ import type { VehicleTuning } from "./tuning";
 export interface EngineState {
   /** Zero-based index into `gearRatios`. */
   gear: number;
+  /** Engine speed as shown and heard, lagging the instantaneous one by the engine's inertia. */
   rpm: number;
   /** Seconds left in the current upshift, during which no power reaches the wheels. */
   shiftRemaining: number;
@@ -21,6 +22,13 @@ const MIN_TORQUE = 0.45;
 /** Upshift just before the limiter, downshift once the lower gear would sit mid-range. */
 const SHIFT_UP_AT = 0.96;
 const SHIFT_DOWN_AT = 0.6;
+/**
+ * rpm per second the rev counter can climb and fall. The engine speed implied by the road and the
+ * clutch jumps instantly at a launch or a gear change; a real engine has inertia, and without it
+ * the rev bar and the engine note would step instead of sweep.
+ */
+const REV_UP_RATE = 14000;
+const REV_DOWN_RATE = 18000;
 
 export const createEngineState = (tuning: VehicleTuning["engine"]): EngineState => ({
   gear: 0,
@@ -67,12 +75,16 @@ export function stepEngine(
   const roadRpm = (redlineRpm * speed) / gearTopSpeed(gear);
   // In first gear the clutch slips, so the engine can rev for a launch while the car is still slow.
   const slipRpm = gear === 0 ? idleRpm + throttle * (launchRpm - idleRpm) : idleRpm;
-  const rpm = Math.min(redlineRpm, Math.max(roadRpm, slipRpm));
+  const targetRpm = Math.min(redlineRpm, Math.max(roadRpm, slipRpm));
 
   const onLimiter = roadRpm >= redlineRpm;
   const gearMultiplier = (gearRatios[0] ?? 1) / (gearRatios[gear] ?? 1);
+  // The pull follows the instantaneous engine speed: the lag below is for the eyes and the ears,
+  // and must not soften the launch.
   const force =
-    shiftRemaining > 0 || onLimiter ? 0 : maxForce * gearMultiplier * torqueCurve(rpm / redlineRpm) * throttle;
+    shiftRemaining > 0 || onLimiter ? 0 : maxForce * gearMultiplier * torqueCurve(targetRpm / redlineRpm) * throttle;
 
+  const change = targetRpm - previous.rpm;
+  const rpm = previous.rpm + Math.max(-REV_DOWN_RATE * stepSeconds, Math.min(REV_UP_RATE * stepSeconds, change));
   return { state: { gear, rpm, shiftRemaining }, force };
 }

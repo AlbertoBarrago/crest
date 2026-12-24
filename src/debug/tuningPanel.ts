@@ -1,12 +1,13 @@
 import GUI from "three/addons/libs/lil-gui.module.min.js";
+import type { SoundSettings } from "../audio/engineSound";
 import type { VehicleTuning } from "../vehicle/tuning";
 
 /**
- * Live editor for the handling parameters. It writes straight into `tuning`, which the vehicle
- * reads on every tick, so a change is felt immediately. Chassis and wheel geometry are left out:
+ * Live editor for the handling and sound parameters. It writes straight into `tuning` and `sound`,
+ * which the vehicle and the engine sound read on every tick, so a change is felt immediately. Chassis and wheel geometry are left out:
  * they are baked into the rigid body at creation.
  */
-export function createTuningPanel(tuning: VehicleTuning): GUI {
+export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): GUI {
   const gui = new GUI({ title: "Handling" });
 
   const suspension = gui.addFolder("Suspension");
@@ -59,6 +60,13 @@ export function createTuningPanel(tuning: VehicleTuning): GUI {
   aero.add(tuning.aero, "drag", 0, 1.5, 0.01);
   aero.add(tuning.aero, "downforce", 0, 4, 0.05);
   aero.add(tuning.aero, "airAngularDamping", 0, 4, 0.1);
+
+  const audio = gui.addFolder("Sound");
+  audio.add(sound, "volume", 0, 1, 0.01);
+  audio.add(sound, "pitch", 0.5, 1.6, 0.01);
+  audio.add(sound, "drive", 0, 1.5, 0.01);
+  audio.add(sound, "brightness", 0, 1.5, 0.01);
+  audio.add(sound, "breath", 0, 1.5, 0.01);
 
   gui.close();
   return gui;

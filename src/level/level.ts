@@ -1,0 +1,47 @@
+import { ARENA_BOXES, type ArenaBox } from "../physics/arena";
+import type { Vec3 } from "../physics/math";
+import { CIRCUIT } from "../track/circuit";
+import { buildTrack, type Track } from "../track/track";
+
+/**
+ * A drivable place, as data. The physics world and the rendered scene are both built from the
+ * same level, so what the car hits is always what the player sees.
+ */
+export interface Level {
+  name: string;
+  ground: {
+    /** The ground is a square this far from the origin in each direction, metres. */
+    halfSize: number;
+    surface: "tarmac" | "grass";
+  };
+  boxes: readonly ArenaBox[];
+  track: Track | null;
+  /** Where the car starts and resets, facing +Z. */
+  spawn: Vec3;
+}
+
+/** Height the car is dropped from, above the surface it starts on. */
+const SPAWN_DROP = 0.8;
+
+/** Flat tarmac with ramps and a slalom: for tuning the handling without a lap in the way. */
+export const ARENA_LEVEL: Level = {
+  name: "arena",
+  ground: { halfSize: 400, surface: "tarmac" },
+  boxes: ARENA_BOXES,
+  track: null,
+  spawn: { x: 0, y: SPAWN_DROP, z: 0 },
+};
+
+/** Builds the circuit level. The start line is the track's first station, which heads +Z. */
+export function createCircuitLevel(): Level {
+  const track = buildTrack(CIRCUIT);
+  const start = track.stations[0]?.position ?? { x: 0, y: 0, z: 0 };
+  return {
+    name: "circuit",
+    // Far larger than the lap, so its edge is always beyond the fog from anywhere on the track.
+    ground: { halfSize: 1500, surface: "grass" },
+    boxes: [],
+    track,
+    spawn: { x: start.x, y: start.y + SPAWN_DROP, z: start.z },
+  };
+}

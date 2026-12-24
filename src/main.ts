@@ -1,13 +1,14 @@
-import { createEngineSound } from "./audio/engineSound";
+import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { createTuningPanel } from "./debug/tuningPanel";
-import { createArenaWorld, initPhysics } from "./physics/world";
+import { ARENA_LEVEL, createCircuitLevel, type Level } from "./level/level";
+import { createWorld, initPhysics } from "./physics/world";
 import { createCarView } from "./render/carView";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
 import { createHud } from "./render/hud";
-import { createArenaView } from "./render/scene";
+import { createLevelView } from "./render/scene";
 import { DEFAULT_TUNING } from "./vehicle/tuning";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 
@@ -18,7 +19,11 @@ declare global {
   }
 }
 
-const SPAWN = { x: 0, y: 0.8, z: 0 };
+/** The circuit is the game. `?level=arena` opens the flat handling arena used for tuning. */
+function selectLevel(): Level {
+  const requested = new URLSearchParams(window.location.search).get("level");
+  return requested === ARENA_LEVEL.name ? ARENA_LEVEL : createCircuitLevel();
+}
 /** A car that leaves the arena ground falls forever: bring it back. */
 const FALL_RESET_HEIGHT = -30;
 /**
@@ -39,18 +44,20 @@ async function start(): Promise<void> {
   await initPhysics();
 
   const tuning = structuredClone(DEFAULT_TUNING);
-  const world = createArenaWorld();
-  const vehicle = createVehicle(world, tuning, SPAWN);
+  const level = selectLevel();
+  const world = createWorld(level);
+  const vehicle = createVehicle(world, tuning, level.spawn);
   const input = createInputSource(window);
 
-  const view = createArenaView(canvas);
+  const view = createLevelView(canvas, level);
   const car = createCarView(tuning);
   const effects = createCarEffects(tuning);
   view.scene.add(car.group, effects.object);
   const chase = createChaseCamera(view.resize());
   const hud = createHud(document);
-  const sound = createEngineSound();
-  createTuningPanel(tuning);
+  const soundSettings = structuredClone(DEFAULT_SOUND);
+  const sound = createEngineSound(soundSettings);
+  createTuningPanel(tuning, soundSettings);
 
   const syncSize = (): void => {
     chase.camera.aspect = view.resize();
@@ -109,7 +116,7 @@ async function start(): Promise<void> {
     seenLandings = pose.landings;
 
     effects.update(pose, car.group, frameSeconds);
-    sound.update(pose);
+    sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
     view.followWithSun(car.group.position);
     view.renderer.render(view.scene, chase.camera);

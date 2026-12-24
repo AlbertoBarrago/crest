@@ -3,7 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
 import { rotateVector } from "../physics/math";
-import { createArenaWorld, initPhysics } from "../physics/world";
+import { ARENA_LEVEL } from "../level/level";
+import { createWorld, initPhysics } from "../physics/world";
 import { DEFAULT_TUNING } from "./tuning";
 import { createVehicle, type Vehicle, type VehiclePose } from "./vehicle";
 
@@ -15,7 +16,7 @@ interface Rig {
 }
 
 const createRig = (): Rig => {
-  const world = createArenaWorld();
+  const world = createWorld(ARENA_LEVEL);
   return { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), SPAWN) };
 };
 
@@ -64,7 +65,7 @@ describe("vehicle handling", () => {
     // A low top speed, so the limiter is reached well inside the arena.
     const tuning = structuredClone(DEFAULT_TUNING);
     tuning.engine.topSpeed = 40;
-    const world = createArenaWorld();
+    const world = createWorld(ARENA_LEVEL);
     const rig: Rig = { world, vehicle: createVehicle(world, tuning, { x: -200, y: SPAWN.y, z: -390 }) };
     let fastest = 0;
     drive(rig, { throttle: 1 }, 14, () => {
@@ -224,7 +225,7 @@ describe("vehicle handling", () => {
     const tuning = structuredClone(DEFAULT_TUNING);
     if (!sources.air) tuning.boost.airGainPerSecond = 0;
     if (!sources.landing) tuning.boost.cleanLandingGain = 0;
-    const world = createArenaWorld();
+    const world = createWorld(ARENA_LEVEL);
     const rig: Rig = { world, vehicle: createVehicle(world, tuning, SPAWN) };
     drive(rig, { throttle: 1 }, 7.5);
     return rig;
@@ -275,7 +276,7 @@ describe("vehicle handling", () => {
     // A tank that lasts the whole run, so the test measures the speed limit and not the tank size.
     tuning.boost.startCharge = 1;
     tuning.boost.fullBurnSeconds = 60;
-    const world = createArenaWorld();
+    const world = createWorld(ARENA_LEVEL);
     // Far from the ramps: the arena ground is 400 m in each direction.
     const rig: Rig = { world, vehicle: createVehicle(world, tuning, { x: -200, y: SPAWN.y, z: -390 }) };
     let fastest = 0;

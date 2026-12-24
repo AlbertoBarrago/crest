@@ -1,7 +1,9 @@
 import * as THREE from "three";
-import { ARENA_BOXES, GROUND_HALF_SIZE, arenaBoxRotation, type ArenaBox } from "../physics/arena";
+import type { Level } from "../level/level";
+import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
+import { createTrackView } from "./trackView";
 
-export interface ArenaView {
+export interface LevelView {
   readonly scene: THREE.Scene;
   readonly renderer: THREE.WebGLRenderer;
   /** Matches the drawing buffer to the canvas size. Returns the new aspect ratio. */
@@ -12,13 +14,18 @@ export interface ArenaView {
 
 const SKY_COLOR = 0x9fc4e8;
 const GRID_CELL_METRES = 10;
+const GRASS_COLOR = 0x5f8f45;
+/** Furthest the fog lets the eye reach, metres. Never beyond the edge of the ground, which it hides. */
+const MAX_VIEW_DISTANCE = 620;
+/** Fog starts at this fraction of the view distance. */
+const FOG_START = 0.3;
 const SUN_OFFSET = new THREE.Vector3(-30, 60, -20);
 const SHADOW_RANGE = 45;
 
 const BOX_COLORS: Record<ArenaBox["kind"], number> = { ramp: 0xe8862e, block: 0xd8433b };
 
 /** Asphalt tile with painted grid lines: the passing lines are the main cue for speed on flat ground. */
-function createGridTexture(): THREE.Texture {
+function createGridTexture(groundHalfSize: number): THREE.Texture {
   const size = 256;
   const canvas = document.createElement("canvas");
   canvas.width = size;
@@ -35,17 +42,18 @@ function createGridTexture(): THREE.Texture {
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.setScalar((GROUND_HALF_SIZE * 2) / GRID_CELL_METRES);
+  texture.repeat.setScalar((groundHalfSize * 2) / GRID_CELL_METRES);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
 
-function createGround(): THREE.Mesh {
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(GROUND_HALF_SIZE * 2, GROUND_HALF_SIZE * 2),
-    new THREE.MeshStandardMaterial({ map: createGridTexture(), roughness: 0.95 }),
-  );
+function createGround({ halfSize, surface }: Level["ground"]): THREE.Mesh {
+  const material =
+    surface === "tarmac"
+      ? new THREE.MeshStandardMaterial({ map: createGridTexture(halfSize), roughness: 0.95 })
+      : new THREE.MeshStandardMaterial({ color: GRASS_COLOR, roughness: 1 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(halfSize * 2, halfSize * 2), material);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   return ground;
@@ -79,8 +87,8 @@ function createSun(): THREE.DirectionalLight {
   return sun;
 }
 
-/** Builds the renderer and the visual side of the handling test arena. */
-export function createArenaView(canvas: HTMLCanvasElement): ArenaView {
+/** Builds the renderer and the visual side of a level, from the same data as its physics world. */
+export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelView {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -89,11 +97,13 @@ export function createArenaView(canvas: HTMLCanvasElement): ArenaView {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY_COLOR);
-  scene.fog = new THREE.Fog(SKY_COLOR, 120, GROUND_HALF_SIZE);
+  const viewDistance = Math.min(MAX_VIEW_DISTANCE, level.ground.halfSize);
+  scene.fog = new THREE.Fog(SKY_COLOR, viewDistance * FOG_START, viewDistance);
 
   const sun = createSun();
-  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a4438, 1.3), sun, sun.target, createGround());
-  for (const box of ARENA_BOXES) scene.add(createArenaBox(box));
+  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a4438, 1.3), sun, sun.target, createGround(level.ground));
+  for (const box of level.boxes) scene.add(createArenaBox(box));
+  if (level.track) scene.add(createTrackView(level.track));
 
   return {
     scene,

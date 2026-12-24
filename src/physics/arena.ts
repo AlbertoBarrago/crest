@@ -14,8 +14,6 @@ export interface ArenaBox {
   yawDeg: number;
 }
 
-export const GROUND_HALF_SIZE = 400;
-
 /** Builds a ramp whose low edge sits flush with the ground at `entry`, rising along its heading. */
 function ramp(entry: Vec3, halfWidth: number, length: number, inclineDeg: number, yawDeg = 0): ArenaBox {
   const incline = (inclineDeg * Math.PI) / 180;
