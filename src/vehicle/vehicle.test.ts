@@ -417,3 +417,179 @@ describe("vehicle handling", () => {
     expect(position.z).toBeCloseTo(SPAWN.z, 1);
   });
 });
+
+describe("drifting", () => {
+  /** Open ground well short of the arena's ramps: a drift needs room. */
+  const OPEN_GROUND = { x: 0, y: 0.8, z: -300 };
+  const createOpenRig = (): Rig => {
+    const world = createWorld(ARENA_LEVEL);
+    return { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), OPEN_GROUND) };
+  };
+
+  /** Heading of the car seen from above, radians: 0 along +Z, positive toward +X (a left turn from the start). */
+  const heading = (pose: VehiclePose): number => {
+    const forward = rotateVector(pose.rotation, { x: 0, y: 0, z: 1 });
+    return Math.atan2(forward.x, forward.z);
+  };
+
+  /**
+   * Drives like `drive` and returns the angle from the car's path to its nose at the end, in
+   * degrees, positive with the nose left of the path. Measured from where the car actually went,
+   * not from the pose's own slip read-out.
+   */
+  const driveAndReadAngle = (rig: Rig, input: Command, seconds: number): number => {
+    let before = rig.vehicle.currentPose.position;
+    let path = 0;
+    drive(rig, input, seconds, () => {
+      const now = rig.vehicle.currentPose.position;
+      path = Math.atan2(now.x - before.x, now.z - before.z);
+      before = now;
+    });
+    const angle = heading(rig.vehicle.currentPose) - path;
+    return (Math.atan2(Math.sin(angle), Math.cos(angle)) * 180) / Math.PI;
+  };
+
+  /** Speed over the ground whichever way the car points, m/s. */
+  const groundSpeed = (pose: VehiclePose): number => Math.hypot(pose.speed, pose.slip);
+
+  /** Gets up to speed and flicks the car into a drift: `steer` -1 for a left-hand one. */
+  const startDrift = (steer = -1): Rig => {
+    const rig = createOpenRig();
+    drive(rig, { throttle: 1 }, 4);
+    drive(rig, { throttle: 1, steer, handbrake: true }, 0.35);
+    return rig;
+  };
+
+  it("holds a big angle on the throttle, nose into the corner, without swinging", () => {
+    const rig = startDrift();
+    drive(rig, { throttle: 1, steer: -1 }, 0.8);
+    const angles: number[] = [];
+    for (let sample = 0; sample < 12; sample++) angles.push(driveAndReadAngle(rig, { throttle: 1, steer: -1 }, 0.1));
+
+    expect(rig.vehicle.currentPose.drifting).toBe(true);
+    expect(Math.min(...angles)).toBeGreaterThan(30);
+    expect(Math.max(...angles)).toBeLessThan(50);
+    expect(Math.max(...angles) - Math.min(...angles)).toBeLessThan(6);
+    expect(uprightness(rig.vehicle)).toBeGreaterThan(0.95);
+  });
+
+  it("mirrors for a right-hand drift", () => {
+    const rig = startDrift(1);
+    const angle = driveAndReadAngle(rig, { throttle: 1, steer: 1 }, 2);
+
+    expect(angle).toBeLessThan(-30);
+    expect(angle).toBeGreaterThan(-50);
+    expect(heading(rig.vehicle.currentPose)).toBeLessThan(-0.8);
+  });
+
+  it("carries its speed through a long drift at full lock instead of scrubbing to a stop", () => {
+    const rig = startDrift();
+    const entrySpeed = groundSpeed(rig.vehicle.currentPose);
+    drive(rig, { throttle: 1, steer: -1 }, 6);
+
+    expect(rig.vehicle.currentPose.drifting).toBe(true);
+    expect(groundSpeed(rig.vehicle.currentPose)).toBeGreaterThan(entrySpeed * 0.7);
+  });
+
+  it("slides at a smaller angle on less throttle", () => {
+    const settledAngle = (throttle: number): number => driveAndReadAngle(startDrift(), { throttle, steer: -1 }, 2);
+    const half = settledAngle(0.5);
+
+    expect(half).toBeGreaterThan(8);
+    expect(half).toBeLessThan(settledAngle(1) - 12);
+  });
+
+  it("opens the angle with steering into the corner and closes it on opposite lock", () => {
+    const settledAngle = (steer: number): number => {
+      const rig = startDrift();
+      drive(rig, { throttle: 1, steer: -1 }, 0.8);
+      const angle = driveAndReadAngle(rig, { throttle: 1, steer }, 1.5);
+      expect(rig.vehicle.currentPose.drifting).toBe(true);
+      return angle;
+    };
+    const centred = settledAngle(0);
+
+    expect(settledAngle(-1)).toBeGreaterThan(centred + 8);
+    expect(settledAngle(0.4)).toBeLessThan(centred - 5);
+    expect(settledAngle(0.4)).toBeGreaterThan(3);
+  });
+
+  it("straightens and stops drifting within a second of lifting the throttle", () => {
+    const rig = startDrift();
+    drive(rig, { throttle: 1, steer: -1 }, 1);
+    const angle = driveAndReadAngle(rig, {}, 1);
+
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+    expect(Math.abs(angle)).toBeLessThan(3);
+  });
+
+  it("ends the drift on full opposite lock, and links into one the other way if the lock is held", () => {
+    const rig = startDrift();
+    drive(rig, { throttle: 1, steer: -1 }, 1);
+    let ended = false;
+    drive(rig, { throttle: 1, steer: 1 }, 1.2, () => {
+      ended ||= !rig.vehicle.currentPose.drifting;
+    });
+    const angle = driveAndReadAngle(rig, { throttle: 1, steer: 1 }, 1.3);
+
+    expect(ended).toBe(true);
+    expect(rig.vehicle.currentPose.drifting).toBe(true);
+    expect(angle).toBeLessThan(-30);
+  });
+
+  it("does not start a drift from cornering hard, with or without the brake", () => {
+    const everDrifts = (corner: Partial<DriveInput>): boolean => {
+      const rig = createOpenRig();
+      drive(rig, { throttle: 1 }, 5);
+      let drifted = false;
+      drive(rig, corner, 2, () => {
+        drifted ||= rig.vehicle.currentPose.drifting;
+      });
+      return drifted;
+    };
+
+    expect(everDrifts({ throttle: 1, steer: -1 })).toBe(false);
+    expect(everDrifts({ brake: 1, steer: -1 })).toBe(false);
+  });
+
+  it("leaves the handbrake turn alone: without throttle the car comes right round", () => {
+    const rig = createOpenRig();
+    drive(rig, { throttle: 1 }, 4);
+    let drifted = false;
+    drive(rig, { steer: -1, handbrake: true }, 0.6, () => {
+      drifted ||= rig.vehicle.currentPose.drifting;
+    });
+    drive(rig, { steer: -1 }, 1.5);
+
+    expect(drifted).toBe(false);
+    expect(Math.abs(heading(rig.vehicle.currentPose))).toBeGreaterThan(2);
+  });
+
+  it("still brakes on the handbrake in a straight line with the throttle down", () => {
+    const rig = createOpenRig();
+    drive(rig, { throttle: 1 }, 4);
+    const before = rig.vehicle.forwardSpeed;
+    drive(rig, { throttle: 1, handbrake: true }, 2);
+
+    expect(rig.vehicle.currentPose.braking).toBe(1);
+    expect(rig.vehicle.forwardSpeed).toBeLessThan(before * 0.7);
+  });
+
+  it("refills the boost tank while drifting", () => {
+    const rig = startDrift();
+    const before = rig.vehicle.currentPose.boostCharge;
+    drive(rig, { throttle: 1, steer: -1 }, 1);
+
+    expect(rig.vehicle.currentPose.boostCharge).toBeGreaterThan(before + 0.1);
+  });
+
+  it("is over after a reset", () => {
+    const rig = startDrift();
+    drive(rig, { throttle: 1, steer: -1 }, 0.5);
+    rig.vehicle.reset();
+
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+    drive(rig, {}, 0.2);
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+  });
+});

@@ -82,10 +82,8 @@ export interface VehicleTuning {
     startCharge: number;
     /** Tank refill per second in the air, 0..1. */
     airGainPerSecond: number;
-    /** Tank refill per second while sliding sideways faster than `driftSlipSpeed`. */
+    /** Tank refill per second while drifting. */
     driftGainPerSecond: number;
-    /** m/s of sideways speed that counts as a drift. */
-    driftSlipSpeed: number;
     /** One-off refill for landing upright after a jump. */
     cleanLandingGain: number;
   };
@@ -94,6 +92,36 @@ export interface VehicleTuning {
     pitchTorque: number;
     /** N·m of left/right authority while airborne. */
     yawTorque: number;
+  };
+  drift: {
+    /** A drift can only begin above this forward speed, m/s. */
+    minSpeed: number;
+    /** Slip angle, radians, at which a slide becomes a drift without the handbrake. */
+    entryAngle: number;
+    /** Slip angle, radians, below which the car has straightened and the drift ends. */
+    exitAngle: number;
+    /** Seconds after the flick during which a small angle does not end the drift. */
+    settleSeconds: number;
+    /** Rear friction limit in a drift at full throttle: lower slides wider. */
+    rearGripPower: number;
+    /** Rear friction limit in a drift with the throttle lifted: higher straightens faster. */
+    rearGripLift: number;
+    /** Front friction limit in a drift. Below the normal one, so the nose does not hook into the corner. */
+    frontGrip: number;
+    /** Push along the car's nose at full throttle, N. Spinning tyres give little drive: this keeps the speed up. */
+    push: number;
+    /** Extra share of `push` at the maximum angle, where the tyres scrub off the most speed. */
+    pushAtAngle: number;
+    /** Steering lock multiplier in a drift: room to counter-steer at speed. */
+    steerLock: number;
+    /** Slip angle, radians, of a drift at full throttle with the steering turned fully into the corner. */
+    maxAngle: number;
+    /** Share of `maxAngle` held at full throttle with the steering centred, 0..1. */
+    neutralAngle: number;
+    /** How firmly the car is turned toward the angle the driver is asking for, N·m per radian. */
+    angleStiffness: number;
+    /** Resistance to the angle changing, N·m per rad/s. Stops the tail from swinging past the target. */
+    angleDamping: number;
   };
   steering: {
     /** Lock at standstill, radians. */
@@ -143,10 +171,25 @@ export const DEFAULT_TUNING: VehicleTuning = {
     startCharge: 0.35,
     airGainPerSecond: 0.2,
     driftGainPerSecond: 0.15,
-    driftSlipSpeed: 4,
     cleanLandingGain: 0.15,
   },
   air: { pitchTorque: 3000, yawTorque: 2500 },
+  drift: {
+    minSpeed: 12,
+    entryAngle: 0.3,
+    exitAngle: 0.07,
+    settleSeconds: 0.5,
+    rearGripPower: 0.75,
+    rearGripLift: 1.9,
+    frontGrip: 1.25,
+    push: 7500,
+    pushAtAngle: 0.8,
+    steerLock: 1.6,
+    maxAngle: 0.65,
+    neutralAngle: 0.45,
+    angleStiffness: 32000,
+    angleDamping: 14000,
+  },
   steering: { maxAngle: 0.56, speedSensitivity: 0.055, rate: 2.6 },
   aero: { drag: 0.42, downforce: 1.1, airAngularDamping: 1.2 },
 };

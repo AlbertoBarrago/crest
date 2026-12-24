@@ -4,8 +4,8 @@ import type { VehicleTuning } from "../vehicle/tuning";
 
 /**
  * Live editor for the handling and sound parameters. It writes straight into `tuning` and `sound`,
- * which the vehicle and the engine sound read on every tick, so a change is felt immediately. Chassis and wheel geometry are left out:
- * they are baked into the rigid body at creation.
+ * which the vehicle and the engine sound read on every tick, so a change is felt immediately.
+ * Chassis and wheel geometry are left out: they are baked into the rigid body at creation.
  */
 export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): GUI {
   const gui = new GUI({ title: "Handling" });
@@ -44,12 +44,25 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
   boost.add(tuning.boost, "fullBurnSeconds", 1, 8, 0.1);
   boost.add(tuning.boost, "airGainPerSecond", 0, 1, 0.01);
   boost.add(tuning.boost, "driftGainPerSecond", 0, 1, 0.01);
-  boost.add(tuning.boost, "driftSlipSpeed", 1, 10, 0.5);
   boost.add(tuning.boost, "cleanLandingGain", 0, 0.5, 0.01);
 
   const air = gui.addFolder("Air control");
   air.add(tuning.air, "pitchTorque", 0, 8000, 100);
   air.add(tuning.air, "yawTorque", 0, 8000, 100);
+
+  const drift = gui.addFolder("Drift");
+  drift.add(tuning.drift, "maxAngle", 0.2, 1.1, 0.01);
+  drift.add(tuning.drift, "neutralAngle", 0, 1, 0.01);
+  drift.add(tuning.drift, "rearGripPower", 0.3, 2, 0.05);
+  drift.add(tuning.drift, "rearGripLift", 0.5, 3, 0.05);
+  drift.add(tuning.drift, "frontGrip", 0.5, 3, 0.05);
+  drift.add(tuning.drift, "push", 0, 15000, 250);
+  drift.add(tuning.drift, "pushAtAngle", 0, 2, 0.05);
+  drift.add(tuning.drift, "steerLock", 1, 2.5, 0.05);
+  drift.add(tuning.drift, "angleStiffness", 5000, 80000, 1000);
+  drift.add(tuning.drift, "angleDamping", 2000, 40000, 500);
+  drift.add(tuning.drift, "minSpeed", 5, 30, 1);
+  drift.add(tuning.drift, "entryAngle", 0.1, 0.8, 0.01);
 
   const steering = gui.addFolder("Steering");
   steering.add(tuning.steering, "maxAngle", 0.2, 0.8, 0.01);
