@@ -64,6 +64,7 @@ Next:
 
 - Cinematic replay of a lap
 - AI opponents
+- Multiplayer
 - More audio and effects, menus, more tracks
 
 ## Development
