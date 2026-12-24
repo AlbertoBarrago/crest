@@ -4,7 +4,7 @@ A 3D time attack racing game that runs in the browser. One circuit with elevatio
 
 ![The car entering the first corner of the circuit](docs/screenshot.png)
 
-Crest is an early, playable work in progress. Car, track and names are original. It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
+Crest is an early, playable work in progress. Track and names are original, and the car is a fictional design, not a real one (see [Credits](#credits)). It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
 
 ## Play it
 
@@ -92,3 +92,7 @@ How it is put together, in short:
 ## License
 
 [MIT](LICENSE)
+
+## Credits
+
+The car is based on "[Fictional supercar - V12 Goblin](https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786)" by [ollitei](https://sketchfab.com/ollitei), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/). The model was converted to metal/roughness materials, compressed and repainted. It is not covered by this repository's MIT license.

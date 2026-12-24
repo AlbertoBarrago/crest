@@ -7,6 +7,8 @@ import { createWorld, initPhysics } from "./physics/world";
 import { loadBestLap, saveBestLap } from "./race/bestLapStore";
 import { createGhost, type Ghost } from "./race/ghost";
 import { createLapTimer, type LapTimer } from "./race/lapTimer";
+import { createGeneratedCar } from "./render/carBody";
+import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
@@ -55,7 +57,12 @@ async function start(): Promise<void> {
   const input = createInputSource(window);
 
   const view = createLevelView(canvas, level);
-  const car = createCarView(tuning);
+  const createCar = await loadCarModel(tuning).catch((error: unknown) => {
+    // The game is playable without the model: say what went wrong and draw the generated car.
+    console.error("Car model not loaded, using the generated car", error);
+    return () => createGeneratedCar(tuning);
+  });
+  const car = createCarView(tuning, createCar());
   const effects = createCarEffects(tuning);
   view.scene.add(car.group, effects.object);
   const chase = createChaseCamera(view.resize());
@@ -63,7 +70,7 @@ async function start(): Promise<void> {
   const lapHud = createLapHud(document);
   const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
   const ghost = lapTimer ? createGhost() : null;
-  const ghostView = ghost ? createGhostView(tuning) : null;
+  const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);

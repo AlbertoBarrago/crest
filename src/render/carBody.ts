@@ -1,9 +1,38 @@
 import * as THREE from "three";
 import type { VehicleTuning } from "../vehicle/tuning";
+import { wheelMounts } from "../vehicle/vehicle";
 
 export interface CarBody {
   group: THREE.Group;
   /** Shared by the tail lights: its emissive intensity is the brake light. */
+  brakeLight: THREE.MeshStandardMaterial;
+}
+
+export interface CarWheel {
+  /** Follows the suspension and the steering. Holds what does not roll, such as the brake. */
+  mount: THREE.Object3D;
+  /** Rolls around the axle, inside the mount. */
+  spinner: THREE.Object3D;
+  /** Where the wheel sits across and along the car: the bodywork decides it, not the simulation. */
+  anchor: { x: number; z: number };
+  /** Raises a wheel drawn larger than the simulated one, so that it touches the road. */
+  lift: number;
+  /**
+   * The shortest suspension the bodywork has room for. A hard landing compresses the simulated
+   * suspension further than that: the bodywork is then drawn higher, or the wheel would come
+   * through the arch.
+   */
+  minLength: number;
+}
+
+/** Everything the car view animates, wherever it came from: a loaded model or generated shapes. */
+export interface CarParts {
+  /** Root, placed at the chassis pose. */
+  group: THREE.Group;
+  /** The bodywork alone, which leans under acceleration. */
+  body: THREE.Object3D;
+  /** Front left, front right, rear left, rear right. */
+  wheels: CarWheel[];
   brakeLight: THREE.MeshStandardMaterial;
 }
 
@@ -205,4 +234,18 @@ export function createWheel(radius: number): THREE.Group {
   const wheel = new THREE.Group();
   wheel.add(parts);
   return wheel;
+}
+
+/** The car drawn from generated shapes alone: what is shown if the model cannot be loaded. */
+export function createGeneratedCar(tuning: VehicleTuning): CarParts {
+  const body = createCarBody(tuning);
+  const group = new THREE.Group().add(body.group);
+  const wheels = wheelMounts(tuning).map((mount): CarWheel => {
+    const spinner = createWheel(tuning.wheels.radius);
+    const wheel = new THREE.Group().add(spinner);
+    group.add(wheel);
+    const minLength = tuning.suspension.restLength - ARCH_CLEARANCE;
+    return { mount: wheel, spinner, anchor: { x: mount.x, z: mount.z }, lift: 0, minLength };
+  });
+  return { group, body: body.group, wheels, brakeLight: body.brakeLight };
 }
