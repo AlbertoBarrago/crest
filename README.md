@@ -8,7 +8,9 @@ Crest is an early, playable work in progress. Car, track and names are original.
 
 ## Play it
 
-There is no hosted build yet: run it locally. You need [Node.js](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io).
+**[Play Crest in your browser](https://albz.it/crest/)**, on a desktop with a keyboard or a gamepad. Click the page or press a key once to start the sound.
+
+To run it locally instead you need [Node.js](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io):
 
 ```sh
 git clone https://github.com/AlbertoBarrago/crest.git
@@ -17,7 +19,7 @@ pnpm install
 pnpm dev
 ```
 
-Open the address Vite prints (usually `http://localhost:5173`) in a desktop browser. Click the page or press a key once to start the sound.
+Then open the address Vite prints (usually `http://localhost:5173`).
 
 ## Controls
 
@@ -86,3 +88,7 @@ How it is put together, in short:
 - A level is plain data. The colliders and the meshes are built from the same track geometry, so what the car hits is what you see.
 
 `CLAUDE.md` has the longer version, with the conventions that are easy to get wrong (axes, steering signs, how the drift model works).
+
+## License
+
+[MIT](LICENSE)
