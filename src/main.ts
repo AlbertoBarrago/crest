@@ -147,7 +147,7 @@ async function start(): Promise<void> {
       savedBest = best;
     }
     view.followWithSun(car.group.position);
-    view.renderer.render(view.scene, chase.camera);
+    view.render(chase.camera);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

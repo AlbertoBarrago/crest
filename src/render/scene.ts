@@ -1,26 +1,47 @@
 import * as THREE from "three";
+import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
+import { createPostFx } from "./postFx";
 import { createTrackView } from "./trackView";
 
 export interface LevelView {
   readonly scene: THREE.Scene;
-  readonly renderer: THREE.WebGLRenderer;
+  /** Draws the scene from `camera`, through the post-processing chain. */
+  render(camera: THREE.Camera): void;
   /** Matches the drawing buffer to the canvas size. Returns the new aspect ratio. */
   resize(): number;
-  /** Keeps the shadow-casting light, and so the shadow map, centred on `target`. */
+  /** Keeps the shadow-casting light, its shadow map and the sky centred on `target`. */
   followWithSun(target: THREE.Vector3): void;
 }
 
-const SKY_COLOR = 0x9fc4e8;
+/** Haze at the horizon of the evening sky: the fog fades the ground into it. */
+const HAZE_COLOR = 0xd3a27a;
+/**
+ * Where the sun is, as a direction from the scene: low in the sky, ahead and to the left of the
+ * start straight, so the first thing the driver sees is the road running into the evening light.
+ */
+const SUN_ELEVATION = THREE.MathUtils.degToRad(9);
+const SUN_AZIMUTH = THREE.MathUtils.degToRad(38);
+const SUN_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - SUN_ELEVATION, SUN_AZIMUTH);
+/** Distance of the shadow light from the car. Far enough to clear the trees it shines through. */
+const SUN_DISTANCE = 140;
+/** Side of the sky box, metres. Inside the camera's far plane; the sky is kept centred on the car. */
+const SKY_SIZE = 1000;
+/** The visible sun sits inside the sky box, a degree and a half across, in a glow some twenty degrees wide. */
+const SUN_DISC_DISTANCE = 440;
+const SUN_DISC_RADIUS = 6;
+const SUN_GLOW_RADIUS = 80;
+const EXPOSURE = 0.62;
+/** Brightest the sky may be, in scene units where 1 is white before exposure. */
+const SKY_MAX_BRIGHTNESS = 1.8;
 const GRID_CELL_METRES = 10;
 const GRASS_COLOR = 0x5f8f45;
 /** Furthest the fog lets the eye reach, metres. Never beyond the edge of the ground, which it hides. */
 const MAX_VIEW_DISTANCE = 620;
 /** Fog starts at this fraction of the view distance. */
-const FOG_START = 0.3;
-const SUN_OFFSET = new THREE.Vector3(-30, 60, -20);
-const SHADOW_RANGE = 45;
+const FOG_START = 0.42;
+const SHADOW_RANGE = 55;
 
 const BOX_COLORS: Record<ArenaBox["kind"], number> = { ramp: 0xe8862e, block: 0xd8433b };
 
@@ -73,8 +94,8 @@ function createArenaBox(box: ArenaBox): THREE.Mesh {
   return mesh;
 }
 
-function createSun(): THREE.DirectionalLight {
-  const sun = new THREE.DirectionalLight(0xfff2dd, 2.6);
+function createSunLight(): THREE.DirectionalLight {
+  const sun = new THREE.DirectionalLight(0xffc98f, 3.4);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(2048);
   sun.shadow.camera.left = -SHADOW_RANGE;
@@ -82,41 +103,154 @@ function createSun(): THREE.DirectionalLight {
   sun.shadow.camera.top = SHADOW_RANGE;
   sun.shadow.camera.bottom = -SHADOW_RANGE;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 200;
+  sun.shadow.camera.far = SUN_DISTANCE * 2;
   sun.shadow.bias = -0.0005;
+  // A low sun grazes the ground: without this, flat surfaces shadow themselves in stripes.
+  sun.shadow.normalBias = 0.05;
   return sun;
+}
+
+/** The evening sky: a shader on the inside of a large box, with the sun's disc where the light comes from. */
+function createSky(): Sky {
+  const sky = new Sky();
+  sky.scale.setScalar(SKY_SIZE);
+  const { uniforms } = sky.material;
+  const set = (name: string, value: number): void => {
+    const uniform = uniforms[name];
+    if (!uniform) throw new Error(`The sky shader has no "${name}" uniform`);
+    uniform.value = value;
+  };
+  set("rayleigh", 2.4);
+  set("mieCoefficient", 0.007);
+  set("mieDirectionalG", 0.9);
+  set("cloudCoverage", 0.45);
+  set("cloudDensity", 0.5);
+  const sunPosition = uniforms.sunPosition;
+  if (!sunPosition) throw new Error('The sky shader has no "sunPosition" uniform');
+  (sunPosition.value as THREE.Vector3).copy(SUN_DIRECTION);
+
+  // The shader's own disc is off: capped like the rest of the sky it would be a pale blot, and in
+  // the environment map it would light everything a second time. `createSun` draws the visible one.
+  const sunDisc = uniforms.showSunDisc;
+  if (!sunDisc) throw new Error('The sky shader has no "showSunDisc" uniform');
+  sunDisc.value = 0;
+
+  // Around the sun the sky is many times brighter than white. Left like that, the bloom spreads
+  // it over the whole picture, so the sky is capped and only our own sun is allowed to bloom.
+  const output = "gl_FragColor = vec4( texColor, 1.0 );";
+  if (!sky.material.fragmentShader.includes(output)) throw new Error("The sky shader's output line has changed");
+  sky.material.fragmentShader = sky.material.fragmentShader.replace(
+    output,
+    // Scaled down as a whole, not channel by channel: a clipped colour would turn white.
+    `gl_FragColor = vec4( texColor * min( 1.0, ${SKY_MAX_BRIGHTNESS.toFixed(2)} / max( texColor.r, max( texColor.g, texColor.b ) ) ), 1.0 );`,
+  );
+  // Drawn first, whatever order the materials were created in: the sun goes on top of it.
+  sky.renderOrder = -2;
+  return sky;
+}
+
+/** A white dot fading to nothing at the edge: the falloff of the glow around the sun. */
+function createGlowTexture(): THREE.Texture {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("2D canvas context unavailable: cannot build the sun glow texture");
+  const gradient = context.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
+  gradient.addColorStop(0.25, "rgba(255, 255, 255, 0.35)");
+  gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+/**
+ * The sun one sees: a disc far brighter than white, which the bloom spreads, inside a wide soft
+ * glow. They are the only things in the sky allowed to be that bright.
+ */
+function createSun(): THREE.Group {
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(SUN_DISC_RADIUS, 32),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(40, 22, 8), fog: false, depthWrite: false }),
+  );
+  const glow = new THREE.Mesh(
+    new THREE.PlaneGeometry(SUN_GLOW_RADIUS * 2, SUN_GLOW_RADIUS * 2),
+    new THREE.MeshBasicMaterial({
+      map: createGlowTexture(),
+      color: new THREE.Color(2.2, 1.3, 0.6),
+      blending: THREE.AdditiveBlending,
+      transparent: true,
+      fog: false,
+      depthWrite: false,
+    }),
+  );
+  disc.renderOrder = -1;
+  glow.renderOrder = -1;
+
+  const sun = new THREE.Group().add(glow, disc);
+  sun.position.copy(SUN_DIRECTION).multiplyScalar(SUN_DISC_DISTANCE);
+  sun.lookAt(0, 0, 0);
+  return sun;
+}
+
+/** Reflections and ambient light taken from the sky itself, so paint and glass show the evening. */
+function createEnvironment(renderer: THREE.WebGLRenderer, sky: Sky): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  // Borrowed for the capture: adding the sky to the real scene afterwards takes it back out of this one.
+  const skyOnly = new THREE.Scene().add(sky);
+  const environment = pmrem.fromScene(skyOnly, 0, 0.1, SKY_SIZE * 2).texture;
+  pmrem.dispose();
+  return environment;
 }
 
 /** Builds the renderer and the visual side of a level, from the same data as its physics world. */
 export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // No antialiasing on the canvas itself: the scene is drawn into the post chain's own
+  // multisampled target, and the canvas only ever receives the finished picture.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY_COLOR);
   const viewDistance = Math.min(MAX_VIEW_DISTANCE, level.ground.halfSize);
-  scene.fog = new THREE.Fog(SKY_COLOR, viewDistance * FOG_START, viewDistance);
+  scene.fog = new THREE.Fog(HAZE_COLOR, viewDistance * FOG_START, viewDistance);
 
-  const sun = createSun();
-  scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x4a4438, 1.3), sun, sun.target, createGround(level.ground));
+  const sky = createSky();
+  scene.environment = createEnvironment(renderer, sky);
+  // The sky box is scaled, so the disc cannot be its child: both ride on a rig that follows the car.
+  const skyRig = new THREE.Group().add(sky, createSun());
+  scene.environmentIntensity = 0.55;
+
+  const sun = createSunLight();
+  // The sky lights the scene through the environment map; this only lifts the shadows a little.
+  scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target, createGround(level.ground));
   for (const box of level.boxes) scene.add(createArenaBox(box));
   if (level.track) scene.add(createTrackView(level.track));
 
+  const postFx = createPostFx(renderer, scene);
+
   return {
     scene,
-    renderer,
+    render(camera) {
+      postFx.render(camera);
+    },
     resize() {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       renderer.setSize(width, height, false);
+      postFx.setSize(width, height);
       return width / Math.max(height, 1);
     },
     followWithSun(target) {
       sun.target.position.copy(target);
-      sun.position.copy(target).add(SUN_OFFSET);
+      sun.position.copy(target).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+      // The sky shader works out directions from the camera to the box: the box has to travel with it.
+      skyRig.position.set(target.x, 0, target.z);
     },
   };
 }
