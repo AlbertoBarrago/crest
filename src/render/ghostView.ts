@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { GhostSample } from "../race/ghost";
 import type { VehicleTuning } from "../vehicle/tuning";
+import type { CarParts } from "./carBody";
 import { createCarView } from "./carView";
 
 export interface GhostView {
@@ -17,8 +18,8 @@ const GHOST_OPACITY = 0.35;
  * The player's car again, driven by recorded poses through the same code, in one see-through
  * material. It is not solid and casts no shadow: the ghost is a reference, not an opponent.
  */
-export function createGhostView(tuning: VehicleTuning): GhostView {
-  const car = createCarView(tuning);
+export function createGhostView(tuning: VehicleTuning, parts: CarParts): GhostView {
+  const car = createCarView(tuning, parts);
   const material = new THREE.MeshStandardMaterial({
     color: GHOST_COLOR,
     emissive: GHOST_COLOR,
@@ -29,14 +30,12 @@ export function createGhostView(tuning: VehicleTuning): GhostView {
     depthWrite: false,
   });
 
-  const replaced = new Set<THREE.Material>();
+  // The materials it replaces are left alone: the player's car may be drawn with the very same ones.
   car.group.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
-    for (const original of [part.material].flat()) replaced.add(original);
     part.material = material;
     part.castShadow = false;
   });
-  for (const original of replaced) original.dispose();
   car.group.visible = false;
 
   return {

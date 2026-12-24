@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Crest is a 3D racing game for the browser: TypeScript (strict), Three.js for rendering, Rapier (`@dimforge/rapier3d-compat`, WASM) for physics, Vite, pnpm. All cars, tracks and names are original.
+Crest is a 3D racing game for the browser: TypeScript (strict), Three.js for rendering, Rapier (`@dimforge/rapier3d-compat`, WASM) for physics, Vite, pnpm. Tracks and names are original; the car is a third-party fictional model (`public/models/goblin.glb`, CC-BY, credited in the README) fitted to the simulated car by `render/carModel.ts`, with generated shapes (`render/carBody.ts`) as the fallback. No real brands.
 
 Roadmap: M0 scaffold, M1 handling on a test arena, M1.5 feel (gearbox, boost, drift, air control, camera, effects, synthesised sound) M2 (spline-based circuit with elevation, banking and jumps) and M3 time attack (lap timer, best lap, ghost) are done. Next: M4 cinematic replay, M5 AI opponents, M6 audio, effects and menus, M7 multiplayer.
 

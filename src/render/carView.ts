@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { VehicleTuning } from "../vehicle/tuning";
 import { wheelMounts, type VehiclePose } from "../vehicle/vehicle";
-import { createCarBody, createWheel } from "./carBody";
+import type { CarParts } from "./carBody";
 
 export interface CarView {
   /** Root object, placed at the interpolated chassis pose. */
@@ -29,20 +29,13 @@ const BRAKE_LIGHT_ON = 2.2;
 const lerp = (from: number, to: number, alpha: number): number => from + (to - from) * alpha;
 const clampLean = (angle: number): number => THREE.MathUtils.clamp(angle, -MAX_LEAN, MAX_LEAN);
 
-export function createCarView(tuning: VehicleTuning): CarView {
-  const group = new THREE.Group();
-  const body = createCarBody(tuning);
-  group.add(body.group);
-
+export function createCarView(tuning: VehicleTuning, parts: CarParts): CarView {
+  const { group, body, brakeLight } = parts;
   // Wheel geometry is baked into the vehicle at creation, so the mounts never move.
   const mounts = wheelMounts(tuning);
-  const wheels = mounts.map(() => createWheel(tuning.wheels.radius));
-  group.add(...wheels);
 
   const from = new THREE.Quaternion();
   const to = new THREE.Quaternion();
-  const steer = new THREE.Quaternion();
-  const spin = new THREE.Quaternion();
 
   return {
     group,
@@ -60,21 +53,25 @@ export function createCarView(tuning: VehicleTuning): CarView {
       // positive angle lifts the left side: turning left must lean the body to the right.
       const longAccel = lerp(previous.longAccel, current.longAccel, alpha);
       const latAccel = lerp(previous.latAccel, current.latAccel, alpha);
-      body.group.rotation.x = clampLean(-longAccel * PITCH_PER_ACCEL);
-      body.group.rotation.z = clampLean(latAccel * ROLL_PER_ACCEL);
-      body.brakeLight.emissiveIntensity = current.braking > 0 ? BRAKE_LIGHT_ON : BRAKE_LIGHT_OFF;
+      body.rotation.x = clampLean(-longAccel * PITCH_PER_ACCEL);
+      body.rotation.z = clampLean(latAccel * ROLL_PER_ACCEL);
+      brakeLight.emissiveIntensity = current.braking > 0 ? BRAKE_LIGHT_ON : BRAKE_LIGHT_OFF;
 
+      let bodyLift = 0;
       mounts.forEach((mount, index) => {
-        const wheel = wheels[index];
+        const wheel = parts.wheels[index];
         const before = previous.wheels[index];
         const now = current.wheels[index];
         if (!wheel || !before || !now) return;
 
-        wheel.position.set(mount.x, mount.y - lerp(before.suspensionLength, now.suspensionLength, alpha), mount.z);
-        steer.setFromAxisAngle(UP, lerp(before.steering, now.steering, alpha));
-        spin.setFromAxisAngle(AXLE, lerp(before.spin, now.spin, alpha));
-        wheel.quaternion.multiplyQuaternions(steer, spin);
+        const length = lerp(before.suspensionLength, now.suspensionLength, alpha);
+        bodyLift = Math.max(bodyLift, wheel.minLength - length);
+        const height = mount.y - length + wheel.lift;
+        wheel.mount.position.set(wheel.anchor.x, height, wheel.anchor.z);
+        wheel.mount.quaternion.setFromAxisAngle(UP, lerp(before.steering, now.steering, alpha));
+        wheel.spinner.quaternion.setFromAxisAngle(AXLE, lerp(before.spin, now.spin, alpha));
       });
+      body.position.y = bodyLift;
     },
   };
 }

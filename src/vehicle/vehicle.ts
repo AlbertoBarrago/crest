@@ -116,6 +116,15 @@ export function wheelMounts(tuning: VehicleTuning): Vec3[] {
   ];
 }
 
+/**
+ * Length of the suspension with the car standing still on flat ground: the springs, whose rate is
+ * per unit of chassis mass, share the weight between the four wheels.
+ */
+export function staticSuspensionLength(tuning: VehicleTuning): number {
+  const { restLength, maxTravel, stiffness } = tuning.suspension;
+  return Math.max(restLength - maxTravel, restLength - GRAVITY / (4 * stiffness));
+}
+
 const moveToward = (current: number, target: number, maxDelta: number): number =>
   current + Math.max(-maxDelta, Math.min(maxDelta, target - current));
 
