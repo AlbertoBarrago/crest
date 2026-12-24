@@ -1,0 +1,94 @@
+# Crest
+
+A 3D time attack racing game that runs in the browser. One circuit with elevation, banked corners and two jumps, a car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
+
+![The car entering the first corner of the circuit](docs/screenshot.png)
+
+Crest is an early, playable work in progress. Car, track and names are original. It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
+
+## Play it
+
+**[Play Crest in your browser](https://albz.it/crest/)**, on a desktop with a keyboard or a gamepad. Click the page or press a key once to start the sound.
+
+To run it locally instead you need [Node.js](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io):
+
+```sh
+git clone https://github.com/AlbertoBarrago/crest.git
+cd crest
+pnpm install
+pnpm dev
+```
+
+Then open the address Vite prints (usually `http://localhost:5173`).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `W` `A` `S` `D` or arrows | Throttle, steer, brake. From standstill the brake is reverse |
+| `Shift` | Boost, while there is charge in the blue bar |
+| `Space` | Handbrake. Tap it in a corner with the throttle down to start a drift |
+| `Q` / `E` | Nose up / down in the air, to set up the landing |
+| `R` | Back to the grid |
+
+A gamepad works too.
+
+Things worth knowing on your first laps:
+
+- **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
+- **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
+- **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.
+- **Boost** refills in the air, in a drift and when you land a jump cleanly.
+- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of the circuit. The panel in the top right corner exposes every handling number, live.
+
+## Tell us how it went
+
+Feedback is the point of this release. Open an [issue](https://github.com/AlbertoBarrago/crest/issues) with whatever you noticed, in English or Italian. What helps most:
+
+- How the car feels: steering at low and high speed, braking, drifting, landing the jumps
+- Where on the track you lost control or got bored
+- Your best lap time, and whether you used keyboard or gamepad
+- Browser, operating system and roughly how smooth it ran
+- Anything that looked broken, with a screenshot if you can
+
+Short and blunt is fine. "The second jump throws me off the road every time" is a great issue.
+
+## Status and roadmap
+
+Done so far:
+
+- Handling: gearbox, boost, throttle-controlled drift, air control, raised kerbs
+- A spline-based circuit of about 1.4 km with elevation, banking and two jumps
+- Time attack: lap timer, best lap, ghost car
+- Chase camera, effects and a synthesised engine sound
+
+Next:
+
+- Cinematic replay of a lap
+- AI opponents
+- Multiplayer
+- More audio and effects, menus, more tracks
+
+## Development
+
+```sh
+pnpm dev          # dev server
+pnpm typecheck    # tsc --noEmit
+pnpm test         # all tests (vitest)
+pnpm build        # typecheck and production build into dist/
+```
+
+The stack is TypeScript, [Three.js](https://threejs.org) for rendering and [Rapier](https://rapier.rs) for physics, built with Vite.
+
+How it is put together, in short:
+
+- The simulation runs at a fixed 60 Hz and is independent of rendering. Each tick goes one way: input devices, a `DriveInput`, the vehicle, the physics world, a `VehiclePose`.
+- Everything on screen and in the speakers reads the pose and nothing else, which is what lets the ghost be drawn by the same code as the player's car.
+- Physics and vehicle code never import Three.js, so the tests drive the real car headless, a full lap of the circuit included.
+- A level is plain data. The colliders and the meshes are built from the same track geometry, so what the car hits is what you see.
+
+`CLAUDE.md` has the longer version, with the conventions that are easy to get wrong (axes, steering signs, how the drift model works).
+
+## License
+
+[MIT](LICENSE)
