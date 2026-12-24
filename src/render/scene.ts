@@ -3,6 +3,7 @@ import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
 import { createPostFx } from "./postFx";
+import { GRASS_TILE, createGrassTexture } from "./scenery";
 import { createTrackView } from "./trackView";
 
 export interface LevelView {
@@ -79,11 +80,17 @@ function createGridTexture(groundHalfSize: number): THREE.Texture {
   return texture;
 }
 
+function createGroundGrass(halfSize: number): THREE.Texture {
+  const texture = createGrassTexture();
+  texture.repeat.setScalar((halfSize * 2) / GRASS_TILE);
+  return texture;
+}
+
 function createGround({ halfSize, surface }: Level["ground"]): THREE.Mesh {
   const material =
     surface === "tarmac"
       ? new THREE.MeshStandardMaterial({ map: createGridTexture(halfSize), roughness: 0.95 })
-      : new THREE.MeshStandardMaterial({ color: GRASS_COLOR, roughness: 1 });
+      : new THREE.MeshStandardMaterial({ color: GRASS_COLOR, map: createGroundGrass(halfSize), roughness: 1 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(halfSize * 2, halfSize * 2), material);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
