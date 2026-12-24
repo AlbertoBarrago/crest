@@ -30,12 +30,14 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `Space` | Handbrake. Tap it in a corner with the throttle down to start a drift |
 | `Q` / `E` | Nose up / down in the air, to set up the landing |
 | `R` | Back to the grid |
+| `Esc` | Pause and options: racing line, ghost, volume, graphics, steering response |
 
 A gamepad works too.
 
 Things worth knowing on your first laps:
 
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
+- **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
 - **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
 - **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.
 - **Boost** refills in the air, in a drift and when you land a jump cleanly.
@@ -61,6 +63,8 @@ Done so far:
 - A spline-based circuit of about 1.4 km with elevation, banking and two jumps
 - Time attack: lap timer, best lap, ghost car
 - Chase camera, effects and a synthesised engine sound
+- Evening light, a real car model, and a racing line with braking zones
+- Options menu, saved between visits
 
 Next:
 
