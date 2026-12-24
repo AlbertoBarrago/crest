@@ -1,11 +1,9 @@
 import * as THREE from "three";
-import { buildTrackMesh, shoulderWidth, type MeshData } from "../track/mesh";
+import { KERB_WIDTH, buildTrackMesh, shoulderWidth, type MeshData } from "../track/mesh";
 import type { Station, Track } from "../track/track";
 
 /** Metres of road covered by one repeat of the surface texture. */
 const TEXTURE_LENGTH = 8;
-/** Share of the road width taken by each kerb. */
-const KERB = 0.07;
 
 const TREE_SPACING = 16;
 /** Trees stand at least this far beyond the foot of the shoulder, and are scattered over this range. */
@@ -25,8 +23,39 @@ function toGeometry(mesh: MeshData): THREE.BufferGeometry {
   return geometry;
 }
 
-/** One tile of road, drawn across the width: kerbs, edge lines, tarmac and a dashed centre line. */
-function createRoadTexture(lapLength: number): THREE.Texture {
+/** Length of one red and one white kerb block together, metres. */
+const KERB_PATTERN_LENGTH = 4;
+
+/**
+ * Sets up a texture whose V is metres along the track: a whole number of tiles per lap, so the
+ * pattern meets itself at the start line.
+ */
+function repeatAlongLap(texture: THREE.Texture, tileLength: number, lapLength: number): void {
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, Math.round(lapLength / tileLength) / lapLength);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+}
+
+/** Red and white blocks alternating along the track. */
+function createKerbTexture(lapLength: number): THREE.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 8;
+  canvas.height = 64;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("2D canvas context unavailable: cannot build the kerb texture");
+  context.fillStyle = "#c8312b";
+  context.fillRect(0, 0, canvas.width, canvas.height / 2);
+  context.fillStyle = "#eceef0";
+  context.fillRect(0, canvas.height / 2, canvas.width, canvas.height / 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  repeatAlongLap(texture, KERB_PATTERN_LENGTH, lapLength);
+  return texture;
+}
+
+/** One tile of road, drawn across the width: tarmac, edge lines just inside the kerbs and a dashed centre line. */
+function createRoadTexture(lapLength: number, kerbShare: number): THREE.Texture {
   const width = 512;
   const height = 256;
   const canvas = document.createElement("canvas");
@@ -38,27 +67,15 @@ function createRoadTexture(lapLength: number): THREE.Texture {
   context.fillStyle = "#33373d";
   context.fillRect(0, 0, width, height);
 
-  // Kerbs alternate red and white along the track: two blocks per tile.
-  const kerbWidth = width * KERB;
-  for (const [index, colour] of ["#c8312b", "#eceef0"].entries()) {
-    context.fillStyle = colour;
-    context.fillRect(0, (index * height) / 2, kerbWidth, height / 2);
-    context.fillRect(width - kerbWidth, (index * height) / 2, kerbWidth, height / 2);
-  }
-
+  const kerbWidth = width * kerbShare;
   context.fillStyle = "#eceef0";
-  context.fillRect(kerbWidth + 6, 0, 6, height);
-  context.fillRect(width - kerbWidth - 12, 0, 6, height);
+  context.fillRect(kerbWidth + 4, 0, 6, height);
+  context.fillRect(width - kerbWidth - 10, 0, 6, height);
   // Centre dash over half the tile.
   context.fillRect(width / 2 - 3, 0, 6, height / 2);
 
   const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapT = THREE.RepeatWrapping;
-  // The mesh stores metres along the track in V. A whole number of tiles per lap, so the pattern
-  // meets itself at the start line.
-  texture.repeat.set(1, Math.round(lapLength / TEXTURE_LENGTH) / lapLength);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  repeatAlongLap(texture, TEXTURE_LENGTH, lapLength);
   return texture;
 }
 
@@ -173,7 +190,10 @@ export function createTrackView(track: Track): THREE.Group {
 
   const road = new THREE.Mesh(
     toGeometry(mesh.road),
-    new THREE.MeshStandardMaterial({ map: createRoadTexture(track.length), roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({
+      map: createRoadTexture(track.length, KERB_WIDTH / track.width),
+      roughness: 0.9,
+    }),
   );
   road.receiveShadow = true;
 
@@ -184,7 +204,22 @@ export function createTrackView(track: Track): THREE.Group {
   shoulders.receiveShadow = true;
 
   const view = new THREE.Group();
-  view.add(road, shoulders, createTrees(track));
+  const kerbs = new THREE.Mesh(
+    toGeometry(mesh.kerbs),
+    new THREE.MeshStandardMaterial({
+      map: createKerbTexture(track.length),
+      roughness: 0.8,
+      // The outer wall of a raised kerb is seen from the grass side.
+      side: THREE.DoubleSide,
+      // Flat kerbs lie a centimetre above the tarmac: this keeps the two from flickering at a distance.
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+  );
+  kerbs.receiveShadow = true;
+
+  view.add(road, shoulders, kerbs, createTrees(track));
   const start = track.stations[0];
   if (start) view.add(createStartGantry(track, start));
   return view;

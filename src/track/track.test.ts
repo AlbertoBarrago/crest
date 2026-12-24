@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../physics/math";
 import { CIRCUIT } from "./circuit";
-import { buildTrackMesh, type MeshData } from "./mesh";
+import { KERB_WIDTH, buildTrackMesh, kerbRise, type MeshData } from "./mesh";
 import { buildTrack, type TrackDefinition } from "./track";
 
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -182,5 +182,46 @@ describe("the circuit", () => {
     // Within about one degree: the car spawns with no rotation.
     expect(track.stations[0]?.forward.z).toBeGreaterThan(0.9998);
     expect(Math.abs(track.stations[3]?.position.x ?? 1)).toBeLessThan(0.05);
+  });
+});
+
+describe("kerbs", () => {
+  const track = buildTrack(CIRCUIT);
+  const rises = track.stations.map((_, index) => kerbRise(track, index));
+
+  it("lie flat on the start straight and stand up in the corners", () => {
+    expect(rises[0]).toBe(0);
+    expect(rises[20]).toBe(0);
+    expect(Math.max(...rises)).toBeGreaterThan(0.1);
+    expect(Math.max(...rises)).toBeLessThan(0.2);
+    // Both kinds of road exist on the lap in quantity: not all flat, not all raised.
+    expect(rises.filter((rise) => rise === 0).length).toBeGreaterThan(track.stations.length * 0.2);
+    expect(rises.filter((rise) => rise > 0.05).length).toBeGreaterThan(track.stations.length * 0.2);
+  });
+
+  it("ramp in and out without a step a wheel could hit", () => {
+    rises.forEach((rise, index) => {
+      const next = rises[(index + 1) % rises.length] ?? 0;
+      expect(Math.abs(next - rise)).toBeLessThan(0.03);
+    });
+  });
+
+  it("sit on the outer part of the road, never below it", () => {
+    const { kerbs, road } = buildTrackMesh(track);
+    const roadHeight = road.positions[1] ?? 0;
+    const station = track.stations[0];
+    if (!station) throw new Error("The circuit has no stations");
+
+    // The first rows of the left and of the right kerb, at the first station.
+    const vertexCount = kerbs.positions.length / 3;
+    for (const first of [0, vertexCount / 2]) {
+      for (let column = 0; column < 3; column++) {
+        const x = kerbs.positions[(first + column) * 3] ?? 0;
+        const y = kerbs.positions[(first + column) * 3 + 1] ?? 0;
+        expect(Math.abs(x - station.position.x)).toBeLessThanOrEqual(track.width / 2 + 1e-4);
+        expect(Math.abs(x - station.position.x)).toBeGreaterThanOrEqual(track.width / 2 - KERB_WIDTH - 1e-4);
+        expect(y).toBeGreaterThanOrEqual(roadHeight - 1e-4);
+      }
+    }
   });
 });

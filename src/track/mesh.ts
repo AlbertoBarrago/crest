@@ -14,7 +14,24 @@ export interface TrackMesh {
   road: MeshData;
   /** Banks falling from both road edges to the ground, so a car that runs wide can rejoin. */
   shoulders: MeshData;
+  /**
+   * Striped bands along both road edges, lying on the outer part of the road. Flat on the
+   * straights and raised into a ramp through the corners, where a car can lean on them.
+   */
+  kerbs: MeshData;
 }
+
+/** Width of a kerb, metres, measured inward from the road edge. */
+export const KERB_WIDTH = 1.2;
+/** Height of a kerb's outer edge above the road in a tight corner, metres. */
+const KERB_HEIGHT = 0.14;
+/** Height of a flat kerb above the road: just enough for it to be drawn over the tarmac. */
+const KERB_PAINT_HEIGHT = 0.01;
+/** Corner radius, metres, where kerbs start to rise, and the one where they reach full height. */
+const KERB_RISE_FROM_RADIUS = 220;
+const KERB_FULL_AT_RADIUS = 90;
+/** Stations each side over which the turn is measured: long enough to ramp a kerb in and out gently. */
+const KERB_WINDOW = 8;
 
 /** Height of the ground the shoulders fall to. */
 const GROUND_HEIGHT = 0;
@@ -30,6 +47,21 @@ const MIN_SHOULDER_WIDTH = 1.5;
 export function shoulderWidth(track: Track, station: Station, side: 1 | -1): number {
   const edgeHeight = station.position.y + station.left.y * side * (track.width / 2);
   return Math.max(MIN_SHOULDER_WIDTH, (edgeHeight - GROUND_HEIGHT) * SHOULDER_RUN);
+}
+
+/** Height of the kerbs' outer edge above the road at station `index`: none on a straight, full in a tight corner. */
+export function kerbRise(track: Track, index: number): number {
+  const count = track.stations.length;
+  const before = track.stations[(index - KERB_WINDOW + count) % count];
+  const after = track.stations[(index + KERB_WINDOW) % count];
+  if (!before || !after) return 0;
+
+  const turn = Math.atan2(after.forward.x, after.forward.z) - Math.atan2(before.forward.x, before.forward.z);
+  const curvature = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) / (2 * KERB_WINDOW * track.spacing);
+  const from = 1 / KERB_RISE_FROM_RADIUS;
+  const full = 1 / KERB_FULL_AT_RADIUS;
+  const amount = Math.min(1, Math.max(0, (curvature - from) / (full - from)));
+  return KERB_HEIGHT * amount * amount * (3 - 2 * amount);
 }
 
 const offset = (origin: Vec3, direction: Vec3, amount: number): Vec3 => ({
@@ -103,7 +135,21 @@ export function buildTrackMesh(track: Track): TrackMesh {
       return side === 1 ? [foot, edge] : [edge, foot];
     });
 
-  return { road, shoulders: mergeMeshes(shoulder(1), shoulder(-1)) };
+  const kerb = (side: 1 | -1): MeshData =>
+    buildStrip(track, (index) => {
+      const { position, left, up } = station(index);
+      const edge = offset(position, left, side * halfWidth);
+      const inner = offset(offset(position, left, side * (halfWidth - KERB_WIDTH)), up, KERB_PAINT_HEIGHT);
+      const top = offset(edge, up, KERB_PAINT_HEIGHT + kerbRise(track, index));
+      // A wedge: a ramp from the road up to the top, closed by a wall down to the road edge.
+      return side === 1 ? [edge, top, inner] : [inner, top, edge];
+    });
+
+  return {
+    road,
+    shoulders: mergeMeshes(shoulder(1), shoulder(-1)),
+    kerbs: mergeMeshes(kerb(1), kerb(-1)),
+  };
 }
 
 /** Joins two meshes into one, keeping every vertex. */

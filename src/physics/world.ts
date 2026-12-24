@@ -43,7 +43,7 @@ export function createWorld(level: Level): RAPIER.World {
 
   if (level.track) {
     const mesh = buildTrackMesh(level.track);
-    addTriangleMesh(world, mergeMeshes(mesh.road, mesh.shoulders));
+    addTriangleMesh(world, mergeMeshes(mergeMeshes(mesh.road, mesh.shoulders), mesh.kerbs));
   }
 
   return world;
