@@ -10,6 +10,8 @@ import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
+import { createRacingLineView } from "./render/racingLineView";
+import { buildRacingLine } from "./track/racingLine";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
@@ -72,6 +74,7 @@ async function start(): Promise<void> {
   const ghost = lapTimer ? createGhost() : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
+  if (level.track) view.scene.add(createRacingLineView(level.track, buildRacingLine(level.track)));
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
   createTuningPanel(tuning, soundSettings);
