@@ -74,6 +74,20 @@ describe("stepDrift", () => {
     expect(step(LEFT_DRIFT, { ...held, forwardSpeed: drift.minSpeed * 0.5 }).active).toBe(false);
   });
 
+  it("does not begin from a slide alone just after a drift has ended, but still does on the handbrake", () => {
+    const ended = step(LEFT_DRIFT, {});
+    const bigSlide = { lateralSpeed: -sliding(drift.entryAngle + 0.2) };
+
+    expect(ended.active).toBe(false);
+    expect(step(ended, bigSlide).active).toBe(false);
+    expect(step(ended, { handbrake: true, steer: 1 }).active).toBe(true);
+
+    // The rest runs out: the same slide is a drift again.
+    let state = ended;
+    for (let tick = 0; tick < 90 && !state.active; tick++) state = step(state, bigSlide);
+    expect(state).toMatchObject({ active: true, direction: -1 });
+  });
+
   it("survives a hop over a crest, whatever the car does in the air", () => {
     expect(step(LEFT_DRIFT, { grounded: false })).toEqual(LEFT_DRIFT);
     expect(step(LEFT_DRIFT, { grounded: false, forwardSpeed: 1 })).toEqual(LEFT_DRIFT);

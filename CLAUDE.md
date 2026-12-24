@@ -42,6 +42,7 @@ Data flows one way per simulation tick: devices → `DriveInput` → vehicle →
 
 - Axes: +Y up, +Z forward, so the car's right is **-X** and its left is +X. `DriveInput.steer` is +1 for right, `DriveInput.pitch` is +1 for nose down.
 - A drift is a state, not a reading of the slide (`pose.drifting`): a handbrake flick in a corner starts it, and while it lasts the vehicle steers the body toward an angle set by throttle and steering instead of leaving it to the tyre model, which cannot hold a slide. Slip angle is signed, positive with the nose left of the path.
+- Steering lock outside a drift is capped at what the front tyres can use at that speed (`steering.gripMargin`), so the whole stick or key travel is useful and half lock is about half the turn. Tyre friction grows with speed (`grip.speedGain`) in place of real aero load. After a drift ends, `DriftState.rest` keeps a slide alone from starting another for a moment while the vehicle lines the body up with its path: opposite lock ends a drift, it does not flick the car into one the other way.
 - Squat, dive and body roll are cosmetic (`render/carView.ts` leans the bodywork from the pose accelerations). The physics chassis is kept stiff on purpose: do not soften it to get visible weight transfer.
 - Wheel order everywhere: front left, front right, rear left, rear right.
 - Track frames follow the car's convention: `left = up x forward`, a positive `bank` lowers the left edge, mesh rows run left to right and triangles wind to face up.

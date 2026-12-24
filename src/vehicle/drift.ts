@@ -6,6 +6,12 @@ export interface DriftState {
   direction: number;
   /** Seconds since the drift began. Zero while not drifting. */
   seconds: number;
+  /**
+   * Seconds left, after a drift has ended, during which a slide alone cannot begin another: the
+   * tail swinging back through centre must not flick the car into a drift the other way that the
+   * driver did not ask for. The handbrake still begins one at any time.
+   */
+  rest?: number;
 }
 
 /** What the car is doing on this tick, as far as the drift rule cares. */
@@ -26,6 +32,8 @@ export const NO_DRIFT: DriftState = { active: false, direction: 0, seconds: 0 };
 
 /** Steering below this is a straight line: pulling the handbrake there is braking, not a drift. */
 const MIN_ENTRY_STEER = 0.15;
+/** Long enough for the car to settle after a drift, short enough not to be felt when linking corners by hand. */
+const REST_SECONDS = 1.2;
 /** A drift survives down to this fraction of its entry speed, so it does not flicker at the threshold. */
 const EXIT_SPEED_FACTOR = 0.7;
 /**
@@ -77,9 +85,11 @@ export function stepDrift(
   const angle = slipAngle(forwardSpeed, lateralSpeed);
 
   if (!state.active) {
+    const rest = Math.max(0, (state.rest ?? 0) - stepSeconds);
     const fastEnough = grounded && throttle > 0 && forwardSpeed > tuning.minSpeed;
     const flicked = handbrake && Math.abs(steer) > MIN_ENTRY_STEER;
-    if (!fastEnough || !(flicked || Math.abs(angle) > tuning.entryAngle)) return NO_DRIFT;
+    const sliding = rest === 0 && Math.abs(angle) > tuning.entryAngle;
+    if (!fastEnough || !(flicked || sliding)) return rest > 0 ? { ...NO_DRIFT, rest } : NO_DRIFT;
     return { active: true, direction: flicked ? -Math.sign(steer) : Math.sign(angle), seconds: 0 };
   }
 
@@ -89,5 +99,5 @@ export function stepDrift(
   // The slide needs a moment to build after the flick: until then a small angle is not the end.
   const straightened = seconds > tuning.settleSeconds && !handbrake && angle * state.direction < tuning.exitAngle;
   const tooSlow = forwardSpeed < tuning.minSpeed * EXIT_SPEED_FACTOR;
-  return straightened || tooSlow ? NO_DRIFT : { ...state, seconds };
+  return straightened || tooSlow ? { ...NO_DRIFT, rest: REST_SECONDS } : { ...state, seconds };
 }

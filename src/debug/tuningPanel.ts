@@ -22,6 +22,7 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
   grip.add(tuning.grip, "rear", 0.5, 4, 0.05);
   grip.add(tuning.grip, "rearHandbrake", 0.2, 2, 0.05);
   grip.add(tuning.grip, "sideStiffness", 0.2, 1, 0.05);
+  grip.add(tuning.grip, "speedGain", 0, 0.02, 0.0005);
 
   const engine = gui.addFolder("Engine");
   engine.add(tuning.engine, "maxForce", 4000, 26000, 100);
@@ -67,7 +68,9 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
   const steering = gui.addFolder("Steering");
   steering.add(tuning.steering, "maxAngle", 0.2, 0.8, 0.01);
   steering.add(tuning.steering, "speedSensitivity", 0, 0.15, 0.005);
+  steering.add(tuning.steering, "gripMargin", 1, 4, 0.05);
   steering.add(tuning.steering, "rate", 0.5, 8, 0.1);
+  steering.add(tuning.steering, "lockSeconds", 0.05, 0.6, 0.01);
 
   const aero = gui.addFolder("Aero");
   aero.add(tuning.aero, "drag", 0, 1.5, 0.01);
