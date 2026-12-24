@@ -11,6 +11,8 @@ import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
+import { createSettingsMenu } from "./render/settingsMenu";
+import { STEERING_SPEED, loadSettings, saveSettings } from "./settings/settings";
 import { buildRacingLine } from "./track/racingLine";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
@@ -74,7 +76,8 @@ async function start(): Promise<void> {
   const ghost = lapTimer ? createGhost() : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
-  if (level.track) view.scene.add(createRacingLineView(level.track, buildRacingLine(level.track)));
+  const racingLine = level.track ? createRacingLineView(level.track, buildRacingLine(level.track)) : null;
+  if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
   createTuningPanel(tuning, soundSettings);
@@ -83,6 +86,30 @@ async function start(): Promise<void> {
     chase.camera.aspect = view.resize();
     chase.camera.updateProjectionMatrix();
   };
+
+  const settings = loadSettings();
+  /** Pushes the player's choices into the parts of the game that read them. */
+  const applySettings = (): void => {
+    racingLine?.setMode(settings.racingLine);
+    soundSettings.volume = settings.volume;
+    tuning.steering.rate = DEFAULT_TUNING.steering.rate * STEERING_SPEED[settings.steering];
+    tuning.steering.lockSeconds = DEFAULT_TUNING.steering.lockSeconds / STEERING_SPEED[settings.steering];
+    view.setQuality(settings.graphics);
+    syncSize();
+  };
+  applySettings();
+  let restartRequested = false;
+  const menu = createSettingsMenu(document, settings, {
+    changed() {
+      applySettings();
+      saveSettings(settings);
+    },
+    opened: () => sound.pause(),
+    closed: () => sound.unlock(),
+    restart() {
+      restartRequested = true;
+    },
+  });
   window.addEventListener("resize", syncSize);
   // Audio may only start from a user gesture: the first key or click does it.
   window.addEventListener("keydown", sound.unlock);
@@ -97,7 +124,8 @@ async function start(): Promise<void> {
   const stepper = createFixedStepper(FIXED_STEP_SECONDS, (stepSeconds) => {
     // Sampled first: the gamepad's reset button is only seen while reading.
     const drive = input.read();
-    if (input.consumeReset() || vehicle.currentPose.position.y < FALL_RESET_HEIGHT) {
+    if (input.consumeReset() || restartRequested || vehicle.currentPose.position.y < FALL_RESET_HEIGHT) {
+      restartRequested = false;
       vehicle.reset();
       lapTimer?.reset();
       ghost?.reset(vehicle.currentPose);
@@ -116,7 +144,8 @@ async function start(): Promise<void> {
   let seenLandings = vehicle.currentPose.landings;
   let savedBest = lapTimer?.times.best ?? null;
   const frame = (time: number): void => {
-    const frameSeconds = Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
+    // Under the menu time stands still: the picture is still drawn, so that changes show behind it.
+    const frameSeconds = menu.open ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
 
     const alpha = stepper.advance(frameSeconds);
@@ -143,14 +172,15 @@ async function start(): Promise<void> {
     seenLandings = pose.landings;
 
     effects.update(pose, car.group, frameSeconds);
-    sound.update(pose, tuning.engine.redlineRpm);
+    if (!menu.open) sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
     lapHud.update(lapTimer?.times ?? null);
     // The lap clock is a tick ahead of what is drawn, by the same share as the car itself.
     const drawnLapSeconds = lapTimer?.times.running
       ? lapTimer.times.current - (1 - alpha) * FIXED_STEP_SECONDS
       : null;
-    ghostView?.update(drawnLapSeconds === null ? null : (ghost?.sample(drawnLapSeconds) ?? null));
+    const showGhost = settings.ghost && drawnLapSeconds !== null;
+    ghostView?.update(showGhost ? (ghost?.sample(drawnLapSeconds) ?? null) : null);
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
       saveBestLap(level.name, best);

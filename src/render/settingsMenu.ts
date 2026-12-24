@@ -1,0 +1,153 @@
+import {
+  GRAPHICS_QUALITIES,
+  RACING_LINE_MODES,
+  STEERING_RESPONSES,
+  type Settings,
+} from "../settings/settings";
+
+export interface SettingsMenu {
+  /** True while the menu is on screen: the game is paused under it. */
+  readonly open: boolean;
+}
+
+export interface SettingsMenuEvents {
+  /** A setting was changed. `settings` has already been updated. */
+  changed(settings: Settings): void;
+  opened(): void;
+  closed(): void;
+  /** The player asked to go back to the start line. */
+  restart(): void;
+}
+
+const LABELS: Record<string, string> = {
+  off: "Off",
+  braking: "Braking zones only",
+  full: "Full line",
+  high: "High",
+  low: "Low (faster)",
+  smooth: "Smooth",
+  normal: "Normal",
+  sharp: "Sharp",
+};
+
+/** A labelled row holding one control. The label is tied to the control for screen readers and clicks. */
+function row(document: Document, text: string, control: HTMLElement, hint?: string): HTMLElement {
+  const label = document.createElement("label");
+  label.className = "setting";
+  const name = document.createElement("span");
+  name.textContent = text;
+  label.append(name, control);
+  if (hint) {
+    const note = document.createElement("small");
+    note.textContent = hint;
+    label.append(note);
+  }
+  return label;
+}
+
+function choice<T extends string>(document: Document, options: readonly T[], value: T, pick: (value: T) => void): HTMLSelectElement {
+  const select = document.createElement("select");
+  for (const option of options) select.add(new Option(LABELS[option] ?? option, option, false, option === value));
+  select.addEventListener("change", () => {
+    const picked = options.find((option) => option === select.value);
+    if (picked) pick(picked);
+  });
+  return select;
+}
+
+/**
+ * The options menu: a modal dialog opened and closed with Escape. It edits `settings` in place
+ * and reports every change, so the game applies it at once and the player sees it behind the menu.
+ *
+ * A native `<dialog>` is used for what it gives for free: focus stays inside it, Escape closes
+ * it, and the page behind it is inert.
+ */
+export function createSettingsMenu(document: Document, settings: Settings, events: SettingsMenuEvents): SettingsMenu {
+  const dialog = document.createElement("dialog");
+  dialog.id = "settings";
+  dialog.setAttribute("aria-labelledby", "settings-title");
+
+  const title = document.createElement("h2");
+  title.id = "settings-title";
+  title.textContent = "Paused";
+
+  const change = (): void => events.changed(settings);
+  const ghost = Object.assign(document.createElement("input"), { type: "checkbox", checked: settings.ghost });
+  ghost.addEventListener("change", () => {
+    settings.ghost = ghost.checked;
+    change();
+  });
+  const volume = Object.assign(document.createElement("input"), { type: "range", min: "0", max: "1", step: "0.05" });
+  volume.value = settings.volume.toString();
+  volume.addEventListener("input", () => {
+    settings.volume = volume.valueAsNumber;
+    change();
+  });
+
+  const game = document.createElement("fieldset");
+  game.append(
+    Object.assign(document.createElement("legend"), { textContent: "Game" }),
+    row(
+      document,
+      "Racing line",
+      choice(document, RACING_LINE_MODES, settings.racingLine, (mode) => {
+        settings.racingLine = mode;
+        change();
+      }),
+      "Green: stay on the throttle. Red: brake.",
+    ),
+    row(document, "Ghost of your best lap", ghost),
+    row(document, "Volume", volume),
+    row(
+      document,
+      "Graphics",
+      choice(document, GRAPHICS_QUALITIES, settings.graphics, (quality) => {
+        settings.graphics = quality;
+        change();
+      }),
+    ),
+  );
+  const driving = document.createElement("fieldset");
+  driving.append(
+    Object.assign(document.createElement("legend"), { textContent: "Driving" }),
+    row(
+      document,
+      "Steering response",
+      choice(document, STEERING_RESPONSES, settings.steering, (response) => {
+        settings.steering = response;
+        change();
+      }),
+      "How fast the wheels follow the keys or the stick.",
+    ),
+  );
+
+  const resume = Object.assign(document.createElement("button"), { type: "button", textContent: "Resume" });
+  resume.addEventListener("click", () => dialog.close());
+  const restart = Object.assign(document.createElement("button"), { type: "button", textContent: "Restart from the line" });
+  restart.addEventListener("click", () => {
+    events.restart();
+    dialog.close();
+  });
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  actions.append(resume, restart);
+
+  dialog.append(title, game, driving, actions);
+  document.body.append(dialog);
+
+  dialog.addEventListener("close", () => events.closed());
+  document.addEventListener("keydown", (event) => {
+    // While it is open the dialog handles Escape itself, by closing.
+    if (event.code !== "Escape" || dialog.open) return;
+    event.preventDefault();
+    dialog.showModal();
+    resume.focus();
+    events.opened();
+  });
+
+  return {
+    get open() {
+      return dialog.open;
+    },
+  };
+}

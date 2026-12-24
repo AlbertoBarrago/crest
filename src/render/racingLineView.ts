@@ -1,6 +1,13 @@
 import * as THREE from "three";
+import type { RacingLineMode } from "../settings/settings";
 import type { RacingLinePoint } from "../track/racingLine";
 import type { Track } from "../track/track";
+
+export interface RacingLineView {
+  readonly object: THREE.Object3D;
+  /** Shows the whole line, only where to brake, or nothing. */
+  setMode(mode: RacingLineMode): void;
+}
 
 const WIDTH = 0.9;
 /** Above the tarmac and its painted lines, so that it does not fight them for depth. */
@@ -46,12 +53,14 @@ function createChevronTexture(lapLength: number): THREE.Texture {
  * The racing line painted on the road: chevrons along it, green where the car can stay on the
  * throttle and red where it has to brake. It is a guide, not a surface: nothing collides with it.
  */
-export function createRacingLineView(track: Track, line: RacingLinePoint[]): THREE.Mesh {
+export function createRacingLineView(track: Track, line: RacingLinePoint[]): RacingLineView {
   const count = line.length;
   const positions = new Float32Array((count + 1) * 2 * 3);
   const uvs = new Float32Array((count + 1) * 2 * 2);
   const colors = new Float32Array((count + 1) * 2 * 3);
-  const indices: number[] = [];
+  /** The stretches that say "brake", and the rest: two meshes on the same vertices, shown or hidden apart. */
+  const brakingIndices: number[] = [];
+  const throttleIndices: number[] = [];
   const color = new THREE.Color();
 
   // One row more than there are stations: the last repeats the first, to close the loop.
@@ -81,27 +90,44 @@ export function createRacingLineView(track: Track, line: RacingLinePoint[]): THR
       uvs.set([column, row * track.spacing], vertex * 2);
       colors.set([color.r, color.g, color.b], vertex * 3);
     });
-    if (row < count) indices.push(row * 2, row * 2 + 1, row * 2 + 2, row * 2 + 1, row * 2 + 3, row * 2 + 2);
+    if (row < count) {
+      const stretch = braking > 0 ? brakingIndices : throttleIndices;
+      stretch.push(row * 2, row * 2 + 1, row * 2 + 2, row * 2 + 1, row * 2 + 3, row * 2 + 2);
+    }
   }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geometry.setIndex(indices);
+  const attributes = {
+    position: new THREE.BufferAttribute(positions, 3),
+    uv: new THREE.BufferAttribute(uvs, 2),
+    color: new THREE.BufferAttribute(colors, 3),
+  };
+  const material = new THREE.MeshBasicMaterial({
+    alphaMap: createChevronTexture(track.length),
+    vertexColors: true,
+    transparent: true,
+    opacity: OPACITY,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const stretch = (indices: number[]): THREE.Mesh => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", attributes.position);
+    geometry.setAttribute("uv", attributes.uv);
+    geometry.setAttribute("color", attributes.color);
+    geometry.setIndex(indices);
+    const mesh = new THREE.Mesh(geometry, material);
+    // After the skid marks and other things lying on the road.
+    mesh.renderOrder = 1;
+    return mesh;
+  };
+  const brakingZones = stretch(brakingIndices);
+  const throttleZones = stretch(throttleIndices);
 
-  const mesh = new THREE.Mesh(
-    geometry,
-    new THREE.MeshBasicMaterial({
-      alphaMap: createChevronTexture(track.length),
-      vertexColors: true,
-      transparent: true,
-      opacity: OPACITY,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    }),
-  );
-  // After the skid marks and other things lying on the road.
-  mesh.renderOrder = 1;
-  return mesh;
+  return {
+    object: new THREE.Group().add(brakingZones, throttleZones),
+    setMode(mode) {
+      brakingZones.visible = mode !== "off";
+      throttleZones.visible = mode === "full";
+    },
+  };
 }

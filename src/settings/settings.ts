@@ -1,0 +1,74 @@
+/** How much of the racing line is painted on the road. */
+export type RacingLineMode = "off" | "braking" | "full";
+export type GraphicsQuality = "high" | "low";
+/** How fast the front wheels follow the keys or the stick. */
+export type SteeringResponse = "smooth" | "normal" | "sharp";
+
+/** What the player chooses in the options menu. Plain data: the game reads it, the menu edits it. */
+export interface Settings {
+  racingLine: RacingLineMode;
+  ghost: boolean;
+  /** 0 to 1. */
+  volume: number;
+  graphics: GraphicsQuality;
+  steering: SteeringResponse;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  racingLine: "full",
+  ghost: true,
+  volume: 0.5,
+  graphics: "high",
+  steering: "normal",
+};
+
+export const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "braking", "full"];
+export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["high", "low"];
+export const STEERING_RESPONSES: readonly SteeringResponse[] = ["smooth", "normal", "sharp"];
+
+/** Multiplier on how fast the wheels turn, for each steering response. */
+export const STEERING_SPEED: Record<SteeringResponse, number> = { smooth: 0.7, normal: 1, sharp: 1.45 };
+
+const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
+  allowed.find((option) => option === value) ?? fallback;
+
+/**
+ * Settings from whatever was stored. Anything missing, of the wrong type or out of range falls
+ * back to its default on its own, so that settings saved by an older version, or edited by hand,
+ * never break the game or throw away the fields that are fine.
+ */
+export function parseSettings(stored: unknown): Settings {
+  const fields: Record<string, unknown> = typeof stored === "object" && stored !== null ? { ...stored } : {};
+  const volume = fields.volume;
+  return {
+    racingLine: oneOf(RACING_LINE_MODES, fields.racingLine, DEFAULT_SETTINGS.racingLine),
+    ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
+    volume: typeof volume === "number" && Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_SETTINGS.volume,
+    graphics: oneOf(GRAPHICS_QUALITIES, fields.graphics, DEFAULT_SETTINGS.graphics),
+    steering: oneOf(STEERING_RESPONSES, fields.steering, DEFAULT_SETTINGS.steering),
+  };
+}
+
+const STORAGE_KEY = "crest.settings";
+
+/**
+ * Saved settings, or the defaults. With storage blocked the `localStorage` getter itself throws,
+ * so it is only touched inside the try: the game then runs on defaults and says why.
+ */
+export function loadSettings(): Settings {
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return parseSettings(stored === null ? null : JSON.parse(stored));
+  } catch (error: unknown) {
+    console.warn("Could not read the settings, using the defaults", error);
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings: Settings): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch (error: unknown) {
+    console.warn("Could not save the settings", error);
+  }
+}
