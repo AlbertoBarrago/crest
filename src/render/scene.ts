@@ -21,7 +21,11 @@ const HAZE_COLOR = 0xd3a27a;
  * Where the sun is, as a direction from the scene: low in the sky, ahead and to the left of the
  * start straight, so the first thing the driver sees is the road running into the evening light.
  */
-const SUN_ELEVATION = THREE.MathUtils.degToRad(9);
+/**
+ * Just above the steepest banking of the circuit (9 degrees): lower, and whole corners lose the
+ * sun. Not much higher either: the sky brightens fast as the sun climbs and washes the picture out.
+ */
+const SUN_ELEVATION = THREE.MathUtils.degToRad(11);
 const SUN_AZIMUTH = THREE.MathUtils.degToRad(38);
 const SUN_DIRECTION = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - SUN_ELEVATION, SUN_AZIMUTH);
 /** Distance of the shadow light from the car. Far enough to clear the trees it shines through. */
@@ -42,6 +46,12 @@ const MAX_VIEW_DISTANCE = 620;
 /** Fog starts at this fraction of the view distance. */
 const FOG_START = 0.42;
 const SHADOW_RANGE = 55;
+const SHADOW_MAP_SIZE = 4096;
+/** World size of one shadow map texel across the light. */
+const SHADOW_TEXEL = (SHADOW_RANGE * 2) / SHADOW_MAP_SIZE;
+/** Two directions across the light, to measure positions the way the shadow map does. */
+const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
+const LIGHT_UP = new THREE.Vector3().crossVectors(SUN_DIRECTION, LIGHT_RIGHT).normalize();
 
 const BOX_COLORS: Record<ArenaBox["kind"], number> = { ramp: 0xe8862e, block: 0xd8433b };
 
@@ -97,16 +107,17 @@ function createArenaBox(box: ArenaBox): THREE.Mesh {
 function createSunLight(): THREE.DirectionalLight {
   const sun = new THREE.DirectionalLight(0xffc98f, 3.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZE);
   sun.shadow.camera.left = -SHADOW_RANGE;
   sun.shadow.camera.right = SHADOW_RANGE;
   sun.shadow.camera.top = SHADOW_RANGE;
   sun.shadow.camera.bottom = -SHADOW_RANGE;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = SUN_DISTANCE * 2;
-  sun.shadow.bias = -0.0005;
-  // A low sun grazes the ground: without this, flat surfaces shadow themselves in stripes.
-  sun.shadow.normalBias = 0.05;
+  // The ground casts shadows too and the sun grazes it: these keep it from shading itself in
+  // stripes, and are as small as that allows so that shadows stay attached to what casts them.
+  sun.shadow.bias = -0.0002;
+  sun.shadow.normalBias = 0.03;
   return sun;
 }
 
@@ -247,8 +258,16 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
       return width / Math.max(height, 1);
     },
     followWithSun(target) {
-      sun.target.position.copy(target);
-      sun.position.copy(target).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
+      // The shadow map moves with the car. Moved by whole texels only, a shadow's edge lands on
+      // the same texels every frame and does not crawl as the car drives.
+      const right = Math.round(target.dot(LIGHT_RIGHT) / SHADOW_TEXEL) * SHADOW_TEXEL;
+      const up = Math.round(target.dot(LIGHT_UP) / SHADOW_TEXEL) * SHADOW_TEXEL;
+      sun.target.position
+        .copy(SUN_DIRECTION)
+        .multiplyScalar(target.dot(SUN_DIRECTION))
+        .addScaledVector(LIGHT_RIGHT, right)
+        .addScaledVector(LIGHT_UP, up);
+      sun.position.copy(sun.target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
       // The sky shader works out directions from the camera to the box: the box has to travel with it.
       skyRig.position.set(target.x, 0, target.z);
     },

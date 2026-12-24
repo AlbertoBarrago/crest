@@ -195,14 +195,10 @@ export function createTrackView(track: Track): THREE.Group {
       roughness: 0.9,
     }),
   );
-  road.receiveShadow = true;
-
   const shoulders = new THREE.Mesh(
     toGeometry(mesh.shoulders),
     new THREE.MeshStandardMaterial({ color: 0x4f7a3c, roughness: 1 }),
   );
-  shoulders.receiveShadow = true;
-
   const view = new THREE.Group();
   const kerbs = new THREE.Mesh(
     toGeometry(mesh.kerbs),
@@ -217,7 +213,14 @@ export function createTrackView(track: Track): THREE.Group {
       polygonOffsetUnits: -1,
     }),
   );
-  kerbs.receiveShadow = true;
+  // The track is terrain: a crest has to shade the road behind it and a banking the grass below,
+  // or the low sun lights slopes it cannot reach. These are open surfaces, so both of their faces
+  // go into the shadow map.
+  for (const surface of [road, shoulders, kerbs]) {
+    surface.receiveShadow = true;
+    surface.castShadow = true;
+    surface.material.shadowSide = THREE.DoubleSide;
+  }
 
   view.add(road, shoulders, kerbs, createTrees(track));
   const start = track.stations[0];

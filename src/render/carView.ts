@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { VehicleTuning } from "../vehicle/tuning";
 import { wheelMounts, type VehiclePose } from "../vehicle/vehicle";
+import { createCarBody, createWheel } from "./carBody";
 
 export interface CarView {
   /** Root object, placed at the interpolated chassis pose. */
@@ -9,7 +10,6 @@ export interface CarView {
   update(previous: VehiclePose, current: VehiclePose, alpha: number): void;
 }
 
-const TYRE_WIDTH = 0.26;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Wheels roll around the axle given to the physics controller, which points to the car's right. */
 const AXLE = new THREE.Vector3(-1, 0, 0);
@@ -29,68 +29,9 @@ const BRAKE_LIGHT_ON = 2.2;
 const lerp = (from: number, to: number, alpha: number): number => from + (to - from) * alpha;
 const clampLean = (angle: number): number => THREE.MathUtils.clamp(angle, -MAX_LEAN, MAX_LEAN);
 
-interface Body {
-  group: THREE.Group;
-  brakeLight: THREE.MeshStandardMaterial;
-}
-
-/** Placeholder low-poly body sized on the collision box: floor pan, cabin, rear wing and tail lights. */
-function createBody(tuning: VehicleTuning): Body {
-  const { halfWidth, halfHeight, halfLength } = tuning.chassis;
-  const paint = new THREE.MeshStandardMaterial({ color: 0xd22b2b, roughness: 0.35, metalness: 0.4 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x15202b, roughness: 0.15, metalness: 0.6 });
-  const brakeLight = new THREE.MeshStandardMaterial({
-    color: 0x3a0606,
-    emissive: 0xff1a12,
-    emissiveIntensity: BRAKE_LIGHT_OFF,
-  });
-
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 2, halfHeight * 1.5, halfLength * 2), paint);
-  hull.position.y = halfHeight * 0.25;
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 1.6, 0.42, halfLength * 0.85), glass);
-  cabin.position.set(0, halfHeight + 0.21, -halfLength * 0.12);
-
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 2, 0.05, 0.32), paint);
-  wing.position.set(0, halfHeight + 0.38, -halfLength + 0.2);
-
-  const group = new THREE.Group();
-  group.add(hull, cabin, wing);
-  group.traverse((part) => {
-    part.castShadow = true;
-  });
-
-  for (const side of [1, -1]) {
-    const light = new THREE.Mesh(new THREE.BoxGeometry(halfWidth * 0.5, 0.12, 0.04), brakeLight);
-    light.position.set(side * halfWidth * 0.6, halfHeight * 0.55, -halfLength - 0.01);
-    group.add(light);
-  }
-  return { group, brakeLight };
-}
-
-function createWheel(radius: number): THREE.Group {
-  const tyre = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius, radius, TYRE_WIDTH, 24),
-    new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.9 }),
-  );
-  // A cylinder's axis is Y: lay it along the axle.
-  tyre.rotation.z = Math.PI / 2;
-  tyre.castShadow = true;
-
-  // A bar across the rim, so wheel spin is visible.
-  const spoke = new THREE.Mesh(
-    new THREE.BoxGeometry(TYRE_WIDTH + 0.02, radius * 1.3, radius * 0.3),
-    new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.4, metalness: 0.7 }),
-  );
-
-  const wheel = new THREE.Group();
-  wheel.add(tyre, spoke);
-  return wheel;
-}
-
 export function createCarView(tuning: VehicleTuning): CarView {
   const group = new THREE.Group();
-  const body = createBody(tuning);
+  const body = createCarBody(tuning);
   group.add(body.group);
 
   // Wheel geometry is baked into the vehicle at creation, so the mounts never move.
