@@ -98,6 +98,73 @@
       #lap-others span + span {
         margin-left: 16px;
       }
+      #settings {
+        min-width: 340px;
+        padding: 22px 26px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        background: rgba(16, 20, 26, 0.92);
+        color: #f2f4f7;
+        font: inherit;
+      }
+      #settings::backdrop {
+        background: rgba(6, 8, 12, 0.55);
+        backdrop-filter: blur(3px);
+      }
+      #settings h2 {
+        margin: 0 0 14px;
+        font-size: 22px;
+      }
+      #settings fieldset {
+        margin: 0 0 14px;
+        padding: 10px 14px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 8px;
+      }
+      #settings legend {
+        padding: 0 6px;
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        opacity: 0.7;
+      }
+      #settings .setting {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 4px 16px;
+        padding: 6px 0;
+        font-size: 14px;
+      }
+      #settings .setting small {
+        grid-column: 1 / -1;
+        font-size: 11px;
+        opacity: 0.6;
+      }
+      #settings select,
+      #settings button {
+        padding: 6px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        background: #1c222b;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+      }
+      #settings button {
+        cursor: pointer;
+      }
+      #settings button:hover {
+        background: #2a323e;
+      }
+      #settings :focus-visible {
+        outline: 2px solid #58b7ff;
+        outline-offset: 2px;
+      }
+      #settings .actions {
+        display: flex;
+        gap: 10px;
+      }
       #help {
         font-size: 12px;
         opacity: 0.7;
@@ -116,7 +183,7 @@
         <div id="boost-fill"></div>
       </div>
       <div id="help">
-        WASD / arrows: drive · Shift: boost · Space: handbrake, tap it in a corner to drift · Q / E: nose up / down in the air · R: reset
+        WASD / arrows: drive · Shift: boost · Space: handbrake, tap it in a corner to drift · Q / E: nose up / down in the air · R: reset · Esc: options
       </div>
     </div>
     <div id="laps" hidden>

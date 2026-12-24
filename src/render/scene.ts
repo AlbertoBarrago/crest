@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
+import type { GraphicsQuality } from "../settings/settings";
 import { createPostFx } from "./postFx";
 import { GRASS_TILE, createGrassTexture } from "./scenery";
 import { createTrackView } from "./trackView";
@@ -12,6 +13,11 @@ export interface LevelView {
   render(camera: THREE.Camera): void;
   /** Matches the drawing buffer to the canvas size. Returns the new aspect ratio. */
   resize(): number;
+  /**
+   * Trades sharpness for speed: on "low" the picture is drawn at one device pixel per CSS pixel
+   * and the shadow map is a quarter of the size. Call `resize` afterwards.
+   */
+  setQuality(quality: GraphicsQuality): void;
   /** Keeps the shadow-casting light, its shadow map and the sky centred on `target`. */
   followWithSun(target: THREE.Vector3): void;
 }
@@ -47,9 +53,9 @@ const MAX_VIEW_DISTANCE = 620;
 /** Fog starts at this fraction of the view distance. */
 const FOG_START = 0.42;
 const SHADOW_RANGE = 55;
-const SHADOW_MAP_SIZE = 4096;
-/** World size of one shadow map texel across the light. */
-const SHADOW_TEXEL = (SHADOW_RANGE * 2) / SHADOW_MAP_SIZE;
+const SHADOW_MAP_SIZE: Record<GraphicsQuality, number> = { high: 4096, low: 2048 };
+/** Device pixels drawn per CSS pixel, at most. */
+const MAX_PIXEL_RATIO: Record<GraphicsQuality, number> = { high: 2, low: 1 };
 /** Two directions across the light, to measure positions the way the shadow map does. */
 const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
 const LIGHT_UP = new THREE.Vector3().crossVectors(SUN_DIRECTION, LIGHT_RIGHT).normalize();
@@ -114,7 +120,7 @@ function createArenaBox(box: ArenaBox): THREE.Mesh {
 function createSunLight(): THREE.DirectionalLight {
   const sun = new THREE.DirectionalLight(0xffc98f, 3.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZE);
+  sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZE.high);
   sun.shadow.camera.left = -SHADOW_RANGE;
   sun.shadow.camera.right = SHADOW_RANGE;
   sun.shadow.camera.top = SHADOW_RANGE;
@@ -257,6 +263,16 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
     render(camera) {
       postFx.render(camera);
     },
+    setQuality(quality) {
+      const ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[quality]);
+      renderer.setPixelRatio(ratio);
+      postFx.setPixelRatio(ratio);
+      if (sun.shadow.mapSize.x === SHADOW_MAP_SIZE[quality]) return;
+      sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZE[quality]);
+      // The map is only allocated when there is none: drop the old one to get one of the new size.
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
     resize() {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
@@ -267,8 +283,9 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
     followWithSun(target) {
       // The shadow map moves with the car. Moved by whole texels only, a shadow's edge lands on
       // the same texels every frame and does not crawl as the car drives.
-      const right = Math.round(target.dot(LIGHT_RIGHT) / SHADOW_TEXEL) * SHADOW_TEXEL;
-      const up = Math.round(target.dot(LIGHT_UP) / SHADOW_TEXEL) * SHADOW_TEXEL;
+      const texel = (SHADOW_RANGE * 2) / sun.shadow.mapSize.x;
+      const right = Math.round(target.dot(LIGHT_RIGHT) / texel) * texel;
+      const up = Math.round(target.dot(LIGHT_UP) / texel) * texel;
       sun.target.position
         .copy(SUN_DIRECTION)
         .multiplyScalar(target.dot(SUN_DIRECTION))

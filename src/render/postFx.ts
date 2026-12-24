@@ -8,6 +8,8 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 export interface PostFx {
   /** Draws the scene through the whole chain to the canvas. */
   render(camera: THREE.Camera): void;
+  /** Device pixels per CSS pixel. Takes effect at the next `setSize`. */
+  setPixelRatio(ratio: number): void;
   /** Sizes the chain to the canvas, in CSS pixels. */
   setSize(width: number, height: number): void;
 }
@@ -77,7 +79,6 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene):
   const scenePass = new RenderPass(scene, new THREE.PerspectiveCamera());
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
   const grade = new ShaderPass(GRADE_SHADER);
-  // The renderer's pixel ratio is fixed when it is created, so it is copied once.
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.addPass(scenePass);
   composer.addPass(bloom);
@@ -95,6 +96,9 @@ export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene):
       frame = (frame + 1) % 64;
       seed.value = frame * 0.37;
       composer.render();
+    },
+    setPixelRatio(ratio) {
+      composer.setPixelRatio(ratio);
     },
     setSize(width, height) {
       composer.setSize(width, height);
