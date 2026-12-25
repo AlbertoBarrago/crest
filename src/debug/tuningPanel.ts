@@ -21,7 +21,16 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
   grip.add(tuning.grip, "front", 0.5, 4, 0.05);
   grip.add(tuning.grip, "rear", 0.5, 4, 0.05);
   grip.add(tuning.grip, "rearHandbrake", 0.2, 2, 0.05);
-  grip.add(tuning.grip, "sideStiffness", 0.2, 1, 0.05);
+
+  const tyres = gui.addFolder("Tyres");
+  tyres.add(tuning.tyres, "frontGrip", 0.5, 3, 0.05);
+  tyres.add(tuning.tyres, "rearGrip", 0.5, 3, 0.05);
+  tyres.add(tuning.tyres, "peakSlipAngle", 0.04, 0.25, 0.005);
+  tyres.add(tuning.tyres, "slideGrip", 0.5, 1, 0.01);
+  tyres.add(tuning.tyres, "slideFadeAngles", 0.5, 5, 0.1);
+  tyres.add(tuning.tyres, "minGripUnderLoad", 0.2, 1, 0.01);
+  tyres.add(tuning.tyres, "minDriveWhileSliding", 0, 1, 0.01);
+  tyres.add(tuning.tyres, "speedLoad", 0, 10, 0.1);
 
   const engine = gui.addFolder("Engine");
   engine.add(tuning.engine, "maxForce", 4000, 26000, 100);
@@ -33,10 +42,9 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
 
   const brakes = gui.addFolder("Brakes");
   brakes.add(tuning.brakes, "force", 4000, 30000, 500);
-  brakes.add(tuning.brakes, "frontBias", 0.4, 0.8, 0.01);
+  brakes.add(tuning.brakes, "frontBias", 0.4, 0.95, 0.01);
   brakes.add(tuning.brakes, "coastForce", 0, 3000, 50);
   brakes.add(tuning.brakes, "handbrakeForce", 2000, 15000, 500);
-  brakes.add(tuning.brakes, "rearGripLoss", 0, 0.5, 0.01);
 
   const boost = gui.addFolder("Boost");
   boost.add(tuning.boost, "force", 2000, 20000, 500);
@@ -66,8 +74,10 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
 
   const steering = gui.addFolder("Steering");
   steering.add(tuning.steering, "maxAngle", 0.2, 0.8, 0.01);
-  steering.add(tuning.steering, "speedSensitivity", 0, 0.15, 0.005);
-  steering.add(tuning.steering, "rate", 0.5, 8, 0.1);
+  steering.add(tuning.steering, "lockMargin", 0.5, 3, 0.05);
+  steering.add(tuning.steering, "secondsToLock", 0.05, 0.8, 0.01);
+  steering.add(tuning.steering, "secondsToLockPerSpeed", 0, 0.04, 0.001);
+  steering.add(tuning.steering, "returnFactor", 1, 4, 0.1);
 
   const aero = gui.addFolder("Aero");
   aero.add(tuning.aero, "drag", 0, 1.5, 0.01);

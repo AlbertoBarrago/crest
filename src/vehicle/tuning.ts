@@ -35,13 +35,33 @@ export interface VehicleTuning {
     relaxationDamping: number;
   };
   grip: {
-    /** Friction limit of each axle. Rear above front gives stable understeer. */
+    /** Friction limit of each axle along the car: what the tyres can take of drive and braking. */
     front: number;
     rear: number;
-    /** Rear friction limit while the handbrake is pulled: low enough to start a slide. */
+    /** Sideways grip of the rear tyres while the handbrake is pulled: low enough to start a slide. */
     rearHandbrake: number;
-    /** How strongly tyres resist sliding sideways, 0..1. */
-    sideStiffness: number;
+  };
+  /** Sideways grip: the tyre model of `tyres.ts`. */
+  tyres: {
+    /** Sideways friction coefficient of each axle. Rear above front gives stable understeer. */
+    frontGrip: number;
+    rearGrip: number;
+    /** Slip angle, radians, at which a tyre gives all its grip. */
+    peakSlipAngle: number;
+    /** Share of the peak grip left once the tyre is sliding, 0..1. */
+    slideGrip: number;
+    /** How many peak angles past the peak the grip takes to fall to `slideGrip`. */
+    slideFadeAngles: number;
+    /** Share of sideways grip a tyre keeps while braking or driving at its limit, 0..1. */
+    minGripUnderLoad: number;
+    /** Share of the engine's drive that still reaches the road once the rear tyres are fully sideways, 0..1. */
+    minDriveWhileSliding: number;
+    /**
+     * Extra load the air puts on the tyres for sideways grip, N per (m/s)^2 for the whole car.
+     * It is what keeps a corner from opening up as the car gathers speed. Unlike `aero.downforce`
+     * it does not press on the suspension, so it can be large without the car bottoming out.
+     */
+    speedLoad: number;
   };
   engine: {
     /** Peak drive force in first gear, N at the rear wheels. Higher gears scale it down by their ratio. */
@@ -68,8 +88,6 @@ export interface VehicleTuning {
     coastForce: number;
     /** N on the rear axle while the handbrake is pulled. */
     handbrakeForce: number;
-    /** Share of rear grip lost at full brake pedal: lets the tail step out when braking into a corner. */
-    rearGripLoss: number;
   };
   boost: {
     /** Extra push along the car's forward axis while boost fires, N. */
@@ -102,11 +120,11 @@ export interface VehicleTuning {
     exitAngle: number;
     /** Seconds after the flick during which a small angle does not end the drift. */
     settleSeconds: number;
-    /** Rear friction limit in a drift at full throttle: lower slides wider. */
+    /** Sideways grip of the rear tyres in a drift at full throttle: lower slides wider. */
     rearGripPower: number;
-    /** Rear friction limit in a drift with the throttle lifted: higher straightens faster. */
+    /** Sideways grip of the rear tyres in a drift with the throttle lifted: higher straightens faster. */
     rearGripLift: number;
-    /** Front friction limit in a drift. Below the normal one, so the nose does not hook into the corner. */
+    /** Sideways grip of the front tyres in a drift. Below the normal one, so the nose does not hook into the corner. */
     frontGrip: number;
     /** Push along the car's nose at full throttle, N. Spinning tyres give little drive: this keeps the speed up. */
     push: number;
@@ -126,10 +144,17 @@ export interface VehicleTuning {
   steering: {
     /** Lock at standstill, radians. */
     maxAngle: number;
-    /** Lock shrinks as 1 / (1 + speed * sensitivity), so the car is not twitchy when fast. */
-    speedSensitivity: number;
-    /** rad/s the wheels turn toward the requested angle: smooths keyboard input. */
-    rate: number;
+    /**
+     * Full lock at speed is what the front tyres can use, plus their peak slip angle times this.
+     * Above 1 the driver can push the fronts a little past their peak; far above it they only scrub.
+     */
+    lockMargin: number;
+    /** Seconds the wheels take to reach full lock at standstill: smooths keyboard input. */
+    secondsToLock: number;
+    /** Extra seconds to full lock per m/s of speed, so a tap at speed is a nudge and not a lane change. */
+    secondsToLockPerSpeed: number;
+    /** How much faster the wheels come back toward centre than they turn in. */
+    returnFactor: number;
   };
   aero: {
     /** Drag force = drag * speed^2. */
@@ -151,7 +176,17 @@ export const DEFAULT_TUNING: VehicleTuning = {
     compressionDamping: 3.2,
     relaxationDamping: 4.6,
   },
-  grip: { front: 1.9, rear: 2.1, rearHandbrake: 0.9, sideStiffness: 1 },
+  grip: { front: 1.9, rear: 2.1, rearHandbrake: 0.6 },
+  tyres: {
+    frontGrip: 1.75,
+    rearGrip: 2.05,
+    peakSlipAngle: 0.07,
+    slideGrip: 0.7,
+    slideFadeAngles: 2,
+    minGripUnderLoad: 0.5,
+    minDriveWhileSliding: 0.1,
+    speedLoad: 3,
+  },
   engine: {
     maxForce: 14000,
     topSpeed: 68,
@@ -163,7 +198,7 @@ export const DEFAULT_TUNING: VehicleTuning = {
     reverseForce: 4200,
     reverseTopSpeed: 12,
   },
-  brakes: { force: 18000, frontBias: 0.62, coastForce: 900, handbrakeForce: 7000, rearGripLoss: 0.15 },
+  brakes: { force: 18000, frontBias: 0.85, coastForce: 900, handbrakeForce: 7000 },
   boost: {
     force: 9000,
     topSpeedFactor: 1.2,
@@ -184,12 +219,12 @@ export const DEFAULT_TUNING: VehicleTuning = {
     frontGrip: 1.25,
     push: 7500,
     pushAtAngle: 0.8,
-    steerLock: 1.6,
+    steerLock: 2.1,
     maxAngle: 0.65,
     neutralAngle: 0.45,
     angleStiffness: 32000,
     angleDamping: 14000,
   },
-  steering: { maxAngle: 0.56, speedSensitivity: 0.055, rate: 2.6 },
+  steering: { maxAngle: 0.56, lockMargin: 1.15, secondsToLock: 0.25, secondsToLockPerSpeed: 0.006, returnFactor: 2 },
   aero: { drag: 0.42, downforce: 1.1, airAngularDamping: 1.2 },
 };

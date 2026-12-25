@@ -1,9 +1,10 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { DriveInput } from "../core/input";
-import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
+import { cross, dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { stepBoost } from "./boost";
 import { NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
 import { createEngineState, stepEngine } from "./engine";
+import { driveShare, lateralTyreForce, tyreSlipAngle } from "./tyres";
 import type { VehicleTuning } from "./tuning";
 
 export interface WheelPose {
@@ -76,6 +77,8 @@ const LOCAL_UP: Vec3 = { x: 0, y: 1, z: 0 };
 const LOCAL_LEFT: Vec3 = { x: 1, y: 0, z: 0 };
 const IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const REVERSE_GEAR = -1;
+/** m/s^2 */
+const GRAVITY = 9.81;
 
 /** Rapier turns the wheels counter-clockwise (seen from above) for positive angles: that is a left turn. */
 const STEER_RIGHT_SIGN = -1;
@@ -182,7 +185,8 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   // The axle must point to the car's right for a positive engine force to push the car forward
   // (covered by the "accelerates forward along +Z" test).
   const axle = { x: -1, y: 0, z: 0 };
-  for (const mount of wheelMounts(tuning)) {
+  const mounts = wheelMounts(tuning);
+  for (const mount of mounts) {
     controller.addWheel(mount, suspensionDirection, axle, tuning.suspension.restLength, tuning.wheels.radius);
   }
 
@@ -230,10 +234,18 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   let brakingToStop = false;
   let drift: DriftState = NO_DRIFT;
   let driftAngle = 0;
+  /** Sideways friction coefficient of the front and of the rear axle on this tick. */
+  const axleSideGrip = [tuning.tyres.frontGrip, tuning.tyres.rearGrip];
+  /** True while a drift sets the rear grip: the drive force is not taken off it. */
+  let rearGripIsWhole = false;
+  /** Widest slip angle of the rear tyres on the last tick, radians. Zero in the air. */
+  let rearSlipAngle = 0;
+  /** Drive or brake force asked of each wheel on this tick, N. */
+  const wheelLongForce = [0, 0, 0, 0];
 
   /** Pushes the live-tunable wheel parameters to Rapier. Cheap enough to do every tick. */
-  const syncWheelTuning = (input: DriveInput, brakePedal: number): void => {
-    const { suspension, grip, brakes } = tuning;
+  const syncWheelTuning = (input: DriveInput): void => {
+    const { suspension, grip } = tuning;
     for (let wheel = 0; wheel < WHEEL_COUNT; wheel++) {
       controller.setWheelSuspensionRestLength(wheel, suspension.restLength);
       controller.setWheelMaxSuspensionTravel(wheel, suspension.maxTravel);
@@ -241,24 +253,116 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       controller.setWheelSuspensionCompression(wheel, suspension.compressionDamping);
       controller.setWheelSuspensionRelaxation(wheel, suspension.relaxationDamping);
       controller.setWheelMaxSuspensionForce(wheel, MAX_SUSPENSION_FORCE);
-      controller.setWheelSideFrictionStiffness(wheel, grip.sideStiffness);
+      // Sideways grip is the tyre model's (see `applyTyres`): Rapier only keeps the wheels rolling.
+      controller.setWheelSideFrictionStiffness(wheel, 0);
     }
     // In a drift the throttle is the grip control: power spins the rear tyres and widens the
     // slide, lifting lets them bite and brings the tail back.
     const { rearGripLift, rearGripPower, frontGrip } = tuning.drift;
     const driftRearGrip = rearGripLift + (rearGripPower - rearGripLift) * input.throttle;
-    const gripRearGrip = grip.rear * (1 - brakes.rearGripLoss * brakePedal);
-    const rearGrip = input.handbrake ? grip.rearHandbrake : drift.active ? driftRearGrip : gripRearGrip;
+    const rearGrip = input.handbrake ? grip.rearHandbrake : drift.active ? driftRearGrip : grip.rear;
     const frontDrifting = drift.active && !input.handbrake;
     for (const wheel of FRONT_WHEELS) controller.setWheelFrictionSlip(wheel, frontDrifting ? frontGrip : grip.front);
     for (const wheel of REAR_WHEELS) controller.setWheelFrictionSlip(wheel, rearGrip);
+    // The handbrake and the drift set the sideways grip of an axle themselves. A drift also owns
+    // the trade between drive and rear grip (its throttle already sets it), so the tyre model
+    // must not take the drive force off that grip a second time. A handbrake outside a drift is
+    // left to the tyre model: locked wheels have little left to hold the tail.
+    // Their values are the grip of a tyre that is already sliding, so they are scaled up by what
+    // the tyre model takes off a slide: the tyre then gives exactly the stated grip.
+    const rearOverridden = input.handbrake || drift.active;
+    const sliding = Math.max(tuning.tyres.slideGrip, 0.01);
+    axleSideGrip[0] = frontDrifting ? frontGrip / sliding : tuning.tyres.frontGrip;
+    axleSideGrip[1] = rearOverridden ? rearGrip / sliding : tuning.tyres.rearGrip;
+    rearGripIsWhole = drift.active;
   };
 
-  const applySteering = (steer: number, stepSeconds: number): void => {
-    const { maxAngle, speedSensitivity, rate } = tuning.steering;
-    const speedLock = maxAngle / (1 + Math.abs(forwardSpeed) * speedSensitivity);
+  /**
+   * Sideways tyre forces. Each wheel on the ground pushes the chassis against its own slide, at
+   * its contact patch, by what `tyres.ts` says a tyre gives at that slip angle and load.
+   */
+  const applyTyres = (stepSeconds: number): void => {
+    const rotation = chassis.rotation();
+    const position = chassis.translation();
+    const centre = chassis.worldCom();
+    const linear = chassis.linvel();
+    const angular = chassis.angvel();
+    const carriedMass = tuning.chassis.mass / WHEEL_COUNT;
+    // Shared by the wheels on the ground, so a car on two wheels does not lose half of it. Not in
+    // a drift: there the grips are the drift's own, and a car pinned down by the air cannot be
+    // thrown from one slide into the next.
+    const speedLoad = drift.active ? 0 : (tuning.tyres.speedLoad * forwardSpeed ** 2) / Math.max(wheelsInContact, 1);
+
+    let widestRearSlip = 0;
+    for (let wheel = 0; wheel < WHEEL_COUNT; wheel++) {
+      if (!controller.wheelIsInContact(wheel)) continue;
+      const mount = mounts[wheel];
+      const normal = controller.wheelContactNormal(wheel);
+      const sprung = controller.wheelSuspensionForce(wheel);
+      const reach = controller.wheelSuspensionLength(wheel);
+      if (!mount || !normal || !sprung || reach === null) continue;
+      const load = sprung + speedLoad;
+      // Rapier's own contact point is where the wheel touched at the last step, more than half a
+      // metre behind at speed: enough to move both axles' leverage and unbalance the car.
+      const below = rotateVector(rotation, { x: mount.x, y: mount.y - reach - tuning.wheels.radius, z: mount.z });
+      const point = { x: position.x + below.x, y: position.y + below.y, z: position.z + below.z };
+
+      const front = wheel < 2;
+      // Positive steering turns the wheel left, toward +X.
+      const steering = front ? steerAngle : 0;
+      const pointing = rotateVector(rotation, { x: Math.sin(steering), y: 0, z: Math.cos(steering) });
+      const across = cross(normal, pointing);
+      const length = Math.hypot(across.x, across.y, across.z);
+      if (length < 1e-6) continue;
+      const left = scale(across, 1 / length);
+      const along = cross(left, normal);
+
+      const arm = { x: point.x - centre.x, y: point.y - centre.y, z: point.z - centre.z };
+      const spin = cross(angular, arm);
+      const velocity = { x: linear.x + spin.x, y: linear.y + spin.y, z: linear.z + spin.z };
+
+      const forwardSpeedAtPatch = dot(velocity, along);
+      const lateralSpeedAtPatch = dot(velocity, left);
+      if (!front) {
+        widestRearSlip = Math.max(widestRearSlip, Math.abs(tyreSlipAngle(forwardSpeedAtPatch, lateralSpeedAtPatch)));
+      }
+      const force = lateralTyreForce(
+        {
+          forwardSpeed: forwardSpeedAtPatch,
+          lateralSpeed: lateralSpeedAtPatch,
+          load,
+          grip: axleSideGrip[front ? 0 : 1] ?? 0,
+          longForce: !front && rearGripIsWhole ? 0 : (wheelLongForce[wheel] ?? 0),
+          carriedMass,
+        },
+        tuning.tyres,
+        stepSeconds,
+      );
+      chassis.applyImpulseAtPoint(scale(left, force * stepSeconds), point, true);
+    }
+    rearSlipAngle = widestRearSlip;
+  };
+
+  const applySteering = (steer: number, handbrake: boolean, stepSeconds: number): void => {
+    const { maxAngle, lockMargin, secondsToLock, secondsToLockPerSpeed, returnFactor } = tuning.steering;
+    const speed = Math.abs(forwardSpeed);
+    // Full lock is the angle that takes the car round the tightest corner its front tyres can
+    // hold at this speed, plus the slip angle of their peak and a margin. More than that only
+    // scrubs the tyres, and makes a key press worth several times what the car can use.
+    const wheelbase = tuning.wheels.halfWheelbase * 2;
+    const airLoad = ((tuning.aero.downforce + tuning.tyres.speedLoad) * speed * speed) / tuning.chassis.mass;
+    const cornering = (wheelbase * tuning.tyres.frontGrip * (GRAVITY + airLoad)) / Math.max(speed * speed, 1);
+    const speedLock = Math.min(maxAngle, cornering + tuning.tyres.peakSlipAngle * lockMargin);
     const lock = drift.active ? Math.min(maxAngle, speedLock * tuning.drift.steerLock) : speedLock;
-    steerAngle = moveToward(steerAngle, STEER_RIGHT_SIGN * steer * lock, rate * stepSeconds);
+
+    // The faster the car, the longer the wheels take to reach lock: a tap at speed is a nudge.
+    // Coming back is quicker than going in, so letting go of the key straightens the car promptly.
+    // With the handbrake pulled the driver wants the car round now: the wheels turn at full rate.
+    const target = STEER_RIGHT_SIGN * steer * lock;
+    const returning = Math.abs(target) < Math.abs(steerAngle) || target * steerAngle < 0;
+    const seconds = secondsToLock + (handbrake ? 0 : secondsToLockPerSpeed * speed);
+    const rate = (lock / seconds) * (returning ? returnFactor : 1);
+    steerAngle = moveToward(steerAngle, target, rate * stepSeconds);
     for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, steerAngle);
   };
 
@@ -288,7 +392,9 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
 
     const { reverseForce, reverseTopSpeed, idleRpm, redlineRpm } = tuning.engine;
     const reverseDrive = input.handbrake ? 0 : -reverseForce * input.brake * speedFade(forwardSpeed, reverseTopSpeed);
-    const driveForce = reversing ? reverseDrive : step.force;
+    // Rear tyres that have let go sideways spin instead of driving: without this a held drift
+    // gathers speed without end. Up to their peak they drive in full.
+    const driveForce = (reversing ? reverseDrive : step.force) * driveShare(rearSlipAngle, tuning.tyres);
     // The gearbox only models forward gears: reverse gets its own rev read-out from road speed.
     const reverseRevs = Math.min(1, Math.abs(forwardSpeed) / reverseTopSpeed) * REVERSE_RPM_FRACTION;
     rpm = reversing ? idleRpm + (redlineRpm - idleRpm) * reverseRevs : engine.rpm;
@@ -309,10 +415,12 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     for (const wheel of FRONT_WHEELS) {
       controller.setWheelEngineForce(wheel, 0);
       controller.setWheelBrake(wheel, frontImpulse);
+      wheelLongForce[wheel] = frontImpulse / stepSeconds;
     }
     for (const wheel of REAR_WHEELS) {
       controller.setWheelEngineForce(wheel, driveForce / 2);
       controller.setWheelBrake(wheel, rearImpulse);
+      wheelLongForce[wheel] = driveForce !== 0 ? driveForce / 2 : rearImpulse / stepSeconds;
     }
   };
 
@@ -476,12 +584,13 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     applyInput(input, stepSeconds) {
       const { brakePedal, reversing } = readPedals(input);
       applyDrift(input, brakePedal, stepSeconds);
-      syncWheelTuning(input, brakePedal);
-      applySteering(input.steer, stepSeconds);
+      syncWheelTuning(input);
+      applySteering(input.steer, input.handbrake, stepSeconds);
       applyDrivetrain(input, brakePedal, reversing, stepSeconds);
       applyBoost(input, brakePedal, reversing, stepSeconds);
       applyAirControl(input, stepSeconds);
       applyAero(stepSeconds);
+      applyTyres(stepSeconds);
       controller.updateVehicle(stepSeconds, undefined, undefined, ignoreOwnChassis);
     },
     capturePose() {

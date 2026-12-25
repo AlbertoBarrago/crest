@@ -1,4 +1,4 @@
-import type { Vec3 } from "../physics/math";
+import { cross, type Vec3 } from "../physics/math";
 
 /** Control point of the centre line. The curve passes through every point and closes on itself. */
 export interface TrackPoint extends Vec3 {
@@ -65,11 +65,6 @@ const SAMPLES_PER_SEGMENT = 48;
 const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
 const scale = (v: Vec3, factor: number): Vec3 => ({ x: v.x * factor, y: v.y * factor, z: v.z * factor });
-const cross = (a: Vec3, b: Vec3): Vec3 => ({
-  x: a.y * b.z - a.z * b.y,
-  y: a.z * b.x - a.x * b.z,
-  z: a.x * b.y - a.y * b.x,
-});
 const length = (v: Vec3): number => Math.hypot(v.x, v.y, v.z);
 const normalize = (v: Vec3): Vec3 => scale(v, 1 / length(v));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;

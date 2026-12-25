@@ -491,6 +491,18 @@ describe("drifting", () => {
     expect(groundSpeed(rig.vehicle.currentPose)).toBeGreaterThan(entrySpeed * 0.7);
   });
 
+  it("does not gather speed in a drift held at full lock: sliding tyres scrub what the throttle adds", () => {
+    const rig = startDrift();
+    const entrySpeed = groundSpeed(rig.vehicle.currentPose);
+    let fastest = 0;
+    drive(rig, { throttle: 1, steer: -1 }, 6, () => {
+      fastest = Math.max(fastest, groundSpeed(rig.vehicle.currentPose));
+    });
+
+    expect(rig.vehicle.currentPose.drifting).toBe(true);
+    expect(fastest).toBeLessThan(entrySpeed * 1.2);
+  });
+
   it("slides at a smaller angle on less throttle", () => {
     const settledAngle = (throttle: number): number => driveAndReadAngle(startDrift(), { throttle, steer: -1 }, 2);
     const half = settledAngle(0.5);
@@ -591,5 +603,123 @@ describe("drifting", () => {
     expect(rig.vehicle.currentPose.drifting).toBe(false);
     drive(rig, {}, 0.2);
     expect(rig.vehicle.currentPose.drifting).toBe(false);
+  });
+});
+
+describe("tyres", () => {
+  const GRAVITY = 9.81;
+  /** The arena without its ramps and blocks, entered from one end: room for long corners at speed. */
+  const createOpenRig = (): Rig => {
+    const world = createWorld({ ...ARENA_LEVEL, boxes: [] });
+    return { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), { x: 0, y: SPAWN.y, z: -300 }) };
+  };
+  /** Throttle that keeps the car at `speed`, as a driver feathering the pedal would. */
+  const holding = (rig: Rig, speed: number) => (): number => (rig.vehicle.forwardSpeed < speed ? 1 : 0);
+  /** Settles the car, brings it to `speed` in a straight line and steadies it there. */
+  const reach = (rig: Rig, speed: number): void => {
+    const throttle = holding(rig, speed);
+    drive(rig, {}, 1);
+    for (let seconds = 0; seconds < 20 && rig.vehicle.forwardSpeed < speed; seconds++) drive(rig, { throttle: 1 }, 1);
+    drive(rig, () => ({ throttle: throttle() }), 1);
+    expect(rig.vehicle.forwardSpeed).toBeGreaterThan(speed - 1);
+  };
+  /** Angle between where the car points and where it goes, radians, from the pose alone. */
+  const slideAngle = (pose: VehiclePose): number => Math.atan2(pose.slip, Math.abs(pose.speed));
+
+  it("corners at the limit of its tyres with the body at a small angle to its path", () => {
+    const rig = createOpenRig();
+    reach(rig, 35);
+    const throttle = holding(rig, 35);
+    drive(rig, () => ({ steer: 1, throttle: throttle() }), 3);
+
+    let lateral = 0;
+    let angle = 0;
+    let ticks = 0;
+    drive(rig, () => ({ steer: 1, throttle: throttle() }), 1.5, () => {
+      lateral += Math.abs(rig.vehicle.currentPose.latAccel);
+      angle += slideAngle(rig.vehicle.currentPose);
+      ticks += 1;
+    });
+
+    // A sticky tyre with some downforce on it: the grip the circuit's corners were drawn for.
+    expect(lateral / ticks / GRAVITY).toBeGreaterThan(1.5);
+    expect(lateral / ticks / GRAVITY).toBeLessThan(2.1);
+    // On rails the body would point exactly along its path. A tyre works at an angle.
+    expect(angle / ticks).toBeGreaterThan(0.015);
+    expect(angle / ticks).toBeLessThan(0.15);
+    expect(rig.vehicle.currentPose.drifting).toBe(false);
+    expect(uprightness(rig.vehicle)).toBeGreaterThan(0.97);
+  });
+
+  it("takes about a quarter of a second to build its turn, not a tick", () => {
+    const rig = createOpenRig();
+    reach(rig, 35);
+    const throttle = holding(rig, 35);
+    const lateral: number[] = [];
+    drive(rig, () => ({ steer: 1, throttle: throttle() }), 3, () => lateral.push(Math.abs(rig.vehicle.currentPose.latAccel)));
+
+    const settled = lateral.slice(-60).reduce((sum, value) => sum + value, 0) / 60;
+    const secondsToMostOfIt = lateral.findIndex((value) => value > settled * 0.9) * FIXED_STEP_SECONDS;
+    expect(secondsToMostOfIt).toBeGreaterThan(0.15);
+    expect(secondsToMostOfIt).toBeLessThan(0.6);
+  });
+
+  it("answers a tap on the steering at speed with a nudge, not a lane change", () => {
+    const rig = createOpenRig();
+    reach(rig, 45);
+    const throttle = holding(rig, 45);
+    const before = rig.vehicle.currentPose.position.x;
+    drive(rig, () => ({ steer: 1, throttle: throttle() }), 0.15);
+    drive(rig, () => ({ throttle: throttle() }), 1);
+
+    const moved = Math.abs(rig.vehicle.currentPose.position.x - before);
+    expect(moved).toBeGreaterThan(0.2);
+    expect(moved).toBeLessThan(2);
+  });
+
+  it("stays pointing where it goes when the driver brakes hard out of a corner", () => {
+    const rig = createOpenRig();
+    reach(rig, 35);
+    const throttle = holding(rig, 35);
+    drive(rig, () => ({ steer: 1, throttle: throttle() }), 3);
+
+    let widest = 0;
+    drive(rig, { brake: 1 }, 4, () => {
+      // Below walking pace the angle of a car that has all but stopped means nothing.
+      if (rig.vehicle.forwardSpeed > 3) widest = Math.max(widest, slideAngle(rig.vehicle.currentPose));
+    });
+    expect(widest).toBeLessThan(0.15);
+    expect(Math.abs(rig.vehicle.forwardSpeed)).toBeLessThan(0.5);
+  });
+
+  it("stays a car, with real numbers in its pose, when an axle is tuned to no grip at all", () => {
+    for (const strip of [
+      (tuning: typeof DEFAULT_TUNING) => (tuning.tyres.frontGrip = 0),
+      (tuning: typeof DEFAULT_TUNING) => (tuning.tyres.rearGrip = 0),
+      (tuning: typeof DEFAULT_TUNING) => (tuning.grip.front = 0),
+      (tuning: typeof DEFAULT_TUNING) => (tuning.grip.rear = 0),
+    ]) {
+      const tuning = structuredClone(DEFAULT_TUNING);
+      strip(tuning);
+      const world = createWorld({ ...ARENA_LEVEL, boxes: [] });
+      const rig: Rig = { world, vehicle: createVehicle(world, tuning, SPAWN) };
+      drive(rig, {}, 1);
+      drive(rig, { throttle: 1, steer: 1 }, 2);
+      const { position, speed, slip } = rig.vehicle.currentPose;
+      for (const value of [position.x, position.y, position.z, speed, slip]) expect(Number.isFinite(value)).toBe(true);
+    }
+  });
+
+  it("keeps its line on half the brake pedal in a corner", () => {
+    const rig = createOpenRig();
+    reach(rig, 35);
+    const throttle = holding(rig, 35);
+    drive(rig, () => ({ steer: 1, throttle: throttle() }), 3);
+
+    let widest = 0;
+    drive(rig, { steer: 1, brake: 0.5 }, 2, () => {
+      widest = Math.max(widest, slideAngle(rig.vehicle.currentPose));
+    });
+    expect(widest).toBeLessThan(0.15);
   });
 });
