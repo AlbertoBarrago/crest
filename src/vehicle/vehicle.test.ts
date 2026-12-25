@@ -741,4 +741,23 @@ describe("at high speed", () => {
     });
     expect((widest * 180) / Math.PI).toBeGreaterThan(40);
   });
+
+  it.each([40, 60])("steps the tail out but does not spin when braking hard in a corner at %i m/s", (speed) => {
+    const world = createWorld(OPEN_LEVEL);
+    const rig: Rig = { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), OPEN_LEVEL.spawn) };
+    for (let tick = 0; rig.vehicle.forwardSpeed < speed; tick++) {
+      if (tick > 3600) throw new Error("The car never got up to speed");
+      drive(rig, { throttle: 1 }, FIXED_STEP_SECONDS);
+    }
+    drive(rig, { throttle: 1, steer: -1 }, 0.5);
+
+    let widest = 0;
+    drive(rig, { brake: 1, steer: -1 }, 1.5, () => {
+      const pose = rig.vehicle.currentPose;
+      widest = Math.max(widest, Math.atan2(pose.slip, pose.speed));
+    });
+    const degrees = (widest * 180) / Math.PI;
+    expect(degrees).toBeGreaterThan(5);
+    expect(degrees).toBeLessThan(30);
+  });
 });
