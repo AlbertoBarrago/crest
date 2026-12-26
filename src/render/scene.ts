@@ -6,6 +6,8 @@ import type { GraphicsQuality } from "../settings/settings";
 import { createPostFx } from "./postFx";
 import { GRASS_TILE, createGrassTexture } from "./scenery";
 import { createTrackView } from "./trackView";
+import { loadForest, type Forest } from "./trees";
+import { placeTrees } from "./woods";
 
 export interface LevelView {
   readonly scene: THREE.Scene;
@@ -254,13 +256,28 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   // The sky lights the scene through the environment map; this only lifts the shadows a little.
   scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target, createGround(level.ground));
   for (const box of level.boxes) scene.add(createArenaBox(box));
-  if (level.track) scene.add(createTrackView(level.track));
+  let forest: Forest | null = null;
+  if (level.track) {
+    scene.add(createTrackView(level.track));
+    // The game does not wait for the trees, and is playable without them.
+    loadForest(renderer, placeTrees(level.track), {
+      direction: SUN_DIRECTION,
+      halfWidth: SHADOW_RANGE,
+      halfLength: SUN_DISTANCE,
+    })
+      .then((loaded) => {
+        forest = loaded;
+        scene.add(loaded.object);
+      })
+      .catch((error: unknown) => console.error("Trees not loaded, driving without them", error));
+  }
 
   const postFx = createPostFx(renderer, scene);
 
   return {
     scene,
     render(camera) {
+      forest?.update(camera.position);
       postFx.render(camera);
     },
     setQuality(quality) {
