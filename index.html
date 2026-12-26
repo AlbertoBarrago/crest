@@ -151,6 +151,15 @@
         font: inherit;
         font-size: 14px;
       }
+      /* The browser's own arrow sits against the border and ignores the padding: this one is ours. */
+      #settings select {
+        appearance: none;
+        padding-right: 34px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23f2f4f7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 12px center;
+        background-size: 11px;
+      }
       #settings button {
         cursor: pointer;
       }
