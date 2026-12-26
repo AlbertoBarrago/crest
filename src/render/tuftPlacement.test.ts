@@ -1,7 +1,25 @@
+import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { CIRCUIT } from "../track/circuit";
-import { buildTrack } from "../track/track";
+import { buildTrackMesh } from "../track/mesh";
+import { buildTrack, type Station, type Track } from "../track/track";
 import { TUFT_MARGIN, placeTufts } from "./tuftPlacement";
+
+/** Two straight flat roads side by side, `apart` metres between their centre lines: out on one, back on the other. */
+function parallelRoads(apart: number): Track {
+  const spacing = 2;
+  const count = 60;
+  const road = (x: number, heading: 1 | -1, first: number): Station[] =>
+    Array.from({ length: count }, (_, index) => ({
+      position: { x, y: 0.05, z: (heading === 1 ? index : count - 1 - index) * spacing },
+      forward: { x: 0, y: 0, z: heading },
+      left: { x: heading, y: 0, z: 0 },
+      up: { x: 0, y: 1, z: 0 },
+      distance: (first + index) * spacing,
+    }));
+  const stations = [...road(0, 1, 0), ...road(apart, -1, count)];
+  return { ...buildTrack(CIRCUIT), stations, spacing, length: stations.length * spacing };
+}
 
 describe("tufts of grass", () => {
   const track = buildTrack(CIRCUIT);
@@ -13,12 +31,33 @@ describe("tufts of grass", () => {
       track.stations.some(({ position }) => Math.abs(position.x - x) < limit && Math.hypot(position.x - x, position.z - z) < limit),
     );
     expect(onRoad).toEqual([]);
+    expect(tufts.length).toBeGreaterThan(5000);
   });
 
-  it("stand on the banks or on the ground, never below it", () => {
-    const highest = Math.max(...track.stations.map(({ position, left }) => position.y + Math.abs(left.y) * (track.width / 2)));
-    expect(Math.min(...tufts.map(({ y }) => y))).toBeGreaterThanOrEqual(0);
-    expect(Math.max(...tufts.map(({ y }) => y))).toBeLessThan(highest);
-    expect(tufts.length).toBeGreaterThan(5000);
+  it("keep off another road running close by", () => {
+    for (const apart of [18, 20, 22]) {
+      const roads = parallelRoads(apart);
+      // Away from the ends, where the made-up track cuts straight across to the other road.
+      const between = placeTufts(roads).filter(({ z }) => z > 4 && z < 112);
+      expect(between.length).toBeGreaterThan(100);
+      const tooClose = between.filter(({ x }) => Math.min(Math.abs(x), Math.abs(x - apart)) < roads.width / 2 + 0.8);
+      expect(tooClose).toEqual([]);
+    }
+  });
+
+  it("stand on the surface that is drawn, neither floating nor buried", () => {
+    const { shoulders } = buildTrackMesh(track);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(shoulders.positions, 3));
+    geometry.setIndex(new THREE.BufferAttribute(shoulders.indices, 1));
+    const banks = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    const down = new THREE.Vector3(0, -1, 0);
+    const gaps = tufts
+      .filter((_, index) => index % 23 === 0)
+      .map(({ x, y, z }) => {
+        const hit = new THREE.Raycaster(new THREE.Vector3(x, 100, z), down).intersectObject(banks)[0];
+        return Math.abs(y - (hit?.point.y ?? 0));
+      });
+    expect(Math.max(...gaps)).toBeLessThan(0.05);
   });
 });
