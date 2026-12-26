@@ -91,6 +91,7 @@ async function start(): Promise<void> {
   /** Pushes the player's choices into the parts of the game that read them. */
   const applySettings = (): void => {
     racingLine?.setMode(settings.racingLine);
+    chase.setView(settings.camera);
     soundSettings.volume = settings.volume;
     tuning.steering.rate = DEFAULT_TUNING.steering.rate * STEERING_SPEED[settings.steering];
     tuning.steering.lockSeconds = DEFAULT_TUNING.steering.lockSeconds / STEERING_SPEED[settings.steering];
