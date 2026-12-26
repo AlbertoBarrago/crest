@@ -181,7 +181,7 @@ export function createTrackView(track: Track): THREE.Group {
     new THREE.MeshStandardMaterial({
       map: createKerbTexture(track.length),
       roughness: 0.8,
-      // The outer wall of a raised kerb is seen from the grass side.
+      // The outer edge of a flat kerb is a low upright step, seen from the grass side.
       side: THREE.DoubleSide,
       // Flat kerbs lie a centimetre above the tarmac: this keeps the two from flickering at a distance.
       polygonOffset: true,

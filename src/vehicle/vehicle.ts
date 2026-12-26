@@ -98,6 +98,8 @@ const MAX_SUSPENSION_FORCE = 200_000;
 const MIN_JUMP_SECONDS = 0.3;
 /** Y of the car's up axis above which a landing counts as clean (about 23 degrees of tilt). */
 const CLEAN_LANDING_UPRIGHTNESS = 0.92;
+/** Y of the car's up axis below which it counts as rolled over: the roll assist does not pick it up again. */
+const ROLL_ASSIST_UPRIGHTNESS = 0.2;
 /** Engine speed at full reverse speed, as a fraction of redline. */
 const REVERSE_RPM_FRACTION = 0.6;
 /** Boost force tapers to zero over this last fraction of its speed limit, instead of cutting out. */
@@ -433,6 +435,22 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     chassis.applyTorqueImpulse(scale(rotateVector(chassis.rotation(), local), stepSeconds), true);
   };
 
+  /**
+   * Keeps a bump on one side from rolling the car over. A kerb taken at speed compresses the
+   * springs it hits, the tyres on that side grip harder and the car trips over them. Only while a
+   * wheel is off the ground: with all four down, banking and body lean are left to the suspension.
+   */
+  const applyRollAssist = (stepSeconds: number): void => {
+    if (wheelsInContact === WHEEL_COUNT || uprightness < ROLL_ASSIST_UPRIGHTNESS) return;
+    const { stiffness, damping } = tuning.rollAssist;
+    const rotation = chassis.rotation();
+    const forward = rotateVector(rotation, LOCAL_FORWARD);
+    // Positive rotation around the forward axis lifts the car's left side.
+    const lean = Math.asin(Math.max(-1, Math.min(1, rotateVector(rotation, LOCAL_LEFT).y)));
+    const moment = -lean * stiffness - dot(chassis.angvel(), forward) * damping;
+    chassis.applyTorqueImpulse(scale(forward, moment * stepSeconds), true);
+  };
+
   const applyAero = (stepSeconds: number): void => {
     const { drag, downforce, airAngularDamping } = tuning.aero;
     const velocity = chassis.linvel();
@@ -524,6 +542,7 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       applyDrivetrain(input, brakePedal, reversing, stepSeconds);
       applyBoost(input, brakePedal, reversing, stepSeconds);
       applyAirControl(input, stepSeconds);
+      applyRollAssist(stepSeconds);
       applyAero(stepSeconds);
       controller.updateVehicle(stepSeconds, undefined, undefined, ignoreOwnChassis);
     },
