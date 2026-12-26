@@ -98,6 +98,52 @@
       #lap-others span + span {
         margin-left: 16px;
       }
+      #minimap {
+        position: fixed;
+        right: 24px;
+        /* Above the line of help, which reaches this far on a narrow window. */
+        bottom: 48px;
+        width: 200px;
+        height: min(230px, 36vh);
+        overflow: visible;
+        filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6));
+        pointer-events: none;
+      }
+      #minimap .road-edge,
+      #minimap .road,
+      #minimap .start-line {
+        fill: none;
+        stroke-linejoin: round;
+        /* Widths in pixels, whatever the size of the track. */
+        vector-effect: non-scaling-stroke;
+      }
+      #minimap .road-edge {
+        stroke: rgba(16, 20, 26, 0.75);
+        stroke-width: 9px;
+      }
+      #minimap .road {
+        stroke: #f2f4f7;
+        stroke-width: 4px;
+      }
+      #minimap .start-line {
+        stroke: #ffd166;
+        stroke-width: 3px;
+      }
+      #minimap .player,
+      #minimap .ghost {
+        stroke: #10141a;
+        stroke-width: 1.5px;
+        vector-effect: non-scaling-stroke;
+      }
+      #minimap .player {
+        fill: #ff5a4f;
+      }
+      #minimap .ghost {
+        fill: #9fd8ff;
+      }
+      #minimap .absent {
+        display: none;
+      }
       #settings {
         min-width: 340px;
         padding: 22px 26px;
