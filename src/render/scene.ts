@@ -257,7 +257,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   let forest: Forest | null = null;
   let tufts: TuftField | null = null;
   if (level.track) {
-    scene.add(createTrackView(level.track));
+    scene.add(createTrackView(level.track, level.trackside));
     // The game does not wait for the trees, and is playable without them.
     loadForest(renderer, placeTrees(level.track), {
       direction: SUN_DIRECTION,

@@ -1,8 +1,9 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { DriveInput } from "../core/input";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
+import { WHEEL_RAY_GROUPS } from "../physics/world";
 import { stepBoost } from "./boost";
-import { NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
+import { EXIT_SPEED_FACTOR, NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
 import { createEngineState, stepEngine } from "./engine";
 import type { VehicleTuning } from "./tuning";
 
@@ -75,6 +76,26 @@ const WHEEL_COUNT = 4;
  */
 const SETTLE_STIFFNESS = 150_000;
 const SETTLE_DAMPING = 40_000;
+/**
+ * Fastest swing of the slip angle that is answered with damping, rad/s: about the most a slide does.
+ * A crash turns the path, not the car, by a radian in one tick, and damping that would spin the car up.
+ */
+const MAX_SWING = 15;
+/**
+ * Push that drags a stranded car off what its floor rests on, N, and the share of its weight taken
+ * off meanwhile. The lift matters as much: a floor balanced on the edge of the road has to climb
+ * off it, which a push alone does not manage. Both fade out by `DRAG_FREE_SPEED`, m/s, and are no
+ * help to a car that is under way.
+ */
+const DRAG_FREE_FORCE = 13_000;
+const DRAG_FREE_LIFT = 0.75;
+const DRAG_FREE_SPEED = 4;
+/** Y of the car's up axis below which it lies on its side or roof: the pedals do not move it then. */
+const DRAG_FREE_UPRIGHTNESS = 0.5;
+/** How squarely, as a cosine, a surface must face the push to count as standing in its way. */
+const FACING = 0.6;
+/** Y of its normal, either way, up to which a surface is a wall and not ground: a bank, however steep, can be climbed. */
+const WALL_NORMAL = 0.3;
 /** m/s^2, as in the physics world. Only used to turn a friction limit into an acceleration. */
 const GRAVITY = 9.81;
 /** Share of the full drift angle below which the rear tyres start to bite again. */
@@ -220,6 +241,20 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       });
     });
     return touching;
+  };
+
+  /** True when the bodywork leans on a wall that stands in the way of a push in this direction. */
+  const wallAgainst = (direction: Vec3): boolean => {
+    let against = false;
+    world.contactPairsWith(chassisCollider, (other) => {
+      world.contactPair(chassisCollider, other, (manifold, flipped) => {
+        // The normal points away from the first collider of the pair, which is the chassis unless flipped.
+        const towardsCar = scale(manifold.normal(), flipped ? 1 : -1);
+        const isWall = Math.abs(towardsCar.y) < WALL_NORMAL;
+        if (isWall && manifold.numContacts() > 0 && dot(towardsCar, direction) < -FACING) against = true;
+      });
+    });
+    return against;
   };
 
   let previousPose = restingPose(tuning, spawn);
@@ -395,8 +430,12 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       stepSeconds,
     );
     const angle = slipAngle(forwardSpeed, lateralSpeed);
-    const settling = !drift.active && (drift.rest ?? 0) > 0;
-    const angleRate = wasDrifting || settling ? (angle - driftAngle) / stepSeconds : 0;
+    // At a crawl, or stopped by a barrier, there is no path to line up with: the angle is noise.
+    // Speed over the ground and not along the nose, which is slow in a deep slide at any speed.
+    const fastEnough = Math.hypot(forwardSpeed, lateralSpeed) > tuning.drift.minSpeed * EXIT_SPEED_FACTOR;
+    const settling = !drift.active && (drift.rest ?? 0) > 0 && fastEnough;
+    const swing = wasDrifting || settling ? (angle - driftAngle) / stepSeconds : 0;
+    const angleRate = Math.max(-MAX_SWING, Math.min(MAX_SWING, swing));
     driftAngle = angle;
     if (!grounded) return;
 
@@ -424,6 +463,22 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     const target = driftTargetAngle(drift, throttle, input.steer, tuning.drift);
     const moment = (target - angle) * angleStiffness - angleRate * angleDamping;
     chassis.applyTorqueImpulse(scale(rotateVector(rotation, LOCAL_UP), moment * stepSeconds), true);
+  };
+
+  /**
+   * Gets a car off the edge of the road or a barrier it has stopped against. With the floor on the
+   * ground the wheels carry no weight and only spin, so the pedals push the body itself.
+   */
+  const applyDragFree = (input: DriveInput, brakePedal: number, reversing: boolean, stepSeconds: number): void => {
+    const direction = reversing ? -input.brake : brakePedal > 0 ? 0 : input.throttle;
+    const fade = 1 - Math.abs(forwardSpeed) / DRAG_FREE_SPEED;
+    if (direction === 0 || fade <= 0 || uprightness < DRAG_FREE_UPRIGHTNESS || !bodyworkTouching()) return;
+    const forward = rotateVector(chassis.rotation(), LOCAL_FORWARD);
+    // Pushed into a barrier, a car this light would climb it and fall on its roof.
+    if (wallAgainst(scale(forward, Math.sign(direction)))) return;
+    const push = scale(forward, DRAG_FREE_FORCE * direction);
+    const lift = chassis.mass() * GRAVITY * DRAG_FREE_LIFT * Math.abs(direction);
+    chassis.applyImpulse(scale({ x: push.x, y: push.y + lift, z: push.z }, fade * stepSeconds), true);
   };
 
   /** Lets the driver trim the car's attitude in the air to set up the landing. */
@@ -537,6 +592,7 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     applyInput(input, stepSeconds) {
       const { brakePedal, reversing } = readPedals(input);
       applyDrift(input, brakePedal, stepSeconds);
+      applyDragFree(input, brakePedal, reversing, stepSeconds);
       syncWheelTuning(input, brakePedal);
       applySteering(input.steer, stepSeconds);
       applyDrivetrain(input, brakePedal, reversing, stepSeconds);
@@ -544,7 +600,7 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       applyAirControl(input, stepSeconds);
       applyRollAssist(stepSeconds);
       applyAero(stepSeconds);
-      controller.updateVehicle(stepSeconds, undefined, undefined, ignoreOwnChassis);
+      controller.updateVehicle(stepSeconds, undefined, WHEEL_RAY_GROUPS, ignoreOwnChassis);
     },
     capturePose() {
       previousPose = currentPose;

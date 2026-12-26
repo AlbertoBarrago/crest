@@ -5,6 +5,7 @@ import { FIXED_STEP_SECONDS } from "../core/loop";
 import { rotateVector } from "../physics/math";
 import { ARENA_LEVEL, type Level } from "../level/level";
 import { createWorld, initPhysics } from "../physics/world";
+import { NO_TRACKSIDE } from "../track/trackside";
 import { DEFAULT_TUNING } from "./tuning";
 import { createVehicle, type Vehicle, type VehiclePose } from "./vehicle";
 
@@ -555,6 +556,20 @@ describe("drifting", () => {
     expect(everDrifts({ brake: 1, steer: -1 })).toBe(false);
   });
 
+  it("catches a long handbrake slide, however slowly the nose itself moves forward in it", () => {
+    for (const seconds of [3, 4]) {
+      const rig = createOpenRig();
+      drive(rig, { throttle: 1 }, seconds);
+      drive(rig, { throttle: 1, steer: -0.7, handbrake: true }, 0.9);
+      let widest = 0;
+      for (let tick = 0; tick < 120; tick++) {
+        const angle = Math.abs(driveAndReadAngle(rig, { throttle: tick < 30 ? 1 : 0 }, FIXED_STEP_SECONDS));
+        if (groundSpeed(rig.vehicle.currentPose) > 3) widest = Math.max(widest, angle);
+      }
+      expect(widest, `after ${seconds} s of throttle`).toBeLessThan(90);
+    }
+  });
+
   it("leaves the handbrake turn alone: without throttle the car comes right round", () => {
     const rig = createOpenRig();
     drive(rig, { throttle: 1 }, 4);
@@ -604,6 +619,7 @@ describe("at high speed", () => {
     ground: { halfSize: 6000, surface: "tarmac" },
     boxes: [],
     track: null,
+    trackside: NO_TRACKSIDE,
     spawn: { x: 0, y: 0.8, z: -5000 },
   };
   const FAST = 62;

@@ -35,7 +35,7 @@ const MIN_ENTRY_STEER = 0.15;
 /** Long enough for the car to settle after a drift, short enough not to be felt when linking corners by hand. */
 const REST_SECONDS = 1.2;
 /** A drift survives down to this fraction of its entry speed, so it does not flicker at the threshold. */
-const EXIT_SPEED_FACTOR = 0.7;
+export const EXIT_SPEED_FACTOR = 0.7;
 /**
  * How far the steering moves the angle, relative to the span between the neutral angle and the
  * maximum. Above 1 so that full lock reaches both ends with margin: all the way in is the

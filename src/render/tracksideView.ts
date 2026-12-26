@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import type { Track } from "../track/track";
-import { placeTrackside, type Barrier, type Board, type BoardKind, type TracksidePoint, type Tyres } from "./trackside";
+import { RAIL_END, type Barrier, type Board, type BoardKind, type Trackside, type TracksidePoint, type TyreStack } from "../track/trackside";
 
 /** One corner of a barrier's cross-section, metres: towards the road, and up from the ground. */
 interface ProfilePoint {
@@ -29,8 +28,7 @@ const WALL_PROFILE: ProfilePoint[] = [
   { toRoad: -0.3, up: 0.1 },
   { toRoad: -0.3, up: -0.15 },
 ];
-/** Points over which the end of a guardrail goes down into the ground, and how far down. */
-const RAIL_END = 3;
+/** How far down the ends of a guardrail go into the ground. */
 const RAIL_BURIED = 0.95;
 /** Metres of wall covered by one repeat of its picture. */
 const WALL_PICTURE_LENGTH = 12;
@@ -218,7 +216,7 @@ function createTyreStack(): THREE.BufferGeometry {
   return new THREE.LatheGeometry(outline, 12);
 }
 
-function createTyreWalls(tyres: Tyres[]): THREE.Object3D {
+function createTyreStacks(tyres: TyreStack[]): THREE.Object3D {
   const mesh = instances(
     createTyreStack(),
     new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }),
@@ -259,11 +257,10 @@ function createBoards(boards: Board[]): THREE.Object3D[] {
   return [...panels, instances(leg, frame, legs)];
 }
 
-/** Everything that stands beside the road: guardrails, walls, tyres and boards. Decoration, not solid. */
-export function createTracksideView(track: Track): THREE.Group {
-  const { guardrails, walls, tyres, boards } = placeTrackside(track);
+/** Everything that stands beside the road: guardrails, walls, tyres and boards. */
+export function createTracksideView({ guardrails, walls, tyres, boards }: Trackside): THREE.Group {
   const view = new THREE.Group();
-  view.add(...createGuardrails(guardrails), createTyreWalls(tyres), ...createBoards(boards));
+  view.add(...createGuardrails(guardrails), createTyreStacks(tyres.flatMap(({ stacks }) => stacks)), ...createBoards(boards));
   if (walls.length > 0) {
     const concrete = new THREE.MeshStandardMaterial({ map: createWallTexture(), roughness: 0.9, side: THREE.DoubleSide });
     view.add(...walls.map((wall) => new THREE.Mesh(sweep(wall, WALL_PROFILE, () => 0), concrete)));
