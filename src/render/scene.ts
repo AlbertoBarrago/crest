@@ -6,6 +6,8 @@ import type { GraphicsQuality } from "../settings/settings";
 import { createPostFx } from "./postFx";
 import { GRASS_TILE, createGrassTexture } from "./scenery";
 import { createTrackView } from "./trackView";
+import { loadForest, type Forest } from "./trees";
+import { placeTrees } from "./woods";
 
 export interface LevelView {
   readonly scene: THREE.Scene;
@@ -54,8 +56,11 @@ const MAX_VIEW_DISTANCE = 620;
 const FOG_START = 0.42;
 const SHADOW_RANGE = 55;
 const SHADOW_MAP_SIZE: Record<GraphicsQuality, number> = { high: 4096, low: 2048 };
-/** Device pixels drawn per CSS pixel, at most. */
-const MAX_PIXEL_RATIO: Record<GraphicsQuality, number> = { high: 2, low: 1 };
+/**
+ * Device pixels drawn per CSS pixel, at most. With the multisampling, 1.5 is hard to tell from the
+ * full 2 of a dense display, and it draws little more than half the pixels.
+ */
+const MAX_PIXEL_RATIO: Record<GraphicsQuality, number> = { high: 1.5, low: 1 };
 /** Two directions across the light, to measure positions the way the shadow map does. */
 const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
 const LIGHT_UP = new THREE.Vector3().crossVectors(SUN_DIRECTION, LIGHT_RIGHT).normalize();
@@ -234,7 +239,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   // No antialiasing on the canvas itself: the scene is drawn into the post chain's own
   // multisampled target, and the canvas only ever receives the finished picture.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO.high));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -254,13 +259,28 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   // The sky lights the scene through the environment map; this only lifts the shadows a little.
   scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target, createGround(level.ground));
   for (const box of level.boxes) scene.add(createArenaBox(box));
-  if (level.track) scene.add(createTrackView(level.track));
+  let forest: Forest | null = null;
+  if (level.track) {
+    scene.add(createTrackView(level.track));
+    // The game does not wait for the trees, and is playable without them.
+    loadForest(renderer, placeTrees(level.track), {
+      direction: SUN_DIRECTION,
+      halfWidth: SHADOW_RANGE,
+      halfLength: SUN_DISTANCE,
+    })
+      .then((loaded) => {
+        forest = loaded;
+        scene.add(loaded.object);
+      })
+      .catch((error: unknown) => console.error("Trees not loaded, driving without them", error));
+  }
 
   const postFx = createPostFx(renderer, scene);
 
   return {
     scene,
     render(camera) {
+      forest?.update(camera.position);
       postFx.render(camera);
     },
     setQuality(quality) {

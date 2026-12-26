@@ -1,25 +1,10 @@
 import * as THREE from "three";
-import { KERB_WIDTH, buildTrackMesh, shoulderWidth, type MeshData } from "../track/mesh";
+import { KERB_WIDTH, buildTrackMesh, type MeshData } from "../track/mesh";
 import type { Station, Track } from "../track/track";
-import {
-  GRASS_TILE,
-  createForest,
-  createGrassTexture,
-  createHills,
-  createTarmacCanvas,
-  hash,
-  type TreePlacement,
-} from "./scenery";
+import { GRASS_TILE, createGrassTexture, createHills, createTarmacCanvas } from "./scenery";
 
 /** Metres of road covered by one repeat of the surface texture. */
 const TEXTURE_LENGTH = 8;
-
-const TREE_SPACING = 16;
-/** Trees stand at least this far beyond the foot of the shoulder, and are scattered over this range. */
-const TREE_MARGIN = 5;
-const TREE_OFFSET_RANGE = 34;
-/** No tree closer than this to the edge of any stretch of road. */
-const TREE_CLEARANCE = 8;
 
 const GANTRY_HEIGHT = 6;
 
@@ -77,42 +62,6 @@ function createRoadTexture(lapLength: number, kerbShare: number): THREE.Texture 
   return texture;
 }
 
-/** Horizontal distance from a point to the nearest part of the centre line. */
-function distanceToTrack(track: Track, x: number, z: number): number {
-  let nearest = Infinity;
-  for (const { position } of track.stations) {
-    nearest = Math.min(nearest, Math.hypot(position.x - x, position.z - z));
-  }
-  return nearest;
-}
-
-/**
- * Trees on both sides of the road, on the flat ground beyond the banks. They are the main cue
- * for speed on a track without walls, and are visual only: the car drives through them.
- */
-function createTrees(track: Track): THREE.Group {
-  const placements: TreePlacement[] = [];
-  const step = Math.max(1, Math.round(TREE_SPACING / track.spacing));
-
-  track.stations.forEach((station, index) => {
-    if (index % step !== 0) return;
-    for (const side of [1, -1] as const) {
-      const seed = index * 2 + (side + 1) / 2;
-      // Beyond the foot of the bank: trees are planted on the ground, and one closer in would be buried.
-      const offset =
-        track.width / 2 + shoulderWidth(track, station, side) + TREE_MARGIN + hash(seed) * TREE_OFFSET_RANGE;
-      const flat = Math.hypot(station.left.x, station.left.z);
-      const x = station.position.x + (station.left.x / flat) * side * offset;
-      const z = station.position.z + (station.left.z / flat) * side * offset;
-      // On the inside of a corner the offset can reach another stretch of road, or its bank.
-      if (distanceToTrack(track, x, z) < track.width / 2 + TREE_CLEARANCE) continue;
-      placements.push({ x, z, size: 0.75 + hash(seed + 0.5) * 0.95, seed });
-    }
-  });
-
-  return createForest(placements);
-}
-
 /** Centre and radius of the circle that holds the whole track, seen from above. */
 function trackCircle(track: Track): { centre: { x: number; z: number }; radius: number } {
   const xs = track.stations.map(({ position }) => position.x);
@@ -160,7 +109,7 @@ function createStartGantry(track: Track, start: Station): THREE.Group {
   return gantry;
 }
 
-/** Builds everything visible of a track: road, shoulders, trees and the start gantry. */
+/** Builds everything visible of a track: road, shoulders, kerbs, hills and the start gantry. */
 export function createTrackView(track: Track): THREE.Group {
   const mesh = buildTrackMesh(track);
 
@@ -199,7 +148,7 @@ export function createTrackView(track: Track): THREE.Group {
   }
 
   const circle = trackCircle(track);
-  view.add(road, shoulders, kerbs, createTrees(track), createHills(circle.centre, circle.radius));
+  view.add(road, shoulders, kerbs, createHills(circle.centre, circle.radius));
   const start = track.stations[0];
   if (start) view.add(createStartGantry(track, start));
   return view;

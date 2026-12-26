@@ -100,3 +100,5 @@ How it is put together, in short:
 ## Credits
 
 The car is based on "[Fictional supercar - V12 Goblin](https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786)" by [ollitei](https://sketchfab.com/ollitei), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/). The model was converted to metal/roughness materials, compressed and repainted. It is not covered by this repository's MIT license.
+
+The leaves and the bark of the trees come from [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) and [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by [Poly Haven](https://polyhaven.com), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/): single twigs and fronds were cut out of their textures and arranged into the pictures in `public/textures`.

@@ -1,105 +1,5 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-
-/** Hash of a number to [0, 1): scenery is placed the same way on every run. */
-export function hash(seed: number): number {
-  const value = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-/** Smooth noise along one dimension, in [0, 1], repeating every `period` units. */
-function loopNoise(value: number, period: number, seed: number): number {
-  const cell = Math.floor(value);
-  const t = value - cell;
-  const from = hash((((cell % period) + period) % period) + seed * 57);
-  const to = hash(((((cell + 1) % period) + period) % period) + seed * 57);
-  return from + (to - from) * t * t * (3 - 2 * t);
-}
-
-export interface TreePlacement {
-  x: number;
-  z: number;
-  size: number;
-  /** Any number: decides the species, the turn and the shade of this tree. */
-  seed: number;
-}
-
-const TRUNK_COLOR = 0x4f3a2a;
-/** One tree in this many is a broadleaf; the rest are firs. */
-const BROADLEAF_EVERY = 4;
-
-/** A fir: three skirts of needles, each smaller and higher than the one below. */
-function createFirCrown(): THREE.BufferGeometry {
-  const tiers = [
-    { radius: 2.4, height: 3.4, y: 3.4 },
-    { radius: 1.9, height: 3.0, y: 5.2 },
-    { radius: 1.3, height: 2.8, y: 7.0 },
-  ].map(({ radius, height, y }) => new THREE.ConeGeometry(radius, height, 9).translate(0, y, 0));
-  return mergeGeometries(tiers);
-}
-
-/** A broadleaf: a lumpy ball, wider than tall. */
-function createBroadleafCrown(): THREE.BufferGeometry {
-  const crown = new THREE.IcosahedronGeometry(2.9, 1);
-  const position = crown.getAttribute("position");
-  for (let index = 0; index < position.count; index++) {
-    // Vertices at the same place must move together, or the ball tears open.
-    const key = Math.round(position.getX(index) * 31 + position.getY(index) * 17 + position.getZ(index) * 7);
-    const swell = 0.82 + hash(key) * 0.36;
-    position.setXYZ(index, position.getX(index) * swell, position.getY(index) * swell * 0.8, position.getZ(index) * swell);
-  }
-  crown.translate(0, 5.3, 0);
-  crown.computeVertexNormals();
-  return crown;
-}
-
-/**
- * Firs and broadleaves, each turned, sized and tinted on its own so that no two neighbours match.
- * They are instanced: a few draw calls for the whole forest.
- */
-export function createForest(placements: TreePlacement[]): THREE.Group {
-  const isBroadleaf = (tree: TreePlacement): boolean => Math.floor(hash(tree.seed + 3.3) * BROADLEAF_EVERY) === 0;
-  const firs = placements.filter((tree) => !isBroadleaf(tree));
-  const broadleaves = placements.filter(isBroadleaf);
-
-  const foliage = (): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
-  const trunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.22, 0.38, 3.6, 7).translate(0, 1.8, 0),
-    new THREE.MeshStandardMaterial({ color: TRUNK_COLOR, roughness: 1 }),
-    placements.length,
-  );
-  const firCrowns = new THREE.InstancedMesh(createFirCrown(), foliage(), firs.length);
-  const broadleafCrowns = new THREE.InstancedMesh(createBroadleafCrown(), foliage(), broadleaves.length);
-
-  const transform = new THREE.Object3D();
-  const shade = new THREE.Color();
-  const place = (tree: TreePlacement, slender: number): void => {
-    transform.position.set(tree.x, 0, tree.z);
-    transform.rotation.y = hash(tree.seed + 1.1) * Math.PI * 2;
-    transform.scale.set(tree.size, tree.size * slender, tree.size);
-    transform.updateMatrix();
-  };
-
-  let trunk = 0;
-  firs.forEach((tree, index) => {
-    place(tree, 0.9 + hash(tree.seed + 2.2) * 0.4);
-    trunks.setMatrixAt(trunk++, transform.matrix);
-    firCrowns.setMatrixAt(index, transform.matrix);
-    firCrowns.setColorAt(index, shade.setHSL(0.36 + hash(tree.seed + 4.4) * 0.05, 0.42, 0.17 + hash(tree.seed + 5.5) * 0.08));
-  });
-  broadleaves.forEach((tree, index) => {
-    place(tree, 0.85 + hash(tree.seed + 2.2) * 0.3);
-    trunks.setMatrixAt(trunk++, transform.matrix);
-    broadleafCrowns.setMatrixAt(index, transform.matrix);
-    broadleafCrowns.setColorAt(index, shade.setHSL(0.24 + hash(tree.seed + 4.4) * 0.08, 0.45, 0.24 + hash(tree.seed + 5.5) * 0.1));
-  });
-
-  const forest = new THREE.Group().add(trunks, firCrowns, broadleafCrowns);
-  forest.traverse((part) => {
-    part.castShadow = true;
-  });
-  return forest;
-}
+import { hash, loopNoise } from "./noise";
 
 /**
  * A ring of hills around a place, far enough to be only a skyline. Without it the ground runs
@@ -121,7 +21,8 @@ function createHillRing(radius: number, height: number, color: number, seed: num
     positions.push(cos * (radius + depth), crest * 0.5, sin * (radius + depth));
     if (segment === segments) continue;
     const row = segment * 3;
-    indices.push(row, row + 1, row + 3, row + 1, row + 4, row + 3, row + 1, row + 2, row + 4, row + 2, row + 5, row + 4);
+    // Wound to face up and inwards: the other way round the near slope is culled and the sky shows under the crest.
+    indices.push(row, row + 3, row + 1, row + 1, row + 3, row + 4, row + 1, row + 4, row + 2, row + 2, row + 4, row + 5);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
