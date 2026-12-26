@@ -72,6 +72,10 @@ export function createTuningPanel(tuning: VehicleTuning, sound: SoundSettings): 
   steering.add(tuning.steering, "rate", 0.5, 8, 0.1);
   steering.add(tuning.steering, "lockSeconds", 0.05, 0.6, 0.01);
 
+  const rollAssist = gui.addFolder("Roll assist");
+  rollAssist.add(tuning.rollAssist, "stiffness", 0, 60000, 100);
+  rollAssist.add(tuning.rollAssist, "damping", 0, 20000, 100);
+
   const aero = gui.addFolder("Aero");
   aero.add(tuning.aero, "drag", 0, 1.5, 0.01);
   aero.add(tuning.aero, "downforce", 0, 4, 0.05);
