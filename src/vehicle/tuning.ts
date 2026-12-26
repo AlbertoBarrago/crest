@@ -150,6 +150,12 @@ export interface VehicleTuning {
      */
     lockSeconds: number;
   };
+  rollAssist: {
+    /** Moment that levels the car sideways while a wheel is off the ground, N·m per radian of lean. */
+    stiffness: number;
+    /** Resistance to rolling while a wheel is off the ground, N·m per rad/s. */
+    damping: number;
+  };
   aero: {
     /** Drag force = drag * speed^2. */
     drag: number;
@@ -210,5 +216,6 @@ export const DEFAULT_TUNING: VehicleTuning = {
     angleDamping: 14000,
   },
   steering: { maxAngle: 0.56, speedSensitivity: 0.055, gripMargin: 1.4, rate: 2.6, lockSeconds: 0.2 },
+  rollAssist: { stiffness: 10_800, damping: 4_300 },
   aero: { drag: 0.42, downforce: 1.1, airAngularDamping: 1.2 },
 };
