@@ -38,7 +38,7 @@ const KERB_PAINT_HEIGHT = 0.01;
 const KERB_RISE_FROM_RADIUS = 220;
 const KERB_FULL_AT_RADIUS = 90;
 /** Stations each side over which the turn is measured: long enough to ramp a kerb in and out gently. */
-const KERB_WINDOW = 8;
+const BEND_WINDOW = 8;
 
 /** Height of the ground the shoulders fall to. */
 const GROUND_HEIGHT = 0;
@@ -56,15 +56,20 @@ export function shoulderWidth(track: Track, station: Station, side: 1 | -1): num
   return Math.max(MIN_SHOULDER_WIDTH, (edgeHeight - GROUND_HEIGHT) * SHOULDER_RUN);
 }
 
-/** Height of the kerbs' outer edge above the road at station `index`: none on a straight, full in a tight corner. */
-export function kerbRise(track: Track, index: number): number {
+/** How sharply the road turns at station `index`, in 1/m: positive to the left, 0 on a straight. */
+export function bendAt(track: Track, index: number): number {
   const count = track.stations.length;
-  const before = track.stations[(index - KERB_WINDOW + count) % count];
-  const after = track.stations[(index + KERB_WINDOW) % count];
+  const before = track.stations[(index - BEND_WINDOW + count) % count];
+  const after = track.stations[(index + BEND_WINDOW) % count];
   if (!before || !after) return 0;
 
   const turn = Math.atan2(after.forward.x, after.forward.z) - Math.atan2(before.forward.x, before.forward.z);
-  const curvature = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) / (2 * KERB_WINDOW * track.spacing);
+  return Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_WINDOW * track.spacing);
+}
+
+/** Height of the kerbs' outer edge above the road at station `index`: none on a straight, full in a tight corner. */
+export function kerbRise(track: Track, index: number): number {
+  const curvature = Math.abs(bendAt(track, index));
   const from = 1 / KERB_RISE_FROM_RADIUS;
   const full = 1 / KERB_FULL_AT_RADIUS;
   const amount = Math.min(1, Math.max(0, (curvature - from) / (full - from)));

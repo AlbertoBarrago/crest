@@ -3,6 +3,7 @@ import { KERB_WIDTH, buildTrackMesh, type MeshData } from "../track/mesh";
 import type { Station, Track } from "../track/track";
 import { createHills, createTarmacCanvas } from "./scenery";
 import { createGrassMaterial, createTarmacMaterial } from "./surfaces";
+import { createTracksideView } from "./tracksideView";
 
 /** Metres of road covered by one repeat of the surface texture. */
 const TEXTURE_LENGTH = 8;
@@ -102,7 +103,7 @@ function createStartGantry(track: Track, start: Station): THREE.Group {
   return gantry;
 }
 
-/** Builds everything visible of a track: road, shoulders, kerbs, hills and the start gantry. */
+/** Builds everything visible of a track: road, shoulders, kerbs, hills, trackside and the start gantry. */
 export function createTrackView(track: Track): THREE.Group {
   const mesh = buildTrackMesh(track);
 
@@ -138,7 +139,7 @@ export function createTrackView(track: Track): THREE.Group {
   }
 
   const circle = trackCircle(track);
-  view.add(road, shoulders, kerbs, createHills(circle.centre, circle.radius));
+  view.add(road, shoulders, kerbs, createHills(circle.centre, circle.radius), createTracksideView(track));
   const start = track.stations[0];
   if (start) view.add(createStartGantry(track, start));
   return view;
