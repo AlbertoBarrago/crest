@@ -8,6 +8,7 @@ import { createWorld, initPhysics } from "../physics/world";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
 import { kerbRise } from "./mesh";
+import { NO_TRACKSIDE } from "./trackside";
 
 const UP = { x: 0, y: 1, z: 0 };
 const RIDE_HEIGHT = 0.62;
@@ -30,7 +31,8 @@ beforeAll(initPhysics);
 
 /** Sends the car over raised kerbs all around the lap and lists the crossings that rolled it over. */
 function findRollovers(crossings: Crossing[]): string[] {
-  const level = createCircuitLevel();
+  // Without the barriers: they stand where these cars cross, and this is about the kerbs alone.
+  const level = { ...createCircuitLevel(), trackside: NO_TRACKSIDE };
   const { track } = level;
   if (!track) throw new Error("The circuit has no track");
   const world = createWorld(level);

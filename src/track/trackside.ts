@@ -1,6 +1,6 @@
 import type { Vec3 } from "../physics/math";
-import { bendAt, shoulderLine } from "../track/mesh";
-import type { Track } from "../track/track";
+import { bendAt, shoulderLine } from "./mesh";
+import type { Track } from "./track";
 
 /** A place beside the road, on the surface of the bank. */
 export interface TracksidePoint extends Vec3 {
@@ -29,17 +29,26 @@ export interface Board extends TracksidePoint {
   kind: BoardKind;
 }
 
-export interface Tyres extends TracksidePoint {
+export interface TyreStack extends TracksidePoint {
   /** Which painted block of the wall the stack belongs to: blocks alternate in colour. */
   block: number;
+}
+
+/** An unbroken row of tyre stacks, standing in front of a guardrail. */
+export interface TyreWall {
+  side: 1 | -1;
+  stacks: TyreStack[];
 }
 
 export interface Trackside {
   guardrails: Barrier[];
   walls: Barrier[];
-  tyres: Tyres[];
+  tyres: TyreWall[];
   boards: Board[];
 }
+
+/** Nothing beside the road. */
+export const NO_TRACKSIDE: Trackside = { guardrails: [], walls: [], tyres: [], boards: [] };
 
 /** Metres from the edge of the road. Everything stands clear of a raised kerb, and nearer than the trees. */
 const TYRES_OUT = 1.7;
@@ -147,7 +156,7 @@ export function placeTrackside(track: Track): Trackside {
 
   const guardrails: Barrier[] = [];
   const walls: Barrier[] = [];
-  const tyres: Tyres[] = [];
+  const tyres: TyreWall[] = [];
   const boards: Board[] = [];
   const addBoard = (kind: BoardKind, along: number, side: 1 | -1): void => {
     const place = beside(along, side, BOARD_OUT);
@@ -157,14 +166,17 @@ export function placeTrackside(track: Track): Trackside {
     guardrails.push(...barriers(side, RAIL_OUT, (index) => needsRail(index, side)));
     walls.push(...barriers(side, WALL_OUT, isWalled));
 
-    for (const stretch of stretches(count, (index) => bend(index) * -side > 1 / TIGHT_RADIUS)) {
-      const stacks = Math.floor(((stretch.length - 1) * spacing) / TYRE_SPACING);
-      for (let stack = 0; stack < stacks; stack++) {
-        const along = (stretch[0] ?? 0) + (stack * TYRE_SPACING) / spacing;
-        const place = beside(along, side, TYRES_OUT);
-        // The start has its walls, and the posts of the gantry where the tyres would be.
-        if (!isWalled(wrap(Math.round(along))) && isClear(place)) tyres.push({ ...place, block: Math.floor(stack / TYRES_PER_BLOCK) });
-      }
+    // The start has its walls, and the posts of the gantry where the tyres would be.
+    const hasTyres = (index: number): boolean =>
+      bend(index) * -side > 1 / TIGHT_RADIUS && !isWalled(index) && isClear(beside(index, side, TYRES_OUT));
+    for (const stretch of stretches(count, hasTyres)) {
+      const length = (stretch.length - 1) * spacing;
+      if (length < MIN_BARRIER) continue;
+      const stacks = Array.from({ length: Math.floor(length / TYRE_SPACING) }, (_, stack) => ({
+        ...beside((stretch[0] ?? 0) + (stack * TYRE_SPACING) / spacing, side, TYRES_OUT),
+        block: Math.floor(stack / TYRES_PER_BLOCK),
+      }));
+      tyres.push({ side, stacks });
     }
 
     for (const corner of stretches(count, (index) => bend(index) * -side > 1 / CORNER_RADIUS)) {

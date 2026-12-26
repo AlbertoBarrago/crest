@@ -5,6 +5,7 @@ import { FIXED_STEP_SECONDS } from "../core/loop";
 import { rotateVector } from "../physics/math";
 import { ARENA_LEVEL, type Level } from "../level/level";
 import { createWorld, initPhysics } from "../physics/world";
+import { NO_TRACKSIDE } from "../track/trackside";
 import { DEFAULT_TUNING } from "./tuning";
 import { createVehicle, type Vehicle, type VehiclePose } from "./vehicle";
 
@@ -604,6 +605,7 @@ describe("at high speed", () => {
     ground: { halfSize: 6000, surface: "tarmac" },
     boxes: [],
     track: null,
+    trackside: NO_TRACKSIDE,
     spawn: { x: 0, y: 0.8, z: -5000 },
   };
   const FAST = 62;

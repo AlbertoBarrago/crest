@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CIRCUIT } from "../track/circuit";
-import { bendAt } from "../track/mesh";
-import { buildTrack, type TrackDefinition } from "../track/track";
+import { TREE_MARGIN } from "../render/woods";
+import { CIRCUIT } from "./circuit";
+import { bendAt } from "./mesh";
+import { buildTrack, type TrackDefinition } from "./track";
 import { TRACKSIDE_MARGIN, placeTrackside, type TracksidePoint } from "./trackside";
-import { TREE_MARGIN } from "./woods";
 
 describe("trackside", () => {
   const track = buildTrack(CIRCUIT);
-  const { guardrails, walls, tyres, boards } = placeTrackside(track);
+  const { guardrails, walls, tyres: tyreWalls, boards } = placeTrackside(track);
+  const tyres = tyreWalls.flatMap(({ stacks }) => stacks);
   const everything: TracksidePoint[] = [...guardrails, ...walls].flatMap(({ points }) => points).concat(tyres, boards);
 
   const nearest = ({ x, z }: TracksidePoint): { index: number; distance: number } =>
@@ -92,7 +93,7 @@ describe("trackside", () => {
     const moved = buildTrack(definition);
     expect(Math.abs(bendAt(moved, 0))).toBeGreaterThan(1 / 115);
     const start = moved.stations[0]?.position ?? { x: 0, z: 0 };
-    const stacks = placeTrackside(moved).tyres;
+    const stacks = placeTrackside(moved).tyres.flatMap((wall) => wall.stacks);
     expect(stacks.length).toBeGreaterThan(50);
     expect(Math.min(...stacks.map(({ x, z }) => Math.hypot(x - start.x, z - start.z)))).toBeGreaterThan(20);
   });

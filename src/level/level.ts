@@ -2,6 +2,7 @@ import { ARENA_BOXES, type ArenaBox } from "../physics/arena";
 import type { Vec3 } from "../physics/math";
 import { CIRCUIT } from "../track/circuit";
 import { buildTrack, type Track } from "../track/track";
+import { NO_TRACKSIDE, placeTrackside, type Trackside } from "../track/trackside";
 
 /**
  * A drivable place, as data. The physics world and the rendered scene are both built from the
@@ -16,6 +17,8 @@ export interface Level {
   };
   boxes: readonly ArenaBox[];
   track: Track | null;
+  /** What stands beside the track: guardrails, walls, tyres and boards. */
+  trackside: Trackside;
   /** Where the car starts and resets, facing +Z. */
   spawn: Vec3;
 }
@@ -29,6 +32,7 @@ export const ARENA_LEVEL: Level = {
   ground: { halfSize: 400, surface: "tarmac" },
   boxes: ARENA_BOXES,
   track: null,
+  trackside: NO_TRACKSIDE,
   spawn: { x: 0, y: SPAWN_DROP, z: 0 },
 };
 
@@ -42,6 +46,7 @@ export function createCircuitLevel(): Level {
     ground: { halfSize: 1500, surface: "grass" },
     boxes: [],
     track,
+    trackside: placeTrackside(track),
     spawn: { x: start.x, y: start.y + SPAWN_DROP, z: start.z },
   };
 }
