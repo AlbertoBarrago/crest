@@ -64,6 +64,8 @@ export const TRACKSIDE_MARGIN = 1.4;
 /** Radius under which a bend is a corner, and under which it is tight enough for tyres, metres. */
 const CORNER_RADIUS = 220;
 const TIGHT_RADIUS = 115;
+/** Points over which each end of a guardrail goes down into the ground. */
+export const RAIL_END = 3;
 /** Guardrails start this far before a corner and end this far after it, metres. */
 const RAIL_LEAD = 24;
 /** A road edge higher than this above the ground has a guardrail, corner or not, metres. */
@@ -100,7 +102,7 @@ function stretches(count: number, test: (index: number) => boolean): number[][] 
 /**
  * Chooses what stands beside the road: guardrails outside the corners and wherever the road runs
  * high, tyres in front of them where a corner is tight, walls along the start straight, boards
- * before and around the corners. All of it is visual only: the car drives through it.
+ * before and around the corners. The barriers stop the car (`barrierBlocks.ts`), the boards do not.
  */
 export function placeTrackside(track: Track): Trackside {
   const { stations, spacing } = track;

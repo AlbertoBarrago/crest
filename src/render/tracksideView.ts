@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Barrier, Board, BoardKind, Trackside, TracksidePoint, TyreStack } from "../track/trackside";
+import { RAIL_END, type Barrier, type Board, type BoardKind, type Trackside, type TracksidePoint, type TyreStack } from "../track/trackside";
 
 /** One corner of a barrier's cross-section, metres: towards the road, and up from the ground. */
 interface ProfilePoint {
@@ -28,8 +28,7 @@ const WALL_PROFILE: ProfilePoint[] = [
   { toRoad: -0.3, up: 0.1 },
   { toRoad: -0.3, up: -0.15 },
 ];
-/** Points over which the end of a guardrail goes down into the ground, and how far down. */
-const RAIL_END = 3;
+/** How far down the ends of a guardrail go into the ground. */
 const RAIL_BURIED = 0.95;
 /** Metres of wall covered by one repeat of its picture. */
 const WALL_PICTURE_LENGTH = 12;
@@ -258,7 +257,7 @@ function createBoards(boards: Board[]): THREE.Object3D[] {
   return [...panels, instances(leg, frame, legs)];
 }
 
-/** Everything that stands beside the road: guardrails, walls, tyres and boards. Decoration, not solid. */
+/** Everything that stands beside the road: guardrails, walls, tyres and boards. */
 export function createTracksideView({ guardrails, walls, tyres, boards }: Trackside): THREE.Group {
   const view = new THREE.Group();
   view.add(...createGuardrails(guardrails), createTyreStacks(tyres.flatMap(({ stacks }) => stacks)), ...createBoards(boards));
