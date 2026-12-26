@@ -30,7 +30,7 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `Space` | Handbrake. Tap it in a corner with the throttle down to start a drift |
 | `Q` / `E` | Nose up / down in the air, to set up the landing |
 | `R` | Back to the grid |
-| `Esc` | Pause and options: racing line, ghost, volume, graphics, steering response |
+| `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response |
 
 A gamepad works too.
 
@@ -39,6 +39,9 @@ Things worth knowing on your first laps:
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
 - **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
+- **The map** in the corner shows where you are: the red arrow is you, the blue one is the ghost, the yellow mark is the start line.
+- **The camera** can sit behind the car, behind and higher up, or on board. Pick it in the options.
+- **Walls, guardrails and tyres are solid.** Brush them and you slide along; hit them head-on and you stop. Reverse out, or press `R`.
 - **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.
 - **Boost** refills in the air, in a drift and when you land a jump cleanly.
 - **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of the circuit. The panel in the top right corner exposes every handling number, live.
@@ -62,15 +65,18 @@ Done so far:
 - Handling: gearbox, boost, throttle-controlled drift, air control, raised kerbs
 - A spline-based circuit of about 1.4 km with elevation, banking and two jumps
 - Time attack: lap timer, best lap, ghost car
-- Chase camera, effects and a synthesised engine sound
+- Three camera views, effects and a synthesised engine sound
 - Evening light, a real car model, and a racing line with braking zones
+- Scenery: hills, woods, grass, and solid guardrails, walls and tyres beside the road
+- A map of the track, ready to show opponents too
 - Options menu, saved between visits
 
 Next:
 
-- Cinematic replay of a lap
+- A wider road, to race side by side
 - AI opponents
 - Multiplayer
+- Cinematic replay of a lap
 - More audio and effects, menus, more tracks
 
 ## Development
@@ -89,7 +95,7 @@ How it is put together, in short:
 - The simulation runs at a fixed 60 Hz and is independent of rendering. Each tick goes one way: input devices, a `DriveInput`, the vehicle, the physics world, a `VehiclePose`.
 - Everything on screen and in the speakers reads the pose and nothing else, which is what lets the ghost be drawn by the same code as the player's car.
 - Physics and vehicle code never import Three.js, so the tests drive the real car headless, a full lap of the circuit included.
-- A level is plain data. The colliders and the meshes are built from the same track geometry, so what the car hits is what you see.
+- A level is plain data. The colliders and the meshes are built from the same track geometry, so the car drives on what you see. Barriers are the one exception: they stop the car higher up than they look, like a catch fence.
 
 `CLAUDE.md` has the longer version, with the conventions that are easy to get wrong (axes, steering signs, how the drift model works).
 
