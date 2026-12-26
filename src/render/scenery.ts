@@ -121,7 +121,8 @@ function createHillRing(radius: number, height: number, color: number, seed: num
     positions.push(cos * (radius + depth), crest * 0.5, sin * (radius + depth));
     if (segment === segments) continue;
     const row = segment * 3;
-    indices.push(row, row + 1, row + 3, row + 1, row + 4, row + 3, row + 1, row + 2, row + 4, row + 2, row + 5, row + 4);
+    // Wound to face up and inwards: the other way round the near slope is culled and the sky shows under the crest.
+    indices.push(row, row + 3, row + 1, row + 1, row + 3, row + 4, row + 1, row + 4, row + 2, row + 2, row + 4, row + 5);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
