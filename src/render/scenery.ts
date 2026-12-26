@@ -67,38 +67,13 @@ function requireContext(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   return context;
 }
 
-/** Metres of grass covered by one repeat of its texture: one light and one dark mowing stripe. */
-export const GRASS_TILE = 14;
-
-/** Mown grass: blades as grain, in two stripes of slightly different green. White-based, to be tinted by the material. */
-export function createGrassTexture(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = createGrainCanvas(size, [226, 232, 214], 46, 7);
-  const context = requireContext(canvas);
-  context.fillStyle = "rgba(20, 45, 10, 0.16)";
-  context.fillRect(0, 0, size / 2, size);
-  // Darker tufts, so the grain is not even.
-  for (let tuft = 0; tuft < 90; tuft++) {
-    context.fillStyle = `rgba(30, 50, 15, ${0.05 + hash(tuft + 0.2) * 0.1})`;
-    context.beginPath();
-    context.arc(hash(tuft) * size, hash(tuft + 0.5) * size, 3 + hash(tuft + 0.7) * 9, 0, Math.PI * 2);
-    context.fill();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
 /**
  * One tile of tarmac across the whole road: aggregate as grain, a band darkened by rubber where
  * cars drive, patches and seams, then the painted lines on top.
  */
 export function createTarmacCanvas(kerbShare: number): HTMLCanvasElement {
   const size = 1024;
-  const canvas = createGrainCanvas(size, [58, 60, 65], 34, 3);
+  const canvas = createGrainCanvas(size, [58, 60, 65], 12, 3);
   const context = requireContext(canvas);
 
   const rubber = context.createLinearGradient(0, 0, size, 0);
