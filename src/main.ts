@@ -19,6 +19,7 @@ import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
+import { createMinimap, type MapCar } from "./render/minimap";
 import { createLevelView } from "./render/scene";
 import { DEFAULT_TUNING } from "./vehicle/tuning";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
@@ -72,6 +73,7 @@ async function start(): Promise<void> {
   const chase = createChaseCamera(view.resize());
   const hud = createHud(document);
   const lapHud = createLapHud(document);
+  const minimap = createMinimap(document, level.track);
   const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
   const ghost = lapTimer ? createGhost() : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
@@ -181,7 +183,11 @@ async function start(): Promise<void> {
       ? lapTimer.times.current - (1 - alpha) * FIXED_STEP_SECONDS
       : null;
     const showGhost = settings.ghost && drawnLapSeconds !== null;
-    ghostView?.update(showGhost ? (ghost?.sample(drawnLapSeconds) ?? null) : null);
+    const ghostSample = showGhost ? (ghost?.sample(drawnLapSeconds) ?? null) : null;
+    ghostView?.update(ghostSample);
+    const mapCars: MapCar[] = [{ kind: "player", pose }];
+    if (ghostSample) mapCars.push({ kind: "ghost", pose: ghostSample.current });
+    minimap.update(mapCars);
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
       saveBestLap(level.name, best);
