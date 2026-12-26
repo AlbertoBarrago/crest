@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { KERB_WIDTH, buildTrackMesh, type MeshData } from "../track/mesh";
 import type { Station, Track } from "../track/track";
-import { GRASS_TILE, createGrassTexture, createHills, createTarmacCanvas } from "./scenery";
+import { createHills, createTarmacCanvas } from "./scenery";
+import { createGrassMaterial, createTarmacMaterial } from "./surfaces";
 
 /** Metres of road covered by one repeat of the surface texture. */
 const TEXTURE_LENGTH = 8;
@@ -45,14 +46,6 @@ function createKerbTexture(lapLength: number): THREE.Texture {
 
   const texture = new THREE.CanvasTexture(canvas);
   repeatAlongLap(texture, KERB_PATTERN_LENGTH, lapLength);
-  return texture;
-}
-
-/** Grass on the banks, mown in stripes along the road. */
-function createShoulderTexture(lapLength: number): THREE.Texture {
-  const texture = createGrassTexture();
-  repeatAlongLap(texture, GRASS_TILE, lapLength);
-  texture.wrapS = THREE.RepeatWrapping;
   return texture;
 }
 
@@ -115,14 +108,11 @@ export function createTrackView(track: Track): THREE.Group {
 
   const road = new THREE.Mesh(
     toGeometry(mesh.road),
-    new THREE.MeshStandardMaterial({
-      map: createRoadTexture(track.length, KERB_WIDTH / track.width),
-      roughness: 0.82,
-    }),
+    createTarmacMaterial(createRoadTexture(track.length, KERB_WIDTH / track.width), track.width, track.length),
   );
   const shoulders = new THREE.Mesh(
     toGeometry(mesh.shoulders),
-    new THREE.MeshStandardMaterial({ color: 0x4f7a3c, map: createShoulderTexture(track.length), roughness: 1 }),
+    createGrassMaterial(),
   );
   const view = new THREE.Group();
   const kerbs = new THREE.Mesh(

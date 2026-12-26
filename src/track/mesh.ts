@@ -77,6 +77,13 @@ const offset = (origin: Vec3, direction: Vec3, amount: number): Vec3 => ({
   z: origin.z + direction.z * amount,
 });
 
+/** The shoulder beside a station: from the road's edge out to where it meets the ground. */
+export function shoulderLine(track: Track, station: Station, side: 1 | -1): { edge: Vec3; foot: Vec3 } {
+  const edge = offset(station.position, station.left, side * (track.width / 2));
+  const outward = { x: station.left.x * side, y: 0, z: station.left.z * side };
+  return { edge, foot: { ...offset(edge, outward, shoulderWidth(track, station, side)), y: GROUND_HEIGHT } };
+}
+
 /**
  * Builds a closed strip from one row of vertices per station.
  * `row` returns the cross-section, left to right. Triangles wind counter-clockwise seen from
@@ -130,19 +137,10 @@ export function buildTrackMesh(track: Track): TrackMesh {
     return [offset(position, left, halfWidth), position, offset(position, left, -halfWidth)];
   });
 
-  /** Where the shoulder beside a station meets the ground. */
-  const shoulderFoot = (here: Station, side: 1 | -1): Vec3 => {
-    const edge = offset(here.position, here.left, side * halfWidth);
-    const outward = { x: here.left.x * side, y: 0, z: here.left.z * side };
-    return { ...offset(edge, outward, shoulderWidth(track, here, side)), y: GROUND_HEIGHT };
-  };
-
   /** One shoulder: from a road edge outwards and down to the ground. `side` is +1 left, -1 right. */
   const shoulder = (side: 1 | -1): MeshData =>
     buildStrip(track, (index) => {
-      const here = station(index);
-      const edge = offset(here.position, here.left, side * halfWidth);
-      const foot = shoulderFoot(here, side);
+      const { edge, foot } = shoulderLine(track, station(index), side);
       // Left to right across the strip: the left shoulder runs foot to edge, the right one edge to foot.
       return side === 1 ? [foot, edge] : [edge, foot];
     });
@@ -151,9 +149,8 @@ export function buildTrackMesh(track: Track): TrackMesh {
     buildStrip(track, (index) => {
       const here = station(index);
       const { position, left, up } = here;
-      const edge = offset(position, left, side * halfWidth);
+      const { edge, foot } = shoulderLine(track, here, side);
       const rise = kerbRise(track, index);
-      const foot = shoulderFoot(here, side);
       const outerShare = (KERB_OUTER_RUN * (rise / KERB_HEIGHT)) / shoulderWidth(track, here, side);
       const outer = {
         x: edge.x + (foot.x - edge.x) * outerShare,

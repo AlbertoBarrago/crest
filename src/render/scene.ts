@@ -4,9 +4,11 @@ import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
 import type { GraphicsQuality } from "../settings/settings";
 import { createPostFx } from "./postFx";
-import { GRASS_TILE, createGrassTexture } from "./scenery";
+import { createGrassMaterial } from "./surfaces";
 import { createTrackView } from "./trackView";
 import { loadForest, type Forest } from "./trees";
+import { placeTufts } from "./tuftPlacement";
+import { loadTufts, type TuftField } from "./tufts";
 import { placeTrees } from "./woods";
 
 export interface LevelView {
@@ -49,7 +51,6 @@ const EXPOSURE = 0.62;
 /** Brightest the sky may be, in scene units where 1 is white before exposure. */
 const SKY_MAX_BRIGHTNESS = 1.8;
 const GRID_CELL_METRES = 10;
-const GRASS_COLOR = 0x5f8f45;
 /** Furthest the fog lets the eye reach, metres. Never beyond the edge of the ground, which it hides. */
 const MAX_VIEW_DISTANCE = 620;
 /** Fog starts at this fraction of the view distance. */
@@ -91,17 +92,11 @@ function createGridTexture(groundHalfSize: number): THREE.Texture {
   return texture;
 }
 
-function createGroundGrass(halfSize: number): THREE.Texture {
-  const texture = createGrassTexture();
-  texture.repeat.setScalar((halfSize * 2) / GRASS_TILE);
-  return texture;
-}
-
 function createGround({ halfSize, surface }: Level["ground"]): THREE.Mesh {
   const material =
     surface === "tarmac"
       ? new THREE.MeshStandardMaterial({ map: createGridTexture(halfSize), roughness: 0.95 })
-      : new THREE.MeshStandardMaterial({ color: GRASS_COLOR, map: createGroundGrass(halfSize), roughness: 1 });
+      : createGrassMaterial();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(halfSize * 2, halfSize * 2), material);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -260,6 +255,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target, createGround(level.ground));
   for (const box of level.boxes) scene.add(createArenaBox(box));
   let forest: Forest | null = null;
+  let tufts: TuftField | null = null;
   if (level.track) {
     scene.add(createTrackView(level.track));
     // The game does not wait for the trees, and is playable without them.
@@ -273,6 +269,12 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
         scene.add(loaded.object);
       })
       .catch((error: unknown) => console.error("Trees not loaded, driving without them", error));
+    loadTufts(placeTufts(level.track))
+      .then((loaded) => {
+        tufts = loaded;
+        scene.add(loaded.object);
+      })
+      .catch((error: unknown) => console.error("Grass tufts not loaded, driving without them", error));
   }
 
   const postFx = createPostFx(renderer, scene);
@@ -281,6 +283,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
     scene,
     render(camera) {
       forest?.update(camera.position);
+      tufts?.update(camera.position);
       postFx.render(camera);
     },
     setQuality(quality) {

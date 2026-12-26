@@ -210,7 +210,7 @@ function createPictureCards(species: TreeSpecies): THREE.BufferGeometry {
  * Leaves are seen from both sides, and three.js turns the normal of a back face round. These
  * normals describe the crown, not the card, and must stay as they are on both.
  */
-function keepNormalsOnBackFaces(material: THREE.Material): void {
+export function keepNormalsOnBackFaces(material: THREE.Material): void {
   material.onBeforeCompile = (shader) => {
     const include = "#include <normal_fragment_begin>";
     if (!shader.fragmentShader.includes(include)) throw new Error("The standard material's shader has changed");
