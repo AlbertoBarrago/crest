@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { CameraView } from "../settings/settings";
 
 /** What the car is doing, as far as the camera cares. */
 export interface CameraCue {
@@ -18,15 +19,36 @@ export interface ChaseCamera {
   snap(target: THREE.Object3D): void;
   /** Shakes the view for a landing. `impact` is the downward speed at touchdown, m/s. */
   shake(impact: number): void;
+  /** Changes where the player sees the car from. Takes effect at the next `update` or `snap`. */
+  setView(view: CameraView): void;
 }
 
-const DISTANCE = 6.2;
-const DISTANCE_AT_SPEED = 7.6;
-const HEIGHT = 2.3;
-const LOOK_AHEAD = 5;
-const LOOK_HEIGHT = 0.9;
+/** Where a camera behind the car sits and what it looks at, metres. */
+interface ChaseFrame {
+  distance: number;
+  distanceAtSpeed: number;
+  height: number;
+  lookAhead: number;
+  lookHeight: number;
+}
+
+const CHASE_FRAMES: Record<Exclude<CameraView, "onboard">, ChaseFrame> = {
+  chase: { distance: 6.2, distanceAtSpeed: 7.6, height: 2.3, lookAhead: 5, lookHeight: 0.9 },
+  high: { distance: 7.6, distanceAtSpeed: 9, height: 4.1, lookAhead: 7, lookHeight: 0.6 },
+};
 const FOV = 58;
 const FOV_AT_SPEED = 80;
+
+/** The on-board camera in the car's frame: over the bonnet, at the height of the driver's eyes. */
+const ONBOARD_POSITION = new THREE.Vector3(0, 0.68, 0.7);
+/** Wider than from behind at a standstill, and it widens less: everything is already close. */
+const ONBOARD_FOV = 68;
+const ONBOARD_FOV_AT_SPEED = 80;
+const ONBOARD_BOOST_FOV = 7;
+/** Share of the landing shake felt on board, where the car's own movement already shows it. */
+const ONBOARD_SHAKE = 0.25;
+/** A camera looks along its own -Z and the car drives along +Z. */
+const FACE_FORWARD = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
 /** Higher is snappier. Yaw lags so the car visibly rotates in frame when it turns or slides. */
 const YAW_RESPONSE = 5;
 /** Height lags more, so on a jump the car rises against the horizon instead of dragging the camera up. */
@@ -62,8 +84,9 @@ const shortestAngle = (from: number, to: number): number =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /**
- * Third-person camera that follows the car's heading on the horizontal plane only:
+ * The player's camera. From behind it follows the car's heading on the horizontal plane only:
  * pitch and roll of the chassis never tilt the view, so bumps and landings stay readable.
+ * On board it is fixed to the car instead, and turns, pitches and leans with it.
  * Speed, acceleration, boost and air time each move it a little, which is most of what makes
  * the car feel fast from outside.
  */
@@ -79,6 +102,7 @@ export function createChaseCamera(aspect: number): ChaseCamera {
   let air = 0;
   let shakeAmplitude = 0;
   let shakeClock = 0;
+  let view: CameraView = "chase";
 
   const targetYaw = (target: THREE.Object3D): number => {
     forward.set(0, 0, 1).applyQuaternion(target.quaternion);
@@ -87,9 +111,24 @@ export function createChaseCamera(aspect: number): ChaseCamera {
     return Math.atan2(forward.x, forward.z);
   };
 
-  const place = (target: THREE.Object3D): void => {
+  const setFov = (fov: number): void => {
+    if (Math.abs(camera.fov - fov) <= 0.01) return;
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  };
+
+  const placeOnboard = (target: THREE.Object3D): void => {
+    camera.position.copy(ONBOARD_POSITION);
+    // Upwards only: a landing pushes the bodywork up, and the view must not sink into it.
+    camera.position.y += Math.abs(Math.sin(shakeClock * SHAKE_FREQUENCY * 0.7)) * shakeAmplitude * ONBOARD_SHAKE;
+    camera.position.applyQuaternion(target.quaternion).add(target.position);
+    camera.quaternion.multiplyQuaternions(target.quaternion, FACE_FORWARD);
+    setFov(THREE.MathUtils.lerp(ONBOARD_FOV, ONBOARD_FOV_AT_SPEED, zoom) + boost * ONBOARD_BOOST_FOV);
+  };
+
+  const placeBehind = (target: THREE.Object3D, frame: ChaseFrame): void => {
     const distance =
-      THREE.MathUtils.lerp(DISTANCE, DISTANCE_AT_SPEED, zoom) + surge + boost * BOOST_DISTANCE + air * AIR_DISTANCE;
+      THREE.MathUtils.lerp(frame.distance, frame.distanceAtSpeed, zoom) + surge + boost * BOOST_DISTANCE + air * AIR_DISTANCE;
     const headingX = Math.sin(yaw);
     const headingZ = Math.cos(yaw);
     // Two sines at unrelated rates: irregular enough to read as a jolt, with no random state.
@@ -98,21 +137,22 @@ export function createChaseCamera(aspect: number): ChaseCamera {
 
     camera.position.set(
       target.position.x - headingX * distance + headingZ * shakeX,
-      baseHeight + HEIGHT - air * AIR_DROP + shakeY,
+      baseHeight + frame.height - air * AIR_DROP + shakeY,
       target.position.z - headingZ * distance - headingX * shakeX,
     );
     lookAt.set(
-      target.position.x + headingX * LOOK_AHEAD,
-      target.position.y + LOOK_HEIGHT,
-      target.position.z + headingZ * LOOK_AHEAD,
+      target.position.x + headingX * frame.lookAhead,
+      target.position.y + frame.lookHeight,
+      target.position.z + headingZ * frame.lookAhead,
     );
     camera.lookAt(lookAt);
 
-    const fov = THREE.MathUtils.lerp(FOV, FOV_AT_SPEED, zoom) + surge * FOV_PER_SURGE + boost * BOOST_FOV;
-    if (Math.abs(camera.fov - fov) > 0.01) {
-      camera.fov = fov;
-      camera.updateProjectionMatrix();
-    }
+    setFov(THREE.MathUtils.lerp(FOV, FOV_AT_SPEED, zoom) + surge * FOV_PER_SURGE + boost * BOOST_FOV);
+  };
+
+  const place = (target: THREE.Object3D): void => {
+    if (view === "onboard") placeOnboard(target);
+    else placeBehind(target, CHASE_FRAMES[view]);
   };
 
   return {
@@ -142,6 +182,9 @@ export function createChaseCamera(aspect: number): ChaseCamera {
     },
     shake(impact) {
       shakeAmplitude = Math.min(MAX_SHAKE, Math.max(shakeAmplitude, impact * SHAKE_PER_IMPACT));
+    },
+    setView(next) {
+      view = next;
     },
   };
 }

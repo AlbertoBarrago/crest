@@ -1,7 +1,9 @@
 import {
+  CAMERA_VIEWS,
   GRAPHICS_QUALITIES,
   RACING_LINE_MODES,
   STEERING_RESPONSES,
+  type CameraView,
   type Settings,
 } from "../settings/settings";
 
@@ -18,6 +20,12 @@ export interface SettingsMenuEvents {
   /** The player asked to go back to the start line. */
   restart(): void;
 }
+
+const CAMERA_LABELS: Record<CameraView, string> = {
+  chase: "Behind the car",
+  high: "Behind, higher up",
+  onboard: "First person",
+};
 
 const LABELS: Record<string, string> = {
   off: "Off",
@@ -45,9 +53,15 @@ function row(document: Document, text: string, control: HTMLElement, hint?: stri
   return label;
 }
 
-function choice<T extends string>(document: Document, options: readonly T[], value: T, pick: (value: T) => void): HTMLSelectElement {
+function choice<T extends string>(
+  document: Document,
+  options: readonly T[],
+  value: T,
+  pick: (value: T) => void,
+  labels: Record<string, string> = LABELS,
+): HTMLSelectElement {
   const select = document.createElement("select");
-  for (const option of options) select.add(new Option(LABELS[option] ?? option, option, false, option === value));
+  for (const option of options) select.add(new Option(labels[option] ?? option, option, false, option === value));
   select.addEventListener("change", () => {
     const picked = options.find((option) => option === select.value);
     if (picked) pick(picked);
@@ -110,6 +124,20 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   const driving = document.createElement("fieldset");
   driving.append(
     Object.assign(document.createElement("legend"), { textContent: "Driving" }),
+    row(
+      document,
+      "Camera",
+      choice(
+        document,
+        CAMERA_VIEWS,
+        settings.camera,
+        (view) => {
+          settings.camera = view;
+          change();
+        },
+        CAMERA_LABELS,
+      ),
+    ),
     row(
       document,
       "Steering response",
