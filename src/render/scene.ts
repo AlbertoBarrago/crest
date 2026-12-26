@@ -56,8 +56,11 @@ const MAX_VIEW_DISTANCE = 620;
 const FOG_START = 0.42;
 const SHADOW_RANGE = 55;
 const SHADOW_MAP_SIZE: Record<GraphicsQuality, number> = { high: 4096, low: 2048 };
-/** Device pixels drawn per CSS pixel, at most. */
-const MAX_PIXEL_RATIO: Record<GraphicsQuality, number> = { high: 2, low: 1 };
+/**
+ * Device pixels drawn per CSS pixel, at most. With the multisampling, 1.5 is hard to tell from the
+ * full 2 of a dense display, and it draws little more than half the pixels.
+ */
+const MAX_PIXEL_RATIO: Record<GraphicsQuality, number> = { high: 1.5, low: 1 };
 /** Two directions across the light, to measure positions the way the shadow map does. */
 const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
 const LIGHT_UP = new THREE.Vector3().crossVectors(SUN_DIRECTION, LIGHT_RIGHT).normalize();
@@ -236,7 +239,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   // No antialiasing on the canvas itself: the scene is drawn into the post chain's own
   // multisampled target, and the canvas only ever receives the finished picture.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO.high));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
