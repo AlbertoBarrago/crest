@@ -73,7 +73,10 @@ export interface VehicleTuning {
     coastForce: number;
     /** N on the rear axle while the handbrake is pulled. */
     handbrakeForce: number;
-    /** Share of rear grip lost at full brake pedal: lets the tail step out when braking into a corner. */
+    /**
+     * Share of rear grip lost at full brake pedal: lets the tail step out when braking into a corner.
+     * Small on purpose: rear grip falling toward the front's turns the step into a spin.
+     */
     rearGripLoss: number;
   };
   boost: {
@@ -179,7 +182,7 @@ export const DEFAULT_TUNING: VehicleTuning = {
     reverseForce: 4200,
     reverseTopSpeed: 12,
   },
-  brakes: { force: 18000, frontBias: 0.62, coastForce: 900, handbrakeForce: 7000, rearGripLoss: 0.15 },
+  brakes: { force: 18000, frontBias: 0.62, coastForce: 900, handbrakeForce: 7000, rearGripLoss: 0.02 },
   boost: {
     force: 9000,
     topSpeedFactor: 1.2,
