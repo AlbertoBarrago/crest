@@ -4,8 +4,10 @@ import { buildMapOutline, mapHeading, toMap } from "./mapOutline";
 
 /** A car on the map. Its kind is the class its marker is styled by in index.html. */
 export interface MapCar {
-  kind: "player" | "ghost";
+  kind: "player" | "ghost" | "opponent";
   pose: VehiclePose;
+  /** CSS colour, for the kinds that have none of their own. */
+  color?: string;
 }
 
 export interface Minimap {
@@ -71,6 +73,7 @@ export function createMinimap(document: Document, track: Track | null): Minimap 
       markers.forEach((marker, index) => {
         const car = shown[index];
         marker.setAttribute("class", car?.kind ?? "absent");
+        marker.style.fill = car?.color ?? "";
         if (!car) return;
         const { x, y } = toMap(car.pose.position);
         const turn = mapHeading(car.pose.rotation);

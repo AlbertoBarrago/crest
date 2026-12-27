@@ -19,14 +19,17 @@ const groups = (is: number, meets: number): number => ((is << 16) | meets) >>> 0
 /** For whatever the car drives on or runs into, apart from the barriers. */
 const GROUND_GROUPS = groups(GROUND, EVERYTHING);
 const BARRIER_GROUPS = groups(BARRIER, EVERYTHING);
-/** A car has two shapes, one for the barriers and one for all the rest: see `createChassis`. */
-export const CAR_GROUPS = groups(CAR, EVERYTHING & ~BARRIER);
-export const CAR_AGAINST_BARRIERS_GROUPS = groups(CAR, BARRIER);
 /**
- * What the wheels' rays may stand on: anything but a barrier. The bodywork leaning on one sinks
+ * A car has two shapes: one for what it drives on, one for the barriers and the other cars. See
+ * `createChassis`.
+ */
+export const CAR_GROUPS = groups(CAR, EVERYTHING & ~BARRIER & ~CAR);
+export const CAR_AGAINST_OBSTACLES_GROUPS = groups(CAR, BARRIER | CAR);
+/**
+ * What the wheels' rays may stand on: anything but a car, its own or another's, and a barrier. The bodywork leaning on one sinks
  * into it a little, and a ray starting inside a block would read as a spring crushed flat.
  */
-export const WHEEL_RAY_GROUPS = groups(EVERYTHING, EVERYTHING & ~BARRIER);
+export const WHEEL_RAY_GROUPS = groups(EVERYTHING, EVERYTHING & ~BARRIER & ~CAR);
 
 /** Low, so that a car leaning on a barrier slides along it instead of being spun round by it. */
 const BARRIER_FRICTION = 0.1;

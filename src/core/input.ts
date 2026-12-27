@@ -111,6 +111,9 @@ export interface InputSource {
   dispose(): void;
 }
 
+const isInDialog = (target: EventTarget | null): boolean =>
+  target !== null && "closest" in target && (target as Element).closest("dialog") !== null;
+
 /** Tracks keyboard state on `target` and polls the first connected gamepad. */
 export function createInputSource(target: Window): InputSource {
   const pressed = new Set<string>();
@@ -125,6 +128,8 @@ export function createInputSource(target: Window): InputSource {
     // down, or a driving key held at that moment would stay pressed.
     if (commandKeys.has(event.code)) pressed.clear();
     if (!handledCodes.has(event.code)) return;
+    // In a menu Space presses the button in focus and the arrows change a choice.
+    if (isInDialog(event.target)) return;
     // Leave browser shortcuts alone (Cmd+R must reload, not reset the car). Tracking them would
     // also leave keys stuck: macOS sends no keyup for a letter released while Cmd is held.
     if (event.metaKey || event.ctrlKey || event.altKey) return;

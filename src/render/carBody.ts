@@ -89,7 +89,7 @@ function narrow(geometry: THREE.BufferGeometry, factor: (y: number, z: number) =
  * ducktail, and a glass cabin with a painted roof. It is sized on the collision box and the wheel
  * positions, so it follows the tuning it is built from.
  */
-export function createCarBody(tuning: VehicleTuning): CarBody {
+export function createCarBody(tuning: VehicleTuning, paintColor = 0xb0121b): CarBody {
   const { halfWidth, halfHeight, halfLength } = tuning.chassis;
   const { radius, halfWheelbase, halfTrack, mountHeight } = tuning.wheels;
   const wheelY = mountHeight - tuning.suspension.restLength;
@@ -99,7 +99,7 @@ export function createCarBody(tuning: VehicleTuning): CarBody {
   const roof = belt + 0.4;
 
   const paint = new THREE.MeshPhysicalMaterial({
-    color: 0xb0121b,
+    color: paintColor,
     metalness: 0.55,
     roughness: 0.38,
     clearcoat: 1,
@@ -237,8 +237,8 @@ export function createWheel(radius: number): THREE.Group {
 }
 
 /** The car drawn from generated shapes alone: what is shown if the model cannot be loaded. */
-export function createGeneratedCar(tuning: VehicleTuning): CarParts {
-  const body = createCarBody(tuning);
+export function createGeneratedCar(tuning: VehicleTuning, paintColor?: number): CarParts {
+  const body = createCarBody(tuning, paintColor);
   const group = new THREE.Group().add(body.group);
   const wheels = wheelMounts(tuning).map((mount): CarWheel => {
     const spinner = createWheel(tuning.wheels.radius);

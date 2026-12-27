@@ -1,4 +1,5 @@
 import { dot, type Vec3 } from "../physics/math";
+import { nearestStation } from "../track/nearest";
 import type { Track } from "../track/track";
 
 export interface LapTimes {
@@ -39,24 +40,6 @@ const LAP_TOLERANCE = 2;
 const START_SPEED = 0.5;
 /** The finish line is only looked for this many stations either side of it. */
 const LINE_WINDOW = 30;
-
-interface Nearest {
-  index: number;
-  distance: number;
-}
-
-function nearestAmong(track: Track, position: Vec3, from: number, back: number, ahead: number): Nearest {
-  const count = track.stations.length;
-  let best: Nearest = { index: from, distance: Infinity };
-  for (let step = -back; step < ahead; step++) {
-    const index = (((from + step) % count) + count) % count;
-    const station = track.stations[index];
-    if (!station) continue;
-    const distance = Math.hypot(station.position.x - position.x, station.position.z - position.z);
-    if (distance < best.distance) best = { index, distance };
-  }
-  return best;
-}
 
 /** `1:23.456`. Lap times never reach an hour. */
 export function formatLapTime(seconds: number): string {
@@ -105,9 +88,9 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
       }
       times.current += stepSeconds;
 
-      let found = nearestAmong(track, position, station, SEARCH_BACK, SEARCH_AHEAD);
+      let found = nearestStation(track, position, station, SEARCH_BACK, SEARCH_AHEAD);
       const followedRoad = found.distance <= LOST_DISTANCE;
-      if (!followedRoad) found = nearestAmong(track, position, 0, 0, count);
+      if (!followedRoad) found = nearestStation(track, position, 0, 0, count);
 
       if (followedRoad) {
         const advance = (found.index - station + count) % count;
