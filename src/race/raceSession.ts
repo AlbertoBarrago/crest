@@ -30,6 +30,8 @@ export interface RaceSession<Car extends RacingCar = Vehicle> {
   readonly online: boolean;
   /** Whether the driver of a car has left the race for good, and the car with them. */
   hasLeft(index: number): boolean;
+  /** Whether the race is over for those who have not finished it. */
+  readonly closed: boolean;
   /** Whether a car is not to be seen: its driver has left, or has not been heard of for a while. */
   isAway(index: number): boolean;
   /** Drives the cars for one tick, the player's from `input`. Call before stepping the world. */
@@ -130,6 +132,7 @@ export function createRaceSession(world: RAPIER.World, track: Track, playerCar: 
     player,
     online: false,
     hasLeft: () => false,
+    closed: false,
     isAway: () => false,
     applyInput(input, stepSeconds) {
       racers.forEach(({ vehicle }, index) => {

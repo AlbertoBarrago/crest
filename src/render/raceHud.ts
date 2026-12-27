@@ -17,9 +17,14 @@ export interface RaceHudEvents {
 const GO_SECONDS = 1.2;
 
 /** Time behind the winner, or their race time for the winner. A car still racing has neither yet. */
-function resultText(finished: number | null, winner: number | null, hasLeft: boolean): string {
-  if (finished === null || winner === null) return hasLeft ? "left" : "still racing";
+function resultText(finished: number | null, winner: number | null, unfinished: string): string {
+  if (finished === null || winner === null) return unfinished;
   return finished === winner ? formatLapTime(finished) : `+${(finished - winner).toFixed(3)}`;
+}
+
+function unfinishedText(session: RaceSession<RacingCar>, index: number): string {
+  if (session.hasLeft(index)) return "left";
+  return session.closed ? "did not finish" : "still racing";
 }
 
 /** Starting lights, position and lap, and the standings once the player has finished. */
@@ -63,7 +68,7 @@ export function createRaceHud(document: Document, events: RaceHudEvents): RaceHu
   const fillList = (session: RaceSession<RacingCar>): void => {
     const { race, racers, player } = session;
     const winner = race.cars[race.order[0] ?? 0]?.finished ?? null;
-    const rows = race.order.map((index) => ({ index, time: resultText(race.cars[index]?.finished ?? null, winner, session.hasLeft(index)) }));
+    const rows = race.order.map((index) => ({ index, time: resultText(race.cars[index]?.finished ?? null, winner, unfinishedText(session, index)) }));
     const key = JSON.stringify(rows);
     if (key === listed) return;
     listed = key;

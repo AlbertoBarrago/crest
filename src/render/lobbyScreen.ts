@@ -70,7 +70,14 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
   const enter = make("button", { type: "submit" });
   const door = make("form");
   const doorActions = make("div", { className: "actions" });
-  doorActions.append(enter, button("Back", () => dialog.close()));
+  const elsewhere = button("Open a new room", () => {
+    code = null;
+    invited = false;
+    trouble = "";
+    setAddress(false);
+    refresh();
+  });
+  doorActions.append(enter, elsewhere, button("Back", () => dialog.close()));
   door.append(nameLabel, doorActions);
 
   const link = make("input", { type: "text", readOnly: true });
@@ -125,6 +132,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
     status.textContent = statusText();
     door.hidden = room !== null;
     inside.hidden = room?.phase !== "lobby";
+    elsewhere.hidden = !invited;
     enter.textContent = invited ? "Join the race" : "Open a room";
     if (!room) return;
     const { players, car: mine, racing } = room;

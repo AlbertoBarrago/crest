@@ -32,7 +32,7 @@ export interface Race {
   /**
    * Advances the race by one simulation step, given where each car is after it. A car driven
    * elsewhere comes with its progress as counted there, in `reported`: what is seen of it here may
-   * have gaps.
+   * have gaps. Such a car only finishes through `finish`, whatever its progress says.
    */
   step(positions: readonly Vec3[], stepSeconds: number, reported?: readonly (number | null)[]): void;
   /** Sets the race time of a car that has crossed the line, when someone else is the judge of it. */
@@ -157,6 +157,8 @@ export function createRace(track: Track, grid: readonly number[], laps: number):
         else takeReport(car, report);
         // It stands still after the flag: two cars that cross the line in the same tick keep their places.
         if (car.finished === null) car.raced = car.progress;
+        const isLastLap = car.times.laps + 1 >= laps;
+        if (report !== null && isLastLap) return;
         if (car.finished === null && car.progress >= (car.times.laps + 1) * count) countLap(car);
       });
       order = [...order].sort(rank);

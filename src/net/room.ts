@@ -36,13 +36,19 @@ export const COOL_DOWN = 45;
 /** From everyone being ready to the lights going out: time to load the grid and to see the lights come on. */
 const COUNTDOWN = 6;
 /** Once one has finished the others have this long to do the same, seconds. */
-const LAST_CALL = 60;
+const LAST_CALL = 120;
+/** Nobody drives a race in less than this: who says so would only cut it short for the others, seconds. */
+const SHORTEST_RACE = 60;
 /** A race ends after this long whatever happens, seconds. */
 const LONGEST_RACE = 480;
 /** A player silent for this long during a race has gone, even if the connection has not noticed, seconds. */
 const SILENCE = 30;
-/** A game sends some twenty messages a second. One that sends many more is not our game. */
-const MAX_PER_SECOND = 90;
+/**
+ * A game sends some twenty messages a second. One that sends many more for long is not our game, but
+ * after a hole in the connection all that was waiting comes at once, for as long as `SILENCE`.
+ */
+const MESSAGES_PER_SECOND = 40;
+const MESSAGES_AT_ONCE = 800;
 /** How far a player's own race time may be from the server's, seconds: the way here and a little more. */
 const TIME_TOLERANCE = 1.5;
 
@@ -61,7 +67,8 @@ export function createRoom<Id>(
   let startAt = restored.startAt;
   let endedAt = -Infinity;
   const heard = new Map<Id, number>();
-  const counts = new Map<Id, { second: number; messages: number }>();
+  /** How many more messages each may send at once, as of a moment. */
+  const allowances = new Map<Id, { at: number; left: number }>();
 
   const send = (to: Id, message: ServerMessage): void => link.send(to, JSON.stringify(message));
   const sendAll = (message: ServerMessage): void => {
@@ -84,6 +91,8 @@ export function createRoom<Id>(
     if (startAt === null) {
       if (all.length < MIN_PLAYERS || !all.every(({ ready }) => ready)) return;
       startAt = now + COUNTDOWN;
+      // Between races nobody has to speak: silence counts from here.
+      for (const id of seats.keys()) heard.set(id, now);
       for (const seat of all) seat.finished = null;
       announce();
       sendAll({ kind: "start", at: startAt });
@@ -100,18 +109,17 @@ export function createRoom<Id>(
 
   const remove = (who: Id, now: number): void => {
     heard.delete(who);
-    counts.delete(who);
+    allowances.delete(who);
     if (!seats.delete(who)) return;
     review(now);
     announce();
   };
 
   const isFlooding = (from: Id, now: number): boolean => {
-    const second = Math.floor(now);
-    const count = counts.get(from);
-    const messages = count?.second === second ? count.messages + 1 : 1;
-    counts.set(from, { second, messages });
-    return messages > MAX_PER_SECOND;
+    const { at, left } = allowances.get(from) ?? { at: now, left: MESSAGES_AT_ONCE };
+    const allowed = Math.min(MESSAGES_AT_ONCE, left + (now - at) * MESSAGES_PER_SECOND) - 1;
+    allowances.set(from, { at: now, left: allowed });
+    return allowed < 0;
   };
 
   const enter = (from: Id, { version, name }: Extract<ClientMessage, { kind: "hello" }>): void => {
@@ -139,6 +147,7 @@ export function createRoom<Id>(
         if (startAt === null || seat.finished !== null || now < startAt) return;
         // Players time themselves, or the slower connection would lose. Within reason.
         const elapsed = now - startAt;
+        if (elapsed < SHORTEST_RACE) return;
         const honest = message.seconds <= elapsed + TIME_TOLERANCE && message.seconds >= elapsed - TIME_TOLERANCE;
         seat.finished = honest ? message.seconds : elapsed;
         sendAll({ kind: "finish", car: seat.car, seconds: seat.finished });

@@ -25,7 +25,7 @@ const AWAY_SECONDS = 3;
 const SOLID_DISTANCE = 6;
 
 /** What a race needs of the room it is run in. */
-export type RaceRoom = Pick<RoomClient, "car" | "players" | "now" | "remote" | "finished" | "report" | "finish">;
+export type RaceRoom = Pick<RoomClient, "car" | "players" | "racing" | "now" | "remote" | "finished" | "report" | "finish">;
 
 /**
  * A race against other players. Each machine simulates its own car and tells the others where it is;
@@ -79,6 +79,7 @@ export function createOnlineSession(
   /** Since the first light came on, seconds: the race's own time is made to follow the room's. */
   let sinceLights = 0;
   let told = false;
+  let closed = false;
 
   const poses = (): Vehicle["currentPose"][] => racers.map(({ vehicle }) => vehicle.currentPose);
   const isAway = (index: number): boolean =>
@@ -115,6 +116,9 @@ export function createOnlineSession(
     online: true,
     hasLeft: (index) => left[index] ?? false,
     isAway,
+    get closed() {
+      return closed;
+    },
     applyInput(input, stepSeconds) {
       time = nextTick(room.now(), stepSeconds);
       removeThoseGone();
@@ -139,11 +143,20 @@ export function createOnlineSession(
       }
       foreseeCrashes(racers.flatMap(({ vehicle }, index) => (left[index] || !solid[index] ? [] : [vehicle])), stepSeconds);
     },
-    afterStep() {
+    afterStep(stepSeconds) {
       playerCar.capturePose();
       const lights = Math.max(sinceLights, time - (startAt - START_SECONDS));
-      race.step(poses().map(({ position }) => position), lights - sinceLights, progress);
+      const positions = poses().map(({ position }) => position);
+      // A hair past it: the race adds up its own time, and the sum may fall just short.
+      const toStart = START_SECONDS - sinceLights + 1e-6;
+      if (toStart > 0 && lights - START_SECONDS > stepSeconds) {
+        // The page was not running when the lights went out: the race time still counts from there.
+        race.step(positions, toStart, progress);
+        sinceLights += toStart;
+      }
+      race.step(positions, lights - sinceLights, progress);
       sinceLights = lights;
+      closed ||= !room.racing;
 
       if (!told && race.cars[player]?.finished !== null) {
         told = true;

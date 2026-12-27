@@ -122,6 +122,22 @@ describe("a race between machines", () => {
   );
 });
 
+describe("a machine that was not running at the start", () => {
+  it("still counts the race from the lights, and takes nobody's word for a finish but the room's", () => {
+    const { machines, run } = meet([0.9, 0.9]);
+    const [first, second] = machines;
+    const { tick } = second!;
+    second!.tick = () => undefined;
+    run(15);
+    second!.tick = tick;
+    run(0.5);
+    expect(second!.session!.race.seconds).toBeCloseTo(first!.session!.race.seconds, 1);
+    second!.client.report(second!.client.now() + 0.05, 1e6, second!.session!.racers[1]!.vehicle.currentPose);
+    run(0.2);
+    expect(first!.session!.race.cars[1]!.finished).toBeNull();
+  }, TIMEOUT_MS);
+});
+
 describe("a car that is not heard of", () => {
   it(
     "is not in the way, and is back when it is heard of again",

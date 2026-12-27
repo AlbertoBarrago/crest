@@ -111,7 +111,7 @@ describe("a room", () => {
     allReady(clients);
     place.advance(100);
     clients[0]!.finish(clients[0]!.now() - (place.room.startAt ?? 0));
-    place.advance(50);
+    place.advance(110);
     expect(clients[0]!.racing).toBe(true);
     place.advance(15);
     expect(clients[0]!.racing).toBe(false);
@@ -130,6 +130,40 @@ describe("a room", () => {
     expect(clients[1]!.racing).toBe(true);
   });
 
+  it("keeps the one who has been ready for long, whoever is heard first", () => {
+    const { place, clients } = fill(3);
+    clients[0]!.setReady(true);
+    place.advance(20);
+    clients[1]!.setReady(true);
+    place.advance(20);
+    clients[2]!.setReady(true);
+    place.advance(5);
+    expect(place.room.startAt).not.toBeNull();
+    // It is still loading, and the others are not.
+    clients[1]!.report(clients[1]!.now(), 0, drivingPose());
+    place.advance(1);
+    expect(place.room.seats.size).toBe(3);
+  });
+
+  it("does not let a finish that cannot be true end the race of the others", () => {
+    const { place, clients } = fill(2);
+    allReady(clients);
+    place.advance(8);
+    clients[0]!.finish(2);
+    place.advance(180);
+    expect(clients[1]!.racing).toBe(true);
+    expect(clients[1]!.finished(0)).toBeNull();
+  });
+
+  it("forgives what comes all at once after a hole in the connection", () => {
+    const { place, clients } = fill(2);
+    allReady(clients);
+    place.advance(20);
+    for (let count = 0; count < 25 * 20; count++) clients[0]!.report(clients[0]!.now(), count, drivingPose());
+    place.advance(1);
+    expect(place.room.seats.size).toBe(2);
+  });
+
   it("shuts out what is not our game", () => {
     const sent: string[] = [];
     const closed: string[] = [];
@@ -140,7 +174,7 @@ describe("a room", () => {
     room.receive("odd", new ArrayBuffer(3), 1);
     room.receive("flood", JSON.stringify({ kind: "hello", version: 1, name: "Flood" }), 1);
     expect(room.seats.size).toBe(1);
-    for (let count = 0; count < 200; count++) room.receive("flood", "?", 1.5);
+    for (let count = 0; count < 1000; count++) room.receive("flood", "?", 1.5);
     expect(room.seats.size).toBe(0);
     expect(closed).toEqual(expect.arrayContaining(["old", "rude", "flood"]));
   });

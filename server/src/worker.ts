@@ -33,6 +33,7 @@ export class RaceRoom extends DurableObject<Env> {
         return seat ? [[socket, seat]] : [];
       });
       this.savedStart = startAt;
+      for (const [socket, seat] of seats) this.saved.set(socket, JSON.stringify(seat));
       this.room = createRoom<WebSocket>(
         {
           send(socket, message) {
@@ -72,7 +73,12 @@ export class RaceRoom extends DurableObject<Env> {
   }
 
   private async save(): Promise<void> {
-    for (const socket of this.saved.keys()) if (!this.room.seats.has(socket)) this.saved.delete(socket);
+    for (const socket of this.saved.keys()) {
+      if (this.room.seats.has(socket)) continue;
+      // A connection that never finishes closing is still here after a sleep: it must not get its seat back.
+      socket.serializeAttachment(null);
+      this.saved.delete(socket);
+    }
     for (const [socket, seat] of this.room.seats) {
       const text = JSON.stringify(seat);
       if (this.saved.get(socket) === text) continue;
