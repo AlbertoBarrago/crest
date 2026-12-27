@@ -10,6 +10,8 @@ import {
 export interface SettingsMenu {
   /** True while the menu is on screen: the game is paused under it. */
   readonly open: boolean;
+  /** Closes the menu, as Resume does. Does nothing when it is not open. */
+  close(): void;
 }
 
 export interface SettingsMenuEvents {
@@ -121,23 +123,20 @@ export function createSettingsMenu(document: Document, settings: Settings, event
       }),
     ),
   );
+  const camera = choice(
+    document,
+    CAMERA_VIEWS,
+    settings.camera,
+    (view) => {
+      settings.camera = view;
+      change();
+    },
+    CAMERA_LABELS,
+  );
   const driving = document.createElement("fieldset");
   driving.append(
     Object.assign(document.createElement("legend"), { textContent: "Driving" }),
-    row(
-      document,
-      "Camera",
-      choice(
-        document,
-        CAMERA_VIEWS,
-        settings.camera,
-        (view) => {
-          settings.camera = view;
-          change();
-        },
-        CAMERA_LABELS,
-      ),
-    ),
+    row(document, "Camera", camera),
     row(
       document,
       "Steering response",
@@ -168,6 +167,8 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     // While it is open the dialog handles Escape itself, by closing.
     if (event.code !== "Escape" || dialog.open) return;
     event.preventDefault();
+    // The camera also changes from the keyboard, with the menu closed.
+    camera.value = settings.camera;
     dialog.showModal();
     resume.focus();
     events.opened();
@@ -176,6 +177,9 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   return {
     get open() {
       return dialog.open;
+    },
+    close() {
+      dialog.close();
     },
   };
 }

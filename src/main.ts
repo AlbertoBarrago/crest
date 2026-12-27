@@ -1,6 +1,7 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
+import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createTuningPanel } from "./debug/tuningPanel";
 import { ARENA_LEVEL, createCircuitLevel, type Level } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
@@ -12,7 +13,7 @@ import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
 import { createSettingsMenu } from "./render/settingsMenu";
-import { STEERING_SPEED, loadSettings, saveSettings } from "./settings/settings";
+import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
 import { buildRacingLine } from "./track/racingLine";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
@@ -102,25 +103,64 @@ async function start(): Promise<void> {
   };
   applySettings();
   let restartRequested = false;
+  const pausedSign = requireElement<HTMLElement>("#paused");
+  /** Paused with the key, as opposed to by the menu. */
+  let paused = false;
+  const setPaused = (next: boolean): void => {
+    paused = next;
+    pausedSign.hidden = !next;
+  };
   const menu = createSettingsMenu(document, settings, {
     changed() {
       applySettings();
       saveSettings(settings);
     },
-    opened: () => sound.pause(),
-    closed: () => sound.unlock(),
+    opened() {
+      // The menu takes over from the sign: closing it goes back to driving.
+      setPaused(false);
+      sound.pause();
+    },
+    closed: () => unlockSound(),
     restart() {
       restartRequested = true;
     },
   });
   window.addEventListener("resize", syncSize);
   // Audio may only start from a user gesture: the first key or click does it.
-  window.addEventListener("keydown", sound.unlock);
-  window.addEventListener("pointerdown", sound.unlock);
+  // Not while the game stands still, or the engine would drone on at its last note.
+  const halted = (): boolean => menu.open || paused;
+  const unlockSound = (): void => {
+    if (!halted()) sound.unlock();
+  };
+
+  const showFrom = (view: CameraView): void => {
+    settings.camera = view;
+    // Not the whole of `applySettings`: it would undo what was set in the tuning panel.
+    chase.setView(view);
+    saveSettings(settings);
+  };
+  const togglePause = (): void => {
+    if (menu.open) {
+      menu.close();
+      return;
+    }
+    setPaused(!paused);
+    if (paused) sound.pause();
+    // A reset asked for while nothing moves would throw the lap away on resuming, out of the blue.
+    else input.consumeReset();
+  };
+  window.addEventListener("keydown", (event) => {
+    const shortcut = shortcutFromKey(event);
+    if (shortcut?.kind === "pause") togglePause();
+    // In the menu the camera has its own control, and the keys belong to whatever has the focus.
+    else if (shortcut && !menu.open) showFrom(shortcut.kind === "camera" ? shortcut.view : nextCameraView(settings.camera));
+  });
+  window.addEventListener("keydown", unlockSound);
+  window.addEventListener("pointerdown", unlockSound);
   // A hidden tab stops rendering but not audio: without this the engine drones on at its last note.
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) sound.pause();
-    else sound.unlock();
+    else unlockSound();
   });
 
   let teleported = true;
@@ -147,8 +187,8 @@ async function start(): Promise<void> {
   let seenLandings = vehicle.currentPose.landings;
   let savedBest = lapTimer?.times.best ?? null;
   const frame = (time: number): void => {
-    // Under the menu time stands still: the picture is still drawn, so that changes show behind it.
-    const frameSeconds = menu.open ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
+    // Paused, time stands still: the picture is still drawn, so that changes show behind the menu.
+    const frameSeconds = halted() ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
 
     const alpha = stepper.advance(frameSeconds);
@@ -175,7 +215,7 @@ async function start(): Promise<void> {
     seenLandings = pose.landings;
 
     effects.update(pose, car.group, frameSeconds);
-    if (!menu.open) sound.update(pose, tuning.engine.redlineRpm);
+    if (!halted()) sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
     lapHud.update(lapTimer?.times ?? null);
     // The lap clock is a tick ahead of what is drawn, by the same share as the car itself.

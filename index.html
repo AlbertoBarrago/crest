@@ -220,6 +220,28 @@
         display: flex;
         gap: 10px;
       }
+      #paused {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 8px;
+        background: rgba(6, 8, 12, 0.35);
+        color: #f2f4f7;
+        text-align: center;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+        pointer-events: none;
+      }
+      #paused[hidden] {
+        display: none;
+      }
+      #paused strong {
+        font-size: 44px;
+        letter-spacing: 0.08em;
+      }
+      #paused span {
+        font-size: 14px;
+      }
       #help {
         font-size: 12px;
         opacity: 0.7;
@@ -238,7 +260,7 @@
         <div id="boost-fill"></div>
       </div>
       <div id="help">
-        WASD / arrows: drive · Shift: boost · Space: handbrake, tap it in a corner to drift · Q / E: nose up / down in the air · R: reset · Esc: options
+        WASD / arrows: drive · Shift: boost · Space: handbrake, drift · Q / E: tilt in the air · R: reset · C: camera · P: pause · Esc: options
       </div>
     </div>
     <div id="laps" hidden>
@@ -246,6 +268,10 @@
       <div id="lap-others">
         <span>LAST <span id="lap-last">-:--.---</span></span><span>BEST <span id="lap-best">-:--.---</span></span>
       </div>
+    </div>
+    <div id="paused" role="status" hidden>
+      <strong>PAUSED</strong>
+      <span>P: resume · Esc: options · C or 1 2 3: camera</span>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

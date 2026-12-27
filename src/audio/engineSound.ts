@@ -251,10 +251,13 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
       wanted = true;
       voices ??= createVoices();
       if (voices.context.state !== "suspended") return;
-      voices.context.resume().catch((error: unknown) => {
+      const { context } = voices;
+      context
+        .resume()
+        // The game may have been paused while the resume was pending: honour the latest request.
+        .then(() => (wanted ? undefined : context.suspend()))
         // Not fatal: the game is playable in silence, and the next gesture retries.
-        console.warn("Audio could not start", error);
-      });
+        .catch((error: unknown) => console.warn("Audio could not start", error));
     },
     update(pose, redlineRpm) {
       if (!voices || voices.context.state !== "running") return;
