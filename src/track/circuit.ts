@@ -10,7 +10,8 @@ const BASE = 0.3;
  * long left back onto the start straight. Banked points sit high enough for their lower edge to clear the ground.
  */
 export const CIRCUIT: TrackDefinition = {
-  width: 13,
+  // Room for two cars side by side and a third to pass them.
+  width: 16,
   points: [
     { x: 0, y: BASE, z: 0 },
     { x: 0, y: BASE, z: 120 },

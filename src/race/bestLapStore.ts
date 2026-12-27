@@ -1,4 +1,9 @@
-const keyFor = (levelName: string): string => `crest.bestLap.${levelName}`;
+/**
+ * Raise it when a change to the track makes old times unfair to compare with new ones: they are no
+ * longer read, and every player starts again without a best lap. 2: the road went from 13 to 16 m.
+ */
+const TIMES_EDITION = 2;
+const keyFor = (levelName: string): string => `crest.bestLap.${levelName}.${TIMES_EDITION}`;
 
 /**
  * Best lap saved for a level, or null. With storage blocked the `localStorage` getter itself
