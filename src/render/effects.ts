@@ -8,7 +8,7 @@ export interface CarEffects {
   readonly object: THREE.Object3D;
   /** Emits and animates effects for the latest pose. `car` is the interpolated car object. */
   update(pose: VehiclePose, car: THREE.Object3D, frameSeconds: number): void;
-  /** Removes every live particle. Use after a teleport. */
+  /** Removes every live particle and mark. Use after a teleport, or a jump to another moment of a replay. */
   clear(): void;
 }
 
@@ -87,7 +87,7 @@ function createFlames(tuning: VehicleTuning): THREE.Group {
 
 /**
  * Landing dust, tyre smoke, skid marks and boost flames. Everything is driven by the pose alone,
- * so the same code will draw the effects of a replay.
+ * so the same code draws the effects of a replay.
  */
 export function createCarEffects(tuning: VehicleTuning): CarEffects {
   const random = createRandom();
@@ -230,6 +230,8 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
     clear() {
       for (const particle of particles) particle.life = 0;
       smokeDebt = 0;
+      // The count of the moment jumped to is not a landing that happens now.
+      seenLandings = null;
       skidMarks.clear();
     },
   };

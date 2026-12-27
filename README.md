@@ -34,7 +34,7 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `1` `2` `3` | Camera behind the car, behind and higher up, first person |
 | `V` | Look back, while held. In first person there is also a rear-view mirror |
 | `P` | Pause and resume |
-| `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response |
+| `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response, replay |
 
 A gamepad works too.
 
@@ -44,6 +44,7 @@ Things worth knowing on your first laps:
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
 - **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
+- **The replay** films your last counted lap, or the whole race, with cameras beside the road, on the car and in the air. Open it from `Esc` or from the race results. `Space` pauses, the left and right arrows jump five seconds, `S` is slow motion, `C` changes camera, `Esc` goes back.
 - **The map** in the corner shows where you are: the red arrow is you, the light blue one is the ghost, the others are your opponents in the colour of their car, the yellow mark is the start line.
 - **The camera** can sit behind the car, behind and higher up, or on board. Pick it in the options.
 - **Walls, guardrails and tyres are solid.** Brush them and you slide along; hit them head-on and you stop. Reverse out, or press `R`.
@@ -75,12 +76,12 @@ Done so far:
 - Scenery: hills, woods, grass, and solid guardrails, walls and tyres beside the road
 - A map of the track with every car on it
 - Races: opponents that follow the racing line, overtake and recover, starting lights, standings
+- Cinematic replay of a lap or a race
 - Options menu, saved between visits
 
 Next:
 
 - Multiplayer
-- Cinematic replay of a lap
 - More audio and effects, menus, more tracks
 
 ## Development

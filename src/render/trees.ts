@@ -36,8 +36,8 @@ const FULL_DETAIL_DISTANCE = 100;
 /** The split between full trees and pictures is redone each time the viewer has moved this far, metres. */
 const UPDATE_DISTANCE = 6;
 /**
- * Added around the shadow map, metres: the map is centred on the car and the split on the camera
- * behind it, the split lags by `UPDATE_DISTANCE`, and a crown is wider than its trunk.
+ * Added around the shadow map, metres: map and split are both centred on the car, but the split
+ * lags by `UPDATE_DISTANCE`, and a crown is wider than its trunk.
  */
 const SHADOW_MARGIN = 12 + UPDATE_DISTANCE + 6;
 /** Alpha below this is a hole between the leaves. */

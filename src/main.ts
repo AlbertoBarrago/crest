@@ -9,6 +9,7 @@ import { loadBestLap, saveBestLap } from "./race/bestLapStore";
 import { createGhost, type Ghost } from "./race/ghost";
 import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createRaceSession, type RaceSession } from "./race/raceSession";
+import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
@@ -23,8 +24,10 @@ import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
 import { createMinimap, type MapCar } from "./render/minimap";
 import { createModeMenu } from "./render/modeMenu";
-import { createOpponentsView } from "./render/opponentsView";
+import { createOpponentsView, type DrawnOpponent } from "./render/opponentsView";
 import { createRaceHud } from "./render/raceHud";
+import { createReplayCamera } from "./render/replayCamera";
+import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
 import { DEFAULT_TUNING } from "./vehicle/tuning";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
@@ -32,7 +35,7 @@ import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 declare global {
   interface Window {
     /** Development-only handle for inspecting the simulation from the console or from browser tests. */
-    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null; ghost: Ghost | null; readonly session: RaceSession | null };
+    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null; ghost: Ghost | null; readonly session: RaceSession | null; replay: ReplayScreen | null };
   }
 }
 
@@ -55,6 +58,9 @@ const FALL_RESET_HEIGHT = -30;
  * be minutes: the simulation caps its own catch-up, and effects must not try to fill it either.
  */
 const MAX_FRAME_SECONDS = 0.1;
+
+/** The recording of a race goes on this long after the player's flag, seconds. */
+const RECORD_AFTER_FLAG = 4;
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -84,6 +90,7 @@ async function start(): Promise<void> {
   const opponents = createOpponentsView(tuning, createCar);
   view.scene.add(car.group, effects.object, opponents.object);
   const chase = createChaseCamera(view.resize());
+  const replayCamera = createReplayCamera(chase.camera.aspect);
   const hud = createHud(document);
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
@@ -98,8 +105,11 @@ async function start(): Promise<void> {
   createTuningPanel(tuning, soundSettings);
 
   const syncSize = (): void => {
-    chase.camera.aspect = view.resize();
-    chase.camera.updateProjectionMatrix();
+    const aspect = view.resize();
+    for (const camera of [chase.camera, replayCamera.camera]) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
   };
 
   const settings = loadSettings();
@@ -118,8 +128,11 @@ async function start(): Promise<void> {
   /** The race under way, or null when playing time attack. */
   let session: RaceSession | null = null;
   let teleported = true;
+  const recording = createRecording();
   /** Starts what the settings say from the beginning, whatever was being played. */
   const startOver = (): void => {
+    // A race is one recording. Alone, going back to the grid must not lose the laps driven so far.
+    if (session || settings.mode === "race") recording.clear();
     session?.dispose();
     session = null;
     vehicle.reset();
@@ -138,6 +151,32 @@ async function start(): Promise<void> {
     paused = next;
     pausedSign.hidden = !next;
   };
+  /** Shows what was driven, with the game standing still behind it. */
+  const showReplay = (): void => {
+    setPaused(false);
+    racingLine?.setMode("off");
+    replay?.show(recording, session?.player ?? 0);
+    unlockSound();
+  };
+  const replay = level.track
+    ? createReplayScreen(document, level.track, level.trackside.boards, {
+        changed() {
+          if (halted()) sound.pause();
+          else unlockSound();
+        },
+        closed() {
+          racingLine?.setMode(settings.racingLine);
+          chase.setView(settings.camera);
+          input.consumeReset();
+          teleported = true;
+          // Back in the middle of a drive the player needs a moment to take the wheel again.
+          const racing = session?.race.cars[session.player];
+          setPaused(!racing || racing.finished === null);
+          if (paused) sound.pause();
+          else unlockSound();
+        },
+      })
+    : null;
   const menu = createSettingsMenu(document, settings, {
     changed() {
       applySettings();
@@ -152,6 +191,7 @@ async function start(): Promise<void> {
     restart() {
       restartRequested = true;
     },
+    replay: replay ? showReplay : null,
     changeMode: () => modeMenu.show(),
   });
   const modeMenu = createModeMenu(document, settings, {
@@ -166,6 +206,7 @@ async function start(): Promise<void> {
       setPaused(false);
       restartRequested = true;
     },
+    replay: showReplay,
     changeMode() {
       setPaused(false);
       sound.pause();
@@ -175,7 +216,7 @@ async function start(): Promise<void> {
   window.addEventListener("resize", syncSize);
   // Audio may only start from a user gesture: the first key or click does it.
   // Not while the game stands still, or the engine would drone on at its last note.
-  const halted = (): boolean => menu.open || modeMenu.open || paused;
+  const halted = (): boolean => menu.open || modeMenu.open || (replay?.open ? replay.paused : paused);
   const unlockSound = (): void => {
     if (!halted()) sound.unlock();
   };
@@ -234,6 +275,10 @@ async function start(): Promise<void> {
       session.applyInput(drive, stepSeconds);
       world.step();
       if (session.afterStep(stepSeconds)) teleported = true;
+      const flag = session.race.cars[session.player]?.finished ?? Infinity;
+      if (session.race.seconds < flag + RECORD_AFTER_FLAG) {
+        recording.step(session.racers.map((racer) => racer.vehicle.currentPose), null);
+      }
       return;
     }
     vehicle.applyInput(drive, stepSeconds);
@@ -242,6 +287,7 @@ async function start(): Promise<void> {
     if (lapTimer) {
       lapTimer.step(vehicle.currentPose.position, vehicle.currentPose.speed, stepSeconds);
       ghost?.step(vehicle.currentPose, lapTimer.times, stepSeconds);
+      recording.step([vehicle.currentPose], lapTimer.times);
     }
   });
 
@@ -253,13 +299,20 @@ async function start(): Promise<void> {
     const frameSeconds = halted() ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
 
-    const alpha = stepper.advance(frameSeconds);
-    const pose = vehicle.currentPose;
-    car.update(vehicle.previousPose, pose, alpha);
+    const replayed = replay?.advance(frameSeconds) ?? null;
+    // The game stands still while a replay is watched, and everything below draws the recording.
+    const liveAlpha = stepper.advance(replayed ? 0 : frameSeconds);
+    const alpha = replayed?.alpha ?? liveAlpha;
+    const shownSeconds = replayed?.seconds ?? frameSeconds;
+    const player = session?.player ?? 0;
+    const shown = replayed?.cars[player] ?? { previous: vehicle.previousPose, current: vehicle.currentPose };
+    const pose = shown.current;
+    car.update(shown.previous, pose, alpha);
 
     const lookingBack = input.lookingBack();
     chase.setLookingBack(lookingBack);
-    if (teleported) {
+    if (replayed && typeof replayed.view === "string") chase.setView(replayed.view);
+    if (teleported || replayed?.jumped) {
       chase.snap(car.group);
       effects.clear();
       teleported = false;
@@ -273,32 +326,35 @@ async function start(): Promise<void> {
           boosting: pose.boosting,
           airborne: pose.airborne,
         },
-        frameSeconds,
+        shownSeconds,
       );
     }
     seenLandings = pose.landings;
 
-    effects.update(pose, car.group, frameSeconds);
+    effects.update(pose, car.group, shownSeconds);
     if (!halted()) sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
-    opponents.update(session, alpha);
+    const drawnOpponents = (session?.racers ?? []).flatMap(({ name, color, vehicle: other }, index): DrawnOpponent[] => {
+      if (index === player) return [];
+      return [{ name, color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
+    });
+    opponents.update(drawnOpponents, alpha);
     raceHud.update(session);
     const raceCar = session?.race.cars[session.player];
     // Once the race is over its standings say it all.
     lapHud.update(raceCar ? (raceCar.finished === null ? raceCar.times : null) : (lapTimer?.times ?? null));
     // The lap clock is a tick ahead of what is drawn, by the same share as the car itself.
     const drawnLapSeconds = lapTimer?.times.running
-      ? lapTimer.times.current - (1 - alpha) * FIXED_STEP_SECONDS
+      ? lapTimer.times.current - (1 - liveAlpha) * FIXED_STEP_SECONDS
       : null;
-    const showGhost = settings.ghost && !session && drawnLapSeconds !== null;
+    const showGhost = settings.ghost && !session && !replayed && drawnLapSeconds !== null;
     const ghostSample = showGhost ? (ghost?.sample(drawnLapSeconds) ?? null) : null;
     ghostView?.update(ghostSample);
     const mapCars: MapCar[] = [{ kind: "player", pose }];
     if (ghostSample) mapCars.push({ kind: "ghost", pose: ghostSample.current });
-    session?.racers.forEach(({ vehicle: other, color }, index) => {
-      if (index === session?.player) return;
-      mapCars.push({ kind: "opponent", pose: other.currentPose, color: `#${color.toString(16).padStart(6, "0")}` });
-    });
+    for (const { color, current } of drawnOpponents) {
+      mapCars.push({ kind: "opponent", pose: current, color: `#${color.toString(16).padStart(6, "0")}` });
+    }
     minimap.update(mapCars);
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
@@ -306,9 +362,14 @@ async function start(): Promise<void> {
       savedBest = best;
     }
     view.followWithSun(car.group.position);
-    view.render(chase.camera);
+    if (replayed && typeof replayed.view === "object") {
+      replayCamera.update(car.group, replayed.view.framing, replayed.view.shotSeconds);
+      view.render(replayCamera.camera);
+    } else {
+      view.render(chase.camera);
+    }
     // From outside, what is behind is a key away; at the wheel a glance has to be enough.
-    const showMirror = settings.camera === "onboard" && !lookingBack;
+    const showMirror = settings.camera === "onboard" && !lookingBack && !replayed;
     mirrorFrame.hidden = !showMirror;
     if (showMirror) {
       const { clientLeft, clientTop, clientWidth, clientHeight, offsetLeft, offsetTop } = mirrorFrame;
@@ -329,6 +390,7 @@ async function start(): Promise<void> {
       vehicle,
       lapTimer,
       ghost,
+      replay,
       get session() {
         return session;
       },

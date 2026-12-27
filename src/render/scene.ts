@@ -25,7 +25,10 @@ export interface LevelView {
    * and the shadow map is a quarter of the size. Call `resize` afterwards.
    */
   setQuality(quality: GraphicsQuality): void;
-  /** Keeps the shadow-casting light, its shadow map and the sky centred on `target`. */
+  /**
+   * Keeps the shadow-casting light, its shadow map, the sky and the trees drawn in full centred on
+   * `target`: the car, not the camera, which in a replay films it from far away through a long lens.
+   */
   followWithSun(target: THREE.Vector3): void;
 }
 
@@ -286,7 +289,6 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   return {
     scene,
     render(camera) {
-      forest?.update(camera.position);
       tufts?.update(camera.position);
       postFx.render(camera);
     },
@@ -327,6 +329,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
       sun.position.copy(sun.target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
       // The sky shader works out directions from the camera to the box: the box has to travel with it.
       skyRig.position.set(target.x, 0, target.z);
+      forest?.update(target);
     },
   };
 }

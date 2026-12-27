@@ -9,6 +9,7 @@ export interface RaceHud {
 
 export interface RaceHudEvents {
   again(): void;
+  replay(): void;
   changeMode(): void;
 }
 
@@ -41,12 +42,14 @@ export function createRaceHud(document: Document, events: RaceHudEvents): RaceHu
   const title = element("h2", "race-results-title");
   const list = document.createElement("ol");
   const again = Object.assign(document.createElement("button"), { type: "button", textContent: "Race again" });
+  const replay = Object.assign(document.createElement("button"), { type: "button", textContent: "Watch replay" });
   const change = Object.assign(document.createElement("button"), { type: "button", textContent: "Change mode" });
   again.addEventListener("click", () => events.again());
+  replay.addEventListener("click", () => events.replay());
   change.addEventListener("click", () => events.changeMode());
   const actions = document.createElement("div");
   actions.className = "actions";
-  actions.append(again, change);
+  actions.append(again, replay, change);
   results.append(title, list, actions);
 
   for (const part of [standing, lights, results]) part.hidden = true;

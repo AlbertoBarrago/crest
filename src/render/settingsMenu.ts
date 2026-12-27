@@ -21,6 +21,8 @@ export interface SettingsMenuEvents {
   closed(): void;
   /** The player asked to go back to the start line. */
   restart(): void;
+  /** The player asked to see again what was just driven. The menu has already closed. Null where there is no replay. */
+  replay: (() => void) | null;
   /** The player asked to play something else. The menu has already closed. */
   changeMode(): void;
 }
@@ -164,7 +166,17 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     dialog.close();
     events.changeMode();
   });
-  actions.append(resume, restart, changeMode);
+  actions.append(resume, restart);
+  const { replay } = events;
+  if (replay) {
+    const watch = Object.assign(document.createElement("button"), { type: "button", textContent: "Watch replay" });
+    watch.addEventListener("click", () => {
+      dialog.close();
+      replay();
+    });
+    actions.append(watch);
+  }
+  actions.append(changeMode);
 
   dialog.append(title, game, driving, actions);
   document.body.append(dialog);
@@ -172,7 +184,8 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   dialog.addEventListener("close", () => events.closed());
   document.addEventListener("keydown", (event) => {
     // While a dialog is open, this one or another, it handles Escape itself, by closing.
-    if (event.code !== "Escape" || document.querySelector("dialog[open]")) return;
+    // A key still held is the end of what it did last, such as leaving a replay.
+    if (event.code !== "Escape" || event.repeat || document.querySelector("dialog[open]")) return;
     event.preventDefault();
     // The camera also changes from the keyboard, with the menu closed.
     camera.value = settings.camera;

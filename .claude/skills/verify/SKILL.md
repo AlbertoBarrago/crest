@@ -55,9 +55,17 @@ Smoke flows for the race (always):
 16. Back on the road: press `KeyR` after 5 s of race. Expected: speed near 0, `session.race.seconds` keeps running and the player's `progress` stays within 60 of what it was.
 17. Frame rate in the race: as step 10, right after step 16. Expected: at least 50.
 
+Flows for the replay (always):
+
+18. Open: after step 17 press `Escape` and click `Watch replay`. Expected: `window.__crest.replay.open` is true, the HUD and the minimap are hidden, the clock in `#replay` advances while `session.race.seconds` stands still, with no console errors.
+19. Controls: press `Space`, then `Space` and `KeyS`, then `ArrowLeft`. Expected: the clock stops, then runs at a quarter of the speed, then goes back 5 s (or to 0).
+20. Exit: press `Escape`. Expected: the replay closes, the options menu does not open, the race is paused where it was, and `KeyP` resumes it.
+
+Take a screenshot at step 18, one per second for 9 s: the car must be in frame in all of them, from more than one camera.
+
 Take a screenshot at steps 11 (road, kerbs, trees and start gantry visible), 12 (car in the air above the road) and 15 (opponents ahead, position and lap on screen, their markers on the minimap). Take a screenshot at steps 2, 3, 4, 7 (flames at the exhaust), 8 (dust at the wheels) and 9 (brake lights lit) and look at them: the car must be in frame, on the ground or visibly in the air, with shadows.
 
-Flows for the changed area: `CLAUDE.md` lists the milestones; add a flow here when a milestone adds player-visible behaviour (lap timing, replay).
+Flows for the changed area: `CLAUDE.md` lists the milestones; add a flow here when a milestone adds player-visible behaviour (lap timing, multiplayer).
 
 Out of scope: judging how the car feels, and the sound (not observable from a headless browser). That is the owner's call after driving it.
 
