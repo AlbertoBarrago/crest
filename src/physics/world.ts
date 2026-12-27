@@ -12,9 +12,16 @@ export async function initPhysics(): Promise<void> {
 
 /** Rapier's collision groups: what a collider is in the upper 16 bits, what it meets in the lower. */
 const EVERYTHING = 0xffff;
+const GROUND = 0x0001;
 const BARRIER = 0x0002;
+const CAR = 0x0004;
 const groups = (is: number, meets: number): number => ((is << 16) | meets) >>> 0;
+/** For whatever the car drives on or runs into, apart from the barriers. */
+const GROUND_GROUPS = groups(GROUND, EVERYTHING);
 const BARRIER_GROUPS = groups(BARRIER, EVERYTHING);
+/** A car has two shapes, one for the barriers and one for all the rest: see `createChassis`. */
+export const CAR_GROUPS = groups(CAR, EVERYTHING & ~BARRIER);
+export const CAR_AGAINST_BARRIERS_GROUPS = groups(CAR, BARRIER);
 /**
  * What the wheels' rays may stand on: anything but a barrier. The bodywork leaning on one sinks
  * into it a little, and a ray starting inside a block would read as a spring crushed flat.
@@ -30,7 +37,8 @@ function addTriangleMesh(world: RAPIER.World, mesh: MeshData): void {
   // also merges vertices at the same position, so the seams between strips (road to shoulder,
   // end of lap to start) are internal too, as long as the strips are in one mesh.
   const flags = RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES;
-  world.createCollider(RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices, flags).setFriction(1));
+  const shape = RAPIER.ColliderDesc.trimesh(mesh.positions, mesh.indices, flags);
+  world.createCollider(shape.setFriction(1).setCollisionGroups(GROUND_GROUPS));
 }
 
 /** Creates the physics world for a level: its ground, its static boxes, its track and the barriers beside it, if any. */
@@ -43,7 +51,8 @@ export function createWorld(level: Level): RAPIER.World {
   world.createCollider(
     RAPIER.ColliderDesc.cuboid(halfSize, groundThickness, halfSize)
       .setTranslation(0, -groundThickness, 0)
-      .setFriction(1),
+      .setFriction(1)
+      .setCollisionGroups(GROUND_GROUPS),
   );
 
   for (const box of level.boxes) {
@@ -52,7 +61,8 @@ export function createWorld(level: Level): RAPIER.World {
       RAPIER.ColliderDesc.cuboid(halfExtents.x, halfExtents.y, halfExtents.z)
         .setTranslation(position.x, position.y, position.z)
         .setRotation(arenaBoxRotation(box))
-        .setFriction(1),
+        .setFriction(1)
+        .setCollisionGroups(GROUND_GROUPS),
     );
   }
 
