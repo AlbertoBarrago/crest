@@ -332,6 +332,7 @@
       #mode select,
       #mode button,
       #race-results button,
+      #replay button,
       #settings select,
       #settings button {
         padding: 6px 10px;
@@ -354,16 +355,19 @@
       }
       #mode button,
       #race-results button,
+      #replay button,
       #settings button {
         cursor: pointer;
       }
       #mode button:hover,
       #race-results button:hover,
+      #replay button:hover,
       #settings button:hover {
         background: #2a323e;
       }
       #mode :focus-visible,
       #race-results :focus-visible,
+      #replay :focus-visible,
       #settings :focus-visible {
         outline: 2px solid #58b7ff;
         outline-offset: 2px;
@@ -371,6 +375,7 @@
       #race-results .actions,
       #settings .actions {
         display: flex;
+        flex-wrap: wrap;
         gap: 10px;
       }
       /* Only the frame: the picture inside it is drawn on the canvas underneath. */
@@ -416,6 +421,53 @@
       }
       #paused span {
         font-size: 14px;
+      }
+      /* Only the picture and the controls of the replay: the rest is about driving. */
+      body.replaying :is(#hud, #laps, #minimap, #race, #race-lights, #race-results, #mirror, #paused, .lil-gui) {
+        display: none;
+      }
+      #replay {
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        border: solid #000;
+        border-width: 9vh 0 0;
+        pointer-events: none;
+        color: #f2f4f7;
+      }
+      #replay[hidden] {
+        display: none;
+      }
+      #replay > div {
+        position: absolute;
+        inset: auto 0 0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        align-content: center;
+        gap: 6px 12px;
+        box-sizing: border-box;
+        min-height: 9vh;
+        padding: 8px 20px;
+        background: #000;
+        pointer-events: auto;
+      }
+      #replay input {
+        flex: 1 1 180px;
+        min-width: 0;
+        accent-color: #ffd166;
+      }
+      #replay span {
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      #replay small {
+        font-size: 11px;
+        opacity: 0.7;
+      }
+      #replay button[aria-pressed="true"] {
+        border-color: #ffd166;
+        color: #ffd166;
       }
       #help {
         font-size: 12px;
