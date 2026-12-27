@@ -25,6 +25,8 @@ const BARRIER_GROUPS = groups(BARRIER, EVERYTHING);
  */
 export const CAR_GROUPS = groups(CAR, EVERYTHING & ~BARRIER & ~CAR);
 export const CAR_AGAINST_OBSTACLES_GROUPS = groups(CAR, BARRIER | CAR);
+/** A car driven on another machine, which has already dealt with everything else it runs into. */
+export const OTHER_CAR_GROUPS = groups(CAR, CAR);
 /**
  * What the wheels' rays may stand on: anything but a car, its own or another's, and a barrier. The bodywork leaning on one sinks
  * into it a little, and a ray starting inside a block would read as a spring crushed flat.
