@@ -32,6 +32,7 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `R` | Back to the grid |
 | `C` | Next camera |
 | `1` `2` `3` | Camera behind the car, behind and higher up, first person |
+| `V` | Look back, while held. In first person there is also a rear-view mirror |
 | `P` | Pause and resume |
 | `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response |
 

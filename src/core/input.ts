@@ -35,7 +35,7 @@ const STICK_DEADZONE = 0.12;
 const TRIGGER_DEADZONE = 0.05;
 
 /** Standard gamepad mapping indices (https://w3c.github.io/gamepad/#remapping). */
-const PAD = { handbrake: 0, boost: 5, brakeTrigger: 6, throttleTrigger: 7, reset: 3 } as const;
+const PAD = { handbrake: 0, boost: 5, brakeTrigger: 6, throttleTrigger: 7, reset: 3, lookBack: 2 } as const;
 
 const KEYS = {
   left: ["KeyA", "ArrowLeft"],
@@ -47,6 +47,7 @@ const KEYS = {
   noseUp: ["KeyQ"],
   noseDown: ["KeyE"],
   reset: ["KeyR"],
+  lookBack: ["KeyV"],
 } as const;
 
 const anyPressed = (pressed: ReadonlySet<string>, codes: readonly string[]): boolean =>
@@ -105,6 +106,8 @@ export interface InputSource {
   read(): DriveInput;
   /** True once per reset request (edge-triggered). */
   consumeReset(): boolean;
+  /** True while the player holds the control that looks behind. It is about the view, not the car. */
+  lookingBack(): boolean;
   dispose(): void;
 }
 
@@ -176,6 +179,9 @@ export function createInputSource(target: Window): InputSource {
       const requested = resetRequested;
       resetRequested = false;
       return requested;
+    },
+    lookingBack() {
+      return anyPressed(pressed, KEYS.lookBack) || (firstGamepad()?.buttons[PAD.lookBack]?.pressed ?? false);
     },
     dispose() {
       target.removeEventListener("keydown", onKeyDown);

@@ -103,6 +103,7 @@ async function start(): Promise<void> {
   };
   applySettings();
   let restartRequested = false;
+  const mirrorFrame = requireElement<HTMLElement>("#mirror");
   const pausedSign = requireElement<HTMLElement>("#paused");
   /** Paused with the key, as opposed to by the menu. */
   let paused = false;
@@ -195,6 +196,8 @@ async function start(): Promise<void> {
     const pose = vehicle.currentPose;
     car.update(vehicle.previousPose, pose, alpha);
 
+    const lookingBack = input.lookingBack();
+    chase.setLookingBack(lookingBack);
     if (teleported) {
       chase.snap(car.group);
       effects.clear();
@@ -235,6 +238,19 @@ async function start(): Promise<void> {
     }
     view.followWithSun(car.group.position);
     view.render(chase.camera);
+    // From outside, what is behind is a key away; at the wheel a glance has to be enough.
+    const showMirror = settings.camera === "onboard" && !lookingBack;
+    mirrorFrame.hidden = !showMirror;
+    if (showMirror) {
+      const { clientLeft, clientTop, clientWidth, clientHeight, offsetLeft, offsetTop } = mirrorFrame;
+      view.renderMirror(car.group, {
+        // These sizes are rounded and the frame is not: a pixel more on each side goes under its border.
+        left: offsetLeft + clientLeft - 1,
+        top: offsetTop + clientTop - 1,
+        width: clientWidth + 2,
+        height: clientHeight + 2,
+      });
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

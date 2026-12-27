@@ -3,6 +3,7 @@ import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
 import type { GraphicsQuality } from "../settings/settings";
+import { createRearMirror, type CanvasArea } from "./mirror";
 import { createPostFx } from "./postFx";
 import { createGrassMaterial } from "./surfaces";
 import { createTrackView } from "./trackView";
@@ -15,6 +16,8 @@ export interface LevelView {
   readonly scene: THREE.Scene;
   /** Draws the scene from `camera`, through the post-processing chain. */
   render(camera: THREE.Camera): void;
+  /** Draws the rear-view mirror of `car` over a part of the picture. Call after `render`. */
+  renderMirror(car: THREE.Object3D, area: CanvasArea): void;
   /** Matches the drawing buffer to the canvas size. Returns the new aspect ratio. */
   resize(): number;
   /**
@@ -278,6 +281,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   }
 
   const postFx = createPostFx(renderer, scene);
+  const mirror = createRearMirror(renderer, scene);
 
   return {
     scene,
@@ -285,6 +289,12 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
       forest?.update(camera.position);
       tufts?.update(camera.position);
       postFx.render(camera);
+    },
+    renderMirror(car, area) {
+      // Too small to be seen in there, and there are many of them.
+      if (tufts) tufts.object.visible = false;
+      mirror.render(car, area);
+      if (tufts) tufts.object.visible = true;
     },
     setQuality(quality) {
       const ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[quality]);

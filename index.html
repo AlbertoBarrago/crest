@@ -220,6 +220,28 @@
         display: flex;
         gap: 10px;
       }
+      /* Only the frame: the picture inside it is drawn on the canvas underneath. */
+      #mirror {
+        position: fixed;
+        top: 14px;
+        left: 0;
+        right: 0;
+        margin: 0 auto;
+        box-sizing: border-box;
+        width: clamp(260px, 36vw, 560px);
+        aspect-ratio: 4;
+        border: 6px solid #10141a;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+        pointer-events: none;
+      }
+      #mirror[hidden] {
+        display: none;
+      }
+      /* The clock makes room for the mirror. */
+      #mirror:not([hidden]) ~ #laps {
+        top: calc(clamp(260px, 36vw, 560px) / 4 + 22px);
+      }
       #paused {
         position: fixed;
         inset: 0;
@@ -260,9 +282,10 @@
         <div id="boost-fill"></div>
       </div>
       <div id="help">
-        WASD / arrows: drive · Shift: boost · Space: handbrake, drift · Q / E: tilt in the air · R: reset · C: camera · P: pause · Esc: options
+        WASD / arrows: drive · Shift: boost · Space: handbrake, drift · Q / E: tilt in the air · R: reset · C: camera · V: look back · P: pause · Esc: options
       </div>
     </div>
+    <div id="mirror" aria-hidden="true" hidden></div>
     <div id="laps" hidden>
       <div id="lap-current" aria-label="Current lap">0:00.000</div>
       <div id="lap-others">
