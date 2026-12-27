@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { DriveInput } from "../core/input";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
-import { WHEEL_RAY_GROUPS } from "../physics/world";
+import { CAR_AGAINST_BARRIERS_GROUPS, CAR_GROUPS, WHEEL_RAY_GROUPS } from "../physics/world";
 import { stepBoost } from "./boost";
 import { EXIT_SPEED_FACTOR, NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
 import { createEngineState, stepEngine } from "./engine";
@@ -69,6 +69,13 @@ export interface Vehicle {
 }
 
 const WHEEL_COUNT = 4;
+/**
+ * How much higher than the bodywork's its floor is as far as the ground is concerned, metres. The edge
+ * of the road and the kerbs on it are ridges that a car crosses with a wheel on either side. A flat
+ * floor that brushes one catches on the seams of the ground, and at speed that turns the way forward
+ * into a leap.
+ */
+const FLOOR_RAISE = 0.12;
 /**
  * Turning moment that lines the body up with its path once a drift has ended, N·m per radian and
  * per rad/s. Far stiffer than the hold of a drift: here the tyres are gripping, and a few degrees
@@ -156,7 +163,15 @@ const speedFade = (speed: number, limit: number): number => Math.max(0, 1 - (spe
 
 const scale = (v: Vec3, factor: number): Vec3 => ({ x: v.x * factor, y: v.y * factor, z: v.z * factor });
 
-function createChassis(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3): RAPIER.Collider {
+/** Friction of the bodywork, low so that it slides along what it touches. */
+const BODYWORK_FRICTION = 0.3;
+
+/**
+ * The body of the car, with two shapes. The ground and other things meet a box with a raised floor.
+ * The barriers meet the whole box: they push the car below its centre of mass too, and without that
+ * a hard crash into one rolls it over.
+ */
+function createChassis(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3): RAPIER.RigidBody {
   const { mass, halfWidth, halfHeight, halfLength, centerOfMassDrop } = tuning.chassis;
   const body = world.createRigidBody(
     RAPIER.RigidBodyDesc.dynamic().setTranslation(spawn.x, spawn.y, spawn.z).setCanSleep(false),
@@ -173,13 +188,26 @@ function createChassis(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3):
     z: (mass / 12) * (width ** 2 + height ** 2),
   };
 
-  return world.createCollider(
-    RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight, halfLength)
-      .setMassProperties(mass, { x: 0, y: -centerOfMassDrop, z: 0 }, inertia, IDENTITY)
-      .setFriction(0.3)
-      .setRestitution(0),
+  world.createCollider(
+    // The top stays where it was, and so does the centre of mass, which is given from the box's centre.
+    RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight - FLOOR_RAISE / 2, halfLength)
+      .setTranslation(0, FLOOR_RAISE / 2, 0)
+      .setMassProperties(mass, { x: 0, y: -centerOfMassDrop - FLOOR_RAISE / 2, z: 0 }, inertia, IDENTITY)
+      .setFriction(BODYWORK_FRICTION)
+      .setRestitution(0)
+      .setCollisionGroups(CAR_GROUPS),
     body,
   );
+  world.createCollider(
+    RAPIER.ColliderDesc.cuboid(halfWidth, halfHeight, halfLength)
+      // The other shape carries all the weight.
+      .setMass(0)
+      .setFriction(BODYWORK_FRICTION)
+      .setRestitution(0)
+      .setCollisionGroups(CAR_AGAINST_BARRIERS_GROUPS),
+    body,
+  );
+  return body;
 }
 
 function restingPose(tuning: VehicleTuning, position: Vec3): VehiclePose {
@@ -214,9 +242,7 @@ function restingPose(tuning: VehicleTuning, position: Vec3): VehiclePose {
  * body and each wheel is a ray with a spring, which keeps the car stable at speed and over jumps.
  */
 export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3): Vehicle {
-  const chassisCollider = createChassis(world, tuning, spawn);
-  const chassis = chassisCollider.parent();
-  if (!chassis) throw new Error("The chassis collider was created without a rigid body");
+  const chassis = createChassis(world, tuning, spawn);
   const controller = world.createVehicleController(chassis);
   controller.indexUpAxis = 1;
   controller.setIndexForwardAxis = 2;
@@ -232,27 +258,32 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   // The suspension rays start inside the chassis box and must not hit it.
   const ignoreOwnChassis = (collider: RAPIER.Collider): boolean => collider.parent()?.handle !== chassis.handle;
 
+  /** Calls `visit` for every surface the bodywork touches, with its normal, which points toward the car. */
+  const forEachTouch = (visit: (towardsCar: Vec3) => void): void => {
+    for (let index = 0; index < chassis.numColliders(); index++) {
+      const shape = chassis.collider(index);
+      world.contactPairsWith(shape, (other) => {
+        world.contactPair(shape, other, (manifold, flipped) => {
+          // The normal points away from the first collider of the pair, which is the chassis unless flipped.
+          if (manifold.numContacts() > 0) visit(scale(manifold.normal(), flipped ? 1 : -1));
+        });
+      });
+    }
+  };
+
   /** True when the bodywork itself rests on something: a car on its roof is not flying. */
   const bodyworkTouching = (): boolean => {
     let touching = false;
-    world.contactPairsWith(chassisCollider, (other) => {
-      world.contactPair(chassisCollider, other, (manifold) => {
-        if (manifold.numContacts() > 0) touching = true;
-      });
-    });
+    forEachTouch(() => (touching = true));
     return touching;
   };
 
   /** True when the bodywork leans on a wall that stands in the way of a push in this direction. */
   const wallAgainst = (direction: Vec3): boolean => {
     let against = false;
-    world.contactPairsWith(chassisCollider, (other) => {
-      world.contactPair(chassisCollider, other, (manifold, flipped) => {
-        // The normal points away from the first collider of the pair, which is the chassis unless flipped.
-        const towardsCar = scale(manifold.normal(), flipped ? 1 : -1);
-        const isWall = Math.abs(towardsCar.y) < WALL_NORMAL;
-        if (isWall && manifold.numContacts() > 0 && dot(towardsCar, direction) < -FACING) against = true;
-      });
+    forEachTouch((towardsCar) => {
+      const isWall = Math.abs(towardsCar.y) < WALL_NORMAL;
+      if (isWall && dot(towardsCar, direction) < -FACING) against = true;
     });
     return against;
   };

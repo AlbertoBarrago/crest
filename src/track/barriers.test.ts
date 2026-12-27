@@ -12,6 +12,8 @@ import type { Barrier } from "./trackside";
 const RIDE_HEIGHT = 0.62;
 /** Room between the car and the line of the barrier when it sets off, metres: clear of tyres in front of a rail. */
 const ROOM = 1.6;
+/** From the line of the barrier to a car on the road: room for the bank and the kerb to upset it on the way. */
+const ON_THE_ROAD = 9;
 const { halfWidth, halfLength } = DEFAULT_TUNING.chassis;
 const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 
@@ -36,7 +38,8 @@ const LEAVE_TICK = 120;
 /** What the driver does, tick by tick. `into` is the steering towards the barrier. */
 type Driver = (tick: number, into: number) => Partial<DriveInput>;
 interface CrashOptions {
-  where?: "along" | "beginning";
+  /** Beside the barrier, on the road well away from it, or before its beginning. */
+  where?: "along" | "road" | "beginning";
   driver?: Driver;
   ticks?: number;
 }
@@ -54,7 +57,7 @@ function crash(kind: "guardrails" | "walls" | "tyres", speeds: number[], angles:
     kind === "tyres" ? level.trackside.tyres.map(({ side, stacks }) => ({ side, points: stacks })) : level.trackside[kind];
   const impacts: Impact[] = [];
   for (const { side, points } of barriers) {
-    for (const share of where === "along" ? [0.3, 0.5, 0.7] : [0]) {
+    for (const share of where === "beginning" ? [0] : [0.3, 0.5, 0.7]) {
       const target = points[Math.floor(points.length * share)];
       if (!target) throw new Error("A barrier without points");
       for (const speed of speeds) {
@@ -63,7 +66,7 @@ function crash(kind: "guardrails" | "walls" | "tyres", speeds: number[], angles:
           const yaw = target.heading + side * radians(angle);
           const out = ROOM + halfWidth * Math.cos(radians(angle)) + halfLength * Math.sin(radians(angle));
           // For the beginning: far enough back to be clear of it, and on the outer half of the car.
-          const [across, back] = where === "along" ? [out, 0] : [0.6, 14];
+          const [across, back] = where === "beginning" ? [0.6, 14] : [where === "road" ? ON_THE_ROAD : out, 0];
           const x = target.x + target.toRoad.x * across - Math.sin(target.heading) * back;
           const z = target.z + target.toRoad.z * across - Math.cos(target.heading) * back;
           const hit = world.castRay(new RAPIER.Ray({ x, y: 60, z }, { x: 0, y: -1, z: 0 }), 120, true);
@@ -115,6 +118,19 @@ const rolled = ({ uprightness }: Impact): boolean => uprightness < 0.2;
 
 /** Hundreds of crashes per test: seconds of work, and more on a busy machine. */
 const TIMEOUT_MS = 30_000;
+
+describe("a car that leaves the road at speed", { timeout: TIMEOUT_MS }, () => {
+  it("is seldom rolled over by the barrier it runs into, with the throttle down or braking", () => {
+    const flatOut: Driver = () => ({ throttle: 1 });
+    const saving: Driver = (tick, into) => (tick < 20 ? { throttle: 1 } : { brake: 1, steer: -into });
+    const impacts = (["guardrails", "walls", "tyres"] as const).flatMap((kind) => [
+      ...crash(kind, [50], [15, 35, 70], { where: "road", driver: flatOut, ticks: 150 }),
+      ...crash(kind, [50, 58], [15, 35, 70], { where: "road", driver: saving, ticks: 150 }),
+    ]);
+    expect(impacts.length).toBeGreaterThan(200);
+    expect(impacts.filter(rolled).length).toBeLessThan(impacts.length * 0.04);
+  });
+});
 
 describe.each(["guardrails", "walls", "tyres"] as const)("%s", { timeout: TIMEOUT_MS }, (kind) => {
   it("let no car through, at any speed and angle, and rarely roll one over", () => {
