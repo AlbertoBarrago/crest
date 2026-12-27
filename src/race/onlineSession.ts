@@ -18,6 +18,12 @@ import { COOL_DOWN_PACE, FALLEN, PLAYER_COLOR, RACE_LAPS, type RaceSession, type
 const ROOM_COLORS = [0x1f5fbf, 0xe0a100, 0x1c8c4e, 0xd8dde2, 0x7a35b0, 0x17a2a2] as const;
 export const roomColor = (car: number, mine: boolean): number => (mine ? PLAYER_COLOR : (ROOM_COLORS[car] ?? 0x808080));
 
+/** A car not heard of for this long can be driven through, and then is not there at all, seconds. */
+const GHOST_SECONDS = 0.6;
+const AWAY_SECONDS = 3;
+/** It becomes solid again only when it is not on top of the player's, metres. */
+const SOLID_DISTANCE = 6;
+
 /** What a race needs of the room it is run in. */
 export type RaceRoom = Pick<RoomClient, "car" | "players" | "now" | "remote" | "finished" | "report" | "finish">;
 
@@ -66,14 +72,28 @@ export function createOnlineSession(
   const left = line.map(() => false);
   const progress: (number | null)[] = line.map(() => null);
   let time = room.now();
+  /** When each car was last heard of. */
+  const heard = line.map(() => time);
+  const solid = line.map(() => true);
   let ticks = 0;
   /** Since the first light came on, seconds: the race's own time is made to follow the room's. */
   let sinceLights = 0;
   let told = false;
 
   const poses = (): Vehicle["currentPose"][] => racers.map(({ vehicle }) => vehicle.currentPose);
+  const isAway = (index: number): boolean =>
+    index !== player && (left[index] === true || time - (heard[index] ?? 0) > AWAY_SECONDS);
+  const distance = (index: number): number => {
+    const [a, b] = [racers[index]?.vehicle.currentPose.position, playerCar.currentPose.position];
+    return a ? Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) : Infinity;
+  };
   const recover = (): void => {
-    const station = placing.clearStation(player, race.cars, poses());
+    const present = line.flatMap((_, index) => (isAway(index) ? [] : [index]));
+    const station = placing.clearStation(
+      present.indexOf(player),
+      race.cars.filter((_, index) => present.includes(index)),
+      poses().filter((_, index) => present.includes(index)),
+    );
     const { position, heading } = placing.onLine(station);
     playerCar.place(position, heading);
     driver.reset(station);
@@ -94,13 +114,19 @@ export function createOnlineSession(
     player,
     online: true,
     hasLeft: (index) => left[index] ?? false,
+    isAway,
     applyInput(input, stepSeconds) {
       time = nextTick(room.now(), stepSeconds);
       removeThoseGone();
       remotes.forEach((remote, index) => {
         const car = line[index]?.car;
         if (!remote || left[index] || car === undefined) return;
-        const report = room.remote(car).advance(time, stepSeconds);
+        const news = room.remote(car);
+        const report = news.advance(time, stepSeconds);
+        heard[index] = Math.max(heard[index] ?? 0, news.latest ?? 0);
+        const lost = time - (heard[index] ?? 0) > GHOST_SECONDS;
+        solid[index] = !lost && (solid[index] === true || distance(index) > SOLID_DISTANCE);
+        remote.setSolid(solid[index]);
         progress[index] = report?.progress ?? null;
         remote.drive(report?.pose ?? remote.currentPose, stepSeconds);
       });
@@ -108,10 +134,10 @@ export function createOnlineSession(
       if (!race.started) playerCar.applyInput({ ...NEUTRAL_INPUT, handbrake: true }, stepSeconds);
       else if (race.cars[player]?.finished === null) playerCar.applyInput(input, stepSeconds);
       else {
-        const others = poses().filter((_, index) => index !== player && !left[index]);
+        const others = poses().filter((_, index) => index !== player && solid[index] && !left[index]);
         playerCar.applyInput(driver.drive(playerCar.currentPose, others, stepSeconds), stepSeconds);
       }
-      foreseeCrashes(racers.flatMap(({ vehicle }, index) => (left[index] ? [] : [vehicle])), stepSeconds);
+      foreseeCrashes(racers.flatMap(({ vehicle }, index) => (left[index] || !solid[index] ? [] : [vehicle])), stepSeconds);
     },
     afterStep() {
       playerCar.capturePose();

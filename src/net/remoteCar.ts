@@ -15,6 +15,8 @@ export interface CarReport {
  * and of two players side by side each would see themselves ahead.
  */
 export interface RemoteCar {
+  /** Room time of the latest report, or null before the first. */
+  readonly latest: number | null;
   /** Takes a report that has just arrived, in any order. `now` is the time it arrives at. */
   add(report: CarReport, now: number): void;
   /** The car at `time`, or null before the first report. Call once per tick, with the tick's length. */
@@ -121,6 +123,9 @@ export function createRemoteCar(): RemoteCar {
   };
 
   return {
+    get latest() {
+      return reports.at(-1)?.time ?? null;
+    },
     add(report, now) {
       if (report.time > now + MAX_AHEAD) return;
       const after = lastBy(report.time);

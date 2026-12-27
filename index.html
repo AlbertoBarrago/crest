@@ -265,7 +265,7 @@
       }
       #mode .choices {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
         gap: 14px;
         margin-bottom: 18px;
       }
@@ -285,6 +285,81 @@
       }
       #mode label {
         font-size: 14px;
+      }
+      #lobby {
+        box-sizing: border-box;
+        width: min(460px, calc(100vw - 32px));
+        padding: 22px 26px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        background: rgba(16, 20, 26, 0.92);
+        color: #f2f4f7;
+        font: inherit;
+        font-size: 14px;
+      }
+      #lobby::backdrop {
+        background: rgba(6, 8, 12, 0.35);
+      }
+      #lobby h2 {
+        margin: 0;
+        font-size: 24px;
+      }
+      #lobby p {
+        margin: 8px 0 16px;
+        opacity: 0.8;
+      }
+      #lobby form label {
+        display: grid;
+        gap: 6px;
+        margin-bottom: 16px;
+      }
+      #lobby input {
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        padding: 7px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        background: #1c222b;
+        color: inherit;
+        font: inherit;
+      }
+      #lobby .share {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+      }
+      #lobby ul {
+        margin: 16px 0;
+        padding: 0;
+        list-style: none;
+      }
+      #lobby li {
+        display: grid;
+        grid-template-columns: 14px 1fr auto;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 0;
+      }
+      #lobby li i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+      }
+      #lobby li span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #lobby li.ready span:last-child {
+        color: #6ee08a;
+      }
+      #lobby [hidden] {
+        display: none;
+      }
+      #lobby button:disabled,
+      #settings button:disabled {
+        cursor: default;
+        opacity: 0.45;
       }
       #settings {
         min-width: 340px;
@@ -331,6 +406,7 @@
       }
       #mode select,
       #mode button,
+      #lobby button,
       #race-results button,
       #replay button,
       #settings select,
@@ -354,18 +430,21 @@
         background-size: 11px;
       }
       #mode button,
+      #lobby button,
       #race-results button,
       #replay button,
       #settings button {
         cursor: pointer;
       }
       #mode button:hover,
+      #lobby button:hover:enabled,
       #race-results button:hover,
       #replay button:hover,
       #settings button:hover {
         background: #2a323e;
       }
       #mode :focus-visible,
+      #lobby :focus-visible,
       #race-results :focus-visible,
       #replay :focus-visible,
       #settings :focus-visible {
@@ -373,6 +452,7 @@
         outline-offset: 2px;
       }
       #race-results .actions,
+      #lobby .actions,
       #settings .actions {
         display: flex;
         flex-wrap: wrap;

@@ -1,10 +1,10 @@
 import { formatLapTime } from "../race/lapTimer";
 import { START_LIGHTS } from "../race/race";
-import type { RaceSession } from "../race/raceSession";
+import type { RaceSession, RacingCar } from "../race/raceSession";
 
 export interface RaceHud {
   /** Shows the state of a race. `null` hides everything. */
-  update(session: RaceSession | null): void;
+  update(session: RaceSession<RacingCar> | null): void;
 }
 
 export interface RaceHudEvents {
@@ -17,8 +17,8 @@ export interface RaceHudEvents {
 const GO_SECONDS = 1.2;
 
 /** Time behind the winner, or their race time for the winner. A car still racing has neither yet. */
-function resultText(finished: number | null, winner: number | null): string {
-  if (finished === null || winner === null) return "still racing";
+function resultText(finished: number | null, winner: number | null, hasLeft: boolean): string {
+  if (finished === null || winner === null) return hasLeft ? "left" : "still racing";
   return finished === winner ? formatLapTime(finished) : `+${(finished - winner).toFixed(3)}`;
 }
 
@@ -60,10 +60,10 @@ export function createRaceHud(document: Document, events: RaceHudEvents): RaceHu
   };
   /** What the list shows, to rebuild it only when it changes. */
   let listed = "";
-  const fillList = (session: RaceSession): void => {
+  const fillList = (session: RaceSession<RacingCar>): void => {
     const { race, racers, player } = session;
     const winner = race.cars[race.order[0] ?? 0]?.finished ?? null;
-    const rows = race.order.map((index) => ({ index, time: resultText(race.cars[index]?.finished ?? null, winner) }));
+    const rows = race.order.map((index) => ({ index, time: resultText(race.cars[index]?.finished ?? null, winner, session.hasLeft(index)) }));
     const key = JSON.stringify(rows);
     if (key === listed) return;
     listed = key;

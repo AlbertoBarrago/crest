@@ -5,10 +5,12 @@ import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createTuningPanel } from "./debug/tuningPanel";
 import { ARENA_LEVEL, createCircuitLevel, type Level } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
+import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, saveBestLap } from "./race/bestLapStore";
 import { createGhost, type Ghost } from "./race/ghost";
 import { createLapTimer, type LapTimer } from "./race/lapTimer";
-import { createRaceSession, type RaceSession } from "./race/raceSession";
+import { createOnlineSession } from "./race/onlineSession";
+import { createRaceSession, type RaceSession, type RacingCar } from "./race/raceSession";
 import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
@@ -22,6 +24,7 @@ import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
+import { createLobbyScreen, invitedRoom, type LobbyScreen } from "./render/lobbyScreen";
 import { createMinimap, type MapCar } from "./render/minimap";
 import { createModeMenu } from "./render/modeMenu";
 import { createOpponentsView, type DrawnOpponent } from "./render/opponentsView";
@@ -35,7 +38,7 @@ import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 declare global {
   interface Window {
     /** Development-only handle for inspecting the simulation from the console or from browser tests. */
-    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null; ghost: Ghost | null; readonly session: RaceSession | null; replay: ReplayScreen | null };
+    __crest?: { vehicle: Vehicle; lapTimer: LapTimer | null; ghost: Ghost | null; readonly session: RaceSession<RacingCar> | null; replay: ReplayScreen | null; lobby: LobbyScreen | null };
   }
 }
 
@@ -126,23 +129,28 @@ async function start(): Promise<void> {
   applySettings();
   let restartRequested = false;
   /** The race under way, or null when playing time attack. */
-  let session: RaceSession | null = null;
+  let session: RaceSession<RacingCar> | null = null;
   let teleported = true;
   const recording = createRecording();
-  /** Starts what the settings say from the beginning, whatever was being played. */
-  const startOver = (): void => {
+  /** Starts from the beginning, whatever was being played: the race that `createSession` makes, or time attack. */
+  const startSession = (createSession: (() => RaceSession<RacingCar>) | null): void => {
     // A race is one recording. Alone, going back to the grid must not lose the laps driven so far.
-    if (session || settings.mode === "race") recording.clear();
+    if (session || createSession) recording.clear();
     session?.dispose();
     session = null;
     vehicle.reset();
-    if (settings.mode === "race" && level.track) {
-      session = createRaceSession(world, level.track, vehicle, settings.difficulty);
-    }
+    session = createSession?.() ?? null;
     lapTimer?.reset();
     ghost?.reset(vehicle.currentPose);
     teleported = true;
   };
+  /** Starts what the settings say. */
+  const startOver = (): void => {
+    const { track } = level;
+    startSession(settings.mode === "race" && track ? () => createRaceSession(world, track, vehicle, settings.difficulty) : null);
+  };
+  /** In a race with others nothing stops the game: they would go on without this player. */
+  const isLive = (): boolean => session?.online ?? false;
   const mirrorFrame = requireElement<HTMLElement>("#mirror");
   const pausedSign = requireElement<HTMLElement>("#paused");
   /** Paused with the key, as opposed to by the menu. */
@@ -192,19 +200,57 @@ async function start(): Promise<void> {
       restartRequested = true;
     },
     replay: replay ? showReplay : null,
+    allowed: () => {
+      const racing = session?.race.cars[session.player]?.finished === null;
+      return { restart: !isLive(), replay: !(isLive() && racing) };
+    },
     changeMode: () => modeMenu.show(),
   });
   const modeMenu = createModeMenu(document, settings, {
     chosen() {
       saveSettings(settings);
+      lobby?.leave();
       restartRequested = true;
     },
     closed: () => unlockSound(),
+    online: level.track && ROOMS_URL ? () => lobby?.show() : null,
   });
+  const lobby = level.track && ROOMS_URL
+    ? createLobbyScreen(document, ROOMS_URL, {
+        started(room, players, at) {
+          const { track } = level;
+          if (!track) return;
+          // Whatever this player was looking at, the others are on the grid.
+          replay?.close();
+          menu.close();
+          modeMenu.close();
+          setPaused(false);
+          restartRequested = false;
+          input.consumeReset();
+          startSession(() => createOnlineSession(world, track, vehicle, room, players, at));
+          unlockSound();
+        },
+        left(reason) {
+          if (!isLive()) return;
+          replay?.close();
+          startOver();
+          setPaused(false);
+          sound.pause();
+          // Left from the lobby, there is something to choose. Left by choosing, it has been done.
+          if (reason === "left" && lobby?.open) modeMenu.show();
+        },
+        dismissed() {
+          if (!modeMenu.open) modeMenu.show();
+        },
+      })
+    : null;
   const raceHud = createRaceHud(document, {
     again() {
       setPaused(false);
-      restartRequested = true;
+      if (isLive()) {
+        sound.pause();
+        lobby?.show();
+      } else restartRequested = true;
     },
     replay: showReplay,
     changeMode() {
@@ -216,7 +262,10 @@ async function start(): Promise<void> {
   window.addEventListener("resize", syncSize);
   // Audio may only start from a user gesture: the first key or click does it.
   // Not while the game stands still, or the engine would drone on at its last note.
-  const halted = (): boolean => menu.open || modeMenu.open || (replay?.open ? replay.paused : paused);
+  const halted = (): boolean => {
+    if (replay?.open) return replay.paused;
+    return lobby?.open || (!isLive() && (menu.open || modeMenu.open || paused));
+  };
   const unlockSound = (): void => {
     if (!halted()) sound.unlock();
   };
@@ -228,7 +277,7 @@ async function start(): Promise<void> {
     saveSettings(settings);
   };
   const togglePause = (): void => {
-    if (modeMenu.open) return;
+    if (modeMenu.open || lobby?.open || isLive()) return;
     if (menu.open) {
       menu.close();
       return;
@@ -242,7 +291,7 @@ async function start(): Promise<void> {
     const shortcut = shortcutFromKey(event);
     if (shortcut?.kind === "pause") togglePause();
     // In the menu the camera has its own control, and the keys belong to whatever has the focus.
-    else if (shortcut && !menu.open && !modeMenu.open) showFrom(shortcut.kind === "camera" ? shortcut.view : nextCameraView(settings.camera));
+    else if (shortcut && !menu.open && !modeMenu.open && !lobby?.open) showFrom(shortcut.kind === "camera" ? shortcut.view : nextCameraView(settings.camera));
   });
   window.addEventListener("keydown", unlockSound);
   window.addEventListener("pointerdown", unlockSound);
@@ -256,7 +305,8 @@ async function start(): Promise<void> {
   if (mode) settings.mode = mode;
   startOver();
   // The arena is for tuning the handling: there is nothing to choose there.
-  if (level.track && !mode) modeMenu.show();
+  if (lobby && invitedRoom()) lobby.show();
+  else if (level.track && !mode) modeMenu.show();
 
   const stepper = createFixedStepper(FIXED_STEP_SECONDS, (stepSeconds) => {
     // Sampled first: the gamepad's reset button is only seen while reading.
@@ -299,6 +349,7 @@ async function start(): Promise<void> {
     const frameSeconds = halted() ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
 
+    lobby?.update();
     const replayed = replay?.advance(frameSeconds) ?? null;
     // The game stands still while a replay is watched, and everything below draws the recording.
     const liveAlpha = stepper.advance(replayed ? 0 : frameSeconds);
@@ -334,9 +385,9 @@ async function start(): Promise<void> {
     effects.update(pose, car.group, shownSeconds);
     if (!halted()) sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
-    const drawnOpponents = (session?.racers ?? []).flatMap(({ name, color, vehicle: other }, index): DrawnOpponent[] => {
-      if (index === player) return [];
-      return [{ name, color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
+    const drawnOpponents = (session?.racers ?? []).flatMap(({ color, vehicle: other }, index): DrawnOpponent[] => {
+      if (index === player || (!replayed && session?.isAway(index))) return [];
+      return [{ color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
     });
     opponents.update(drawnOpponents, alpha);
     raceHud.update(session);
@@ -391,6 +442,7 @@ async function start(): Promise<void> {
       lapTimer,
       ghost,
       replay,
+      lobby,
       get session() {
         return session;
       },

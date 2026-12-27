@@ -85,6 +85,13 @@ describe("a race between machines", () => {
       });
       run(0.5);
       expect(done()).toBe(true);
+      // Nobody is left standing on the road once the room has closed the race.
+      let slowest = Infinity;
+      run(8, () => {
+        slowest = Math.min(slowest, ...sessions.map(({ racers, player }) => racers[player]!.vehicle.currentPose.speed));
+        return false;
+      });
+      expect(slowest).toBeGreaterThan(15);
       // Both see each car where it is, bumps and landings included.
       expect(worst).toBeLessThan(2);
       const times = sessions.map(({ race }) => race.cars.map(({ finished }) => finished ?? 0));
@@ -110,6 +117,35 @@ describe("a race between machines", () => {
       run(3);
       expect(session.race.cars[2]!.progress).toBeGreaterThan(before + 20);
       session.dispose();
+    },
+    TIMEOUT_MS,
+  );
+});
+
+describe("a car that is not heard of", () => {
+  it(
+    "is not in the way, and is back when it is heard of again",
+    () => {
+      const { machines, run } = meet([0.95, 0.8]);
+      run(9);
+      const [, ahead] = machines;
+      const behind = machines[0]!.session!;
+      // Its machine stops: no reports, while the room still has it in.
+      const { tick } = ahead!;
+      ahead!.tick = () => undefined;
+      run(2);
+      expect(behind.isAway(1)).toBe(false);
+      let slowest = Infinity;
+      run(8, () => {
+        slowest = Math.min(slowest, behind.racers[0]!.vehicle.currentPose.speed);
+        return false;
+      });
+      expect(behind.isAway(1)).toBe(true);
+      expect(behind.hasLeft(1)).toBe(false);
+      expect(slowest).toBeGreaterThan(10);
+      ahead!.tick = tick;
+      run(1);
+      expect(behind.isAway(1)).toBe(false);
     },
     TIMEOUT_MS,
   );

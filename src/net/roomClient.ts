@@ -3,6 +3,7 @@ import { createRoomClock } from "./clock";
 import { PROTOCOL_VERSION, parseServerMessage, type ClientMessage, type Player, type RefusalReason } from "./messages";
 import { decodePose, encodePose } from "./poseCodec";
 import { createRemoteCar, type RemoteCar } from "./remoteCar";
+import { COOL_DOWN } from "./room";
 
 /** The part of a `WebSocket` that is used, so that the tests can do without one. */
 export interface Connection {
@@ -61,6 +62,8 @@ export function createRoomClient(connection: Connection, name: string, localNow:
   let car: number | null = null;
   let players: readonly Player[] = [];
   let racing = false;
+  /** When the latest race ended, on the machine's own clock. */
+  let endedAt = -Infinity;
   let remotes = new Map<number, RemoteCar>();
   let finishes = new Map<number, number>();
   let burst = 0;
@@ -109,7 +112,8 @@ export function createRoomClient(connection: Connection, name: string, localNow:
     finished: (of) => finishes.get(of) ?? null,
     setReady: (ready) => send({ kind: "ready", ready }),
     report(time, progress, pose) {
-      if (phase === "lobby" && racing && car !== null) connection.send(encodePose({ car, time, progress, pose }));
+      const onTrack = racing || localNow() - endedAt < COOL_DOWN;
+      if (phase === "lobby" && onTrack && car !== null) connection.send(encodePose({ car, time, progress, pose }));
     },
     finish: (seconds) => send({ kind: "finish", seconds }),
     leave: () => close("left"),
@@ -137,6 +141,7 @@ export function createRoomClient(connection: Connection, name: string, localNow:
           close(message.reason);
           return;
         case "players":
+          if (racing && !message.racing) endedAt = localNow();
           ({ players, racing } = message);
           break;
         case "start":

@@ -4,6 +4,8 @@ export interface ModeMenu {
   /** True while the menu is on screen: the game is paused under it. */
   readonly open: boolean;
   show(): void;
+  /** Does nothing when it is not open. */
+  close(): void;
 }
 
 export interface ModeMenuEvents {
@@ -11,6 +13,8 @@ export interface ModeMenuEvents {
   chosen(): void;
   /** The menu went away, with or without a choice. */
   closed(): void;
+  /** The player wants to race with friends. The menu has already closed. Null where that cannot be done. */
+  online: (() => void) | null;
 }
 
 const MODES: { mode: GameMode; name: string; about: string }[] = [
@@ -44,6 +48,20 @@ export function createModeMenu(document: Document, settings: Settings, events: M
     return { mode, button };
   });
 
+  const { online } = events;
+  if (online) {
+    const friends = Object.assign(document.createElement("button"), { type: "button" });
+    friends.append(
+      Object.assign(document.createElement("strong"), { textContent: "Race with friends" }),
+      Object.assign(document.createElement("small"), { textContent: "Up to six players, each on their own computer" }),
+    );
+    friends.addEventListener("click", () => {
+      dialog.close();
+      online();
+    });
+    choices.append(friends);
+  }
+
   const difficulty = document.createElement("select");
   for (const option of DIFFICULTIES) difficulty.add(new Option(DIFFICULTY_LABELS[option], option));
   const label = document.createElement("label");
@@ -57,6 +75,7 @@ export function createModeMenu(document: Document, settings: Settings, events: M
     get open() {
       return dialog.open;
     },
+    close: () => dialog.close(),
     show() {
       difficulty.value = settings.difficulty;
       dialog.showModal();

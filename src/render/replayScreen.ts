@@ -28,6 +28,8 @@ export interface ReplayScreen {
   readonly paused: boolean;
   /** Plays a recording from its highlight, filmed around the car at index `car`. */
   show(recording: Recording, car: number): void;
+  /** Does nothing when it is not open. */
+  close(): void;
   /** Moves on by a frame and says what to draw, or null when no replay is open. */
   advance(frameSeconds: number): ReplayFrame | null;
 }
@@ -180,6 +182,7 @@ export function createReplayScreen(document: Document, track: Track, boards: rea
       refresh();
       play.focus();
     },
+    close,
     advance(frameSeconds) {
       if (!playback) return null;
       const wasPaused = playback.paused;

@@ -31,6 +31,8 @@ export interface Room<Id> {
 }
 
 export const MIN_PLAYERS = 2;
+/** The cars go on for a while after the race, and are still seen by the others for this long, seconds. */
+export const COOL_DOWN = 45;
 /** From everyone being ready to the lights going out: time to load the grid and to see the lights come on. */
 const COUNTDOWN = 6;
 /** Once one has finished the others have this long to do the same, seconds. */
@@ -57,6 +59,7 @@ export function createRoom<Id>(
 ): Room<Id> {
   const seats = new Map<Id, Seat>(restored.seats);
   let startAt = restored.startAt;
+  let endedAt = -Infinity;
   const heard = new Map<Id, number>();
   const counts = new Map<Id, { second: number; messages: number }>();
 
@@ -90,6 +93,7 @@ export function createRoom<Id>(
     const lastCall = startAt + Math.min(LONGEST_RACE, ...times.map((time) => time + LAST_CALL));
     if (times.length < all.length && now < lastCall) return;
     startAt = null;
+    endedAt = now;
     for (const seat of all) seat.ready = false;
     announce();
   };
@@ -160,7 +164,8 @@ export function createRoom<Id>(
       heard.set(from, now);
       const seat = seats.get(from);
       if (typeof message !== "string") {
-        if (!seat || startAt === null || !isPoseMessage(message)) return;
+        const onTrack = startAt !== null || now - endedAt < COOL_DOWN;
+        if (!seat || !onTrack || !isPoseMessage(message)) return;
         new Uint8Array(message)[CAR_BYTE] = seat.car;
         for (const id of seats.keys()) if (id !== from) link.send(id, message);
       } else {
