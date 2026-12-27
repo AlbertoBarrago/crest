@@ -77,7 +77,6 @@ Done so far:
 
 Next:
 
-- A wider road, to race side by side
 - AI opponents
 - Multiplayer
 - Cinematic replay of a lap
