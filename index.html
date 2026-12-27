@@ -130,6 +130,7 @@
         stroke-width: 3px;
       }
       #minimap .player,
+      #minimap .opponent,
       #minimap .ghost {
         stroke: #10141a;
         stroke-width: 1.5px;
@@ -143,6 +144,147 @@
       }
       #minimap .absent {
         display: none;
+      }
+      #race {
+        position: fixed;
+        top: 18px;
+        left: 24px;
+        color: #f2f4f7;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
+      #race-place {
+        font-size: 52px;
+        font-weight: 700;
+        line-height: 1;
+      }
+      #race-lap {
+        margin-top: 6px;
+        font-size: 16px;
+      }
+      #race-lights {
+        position: fixed;
+        top: 27%;
+        left: 50%;
+        display: flex;
+        gap: 12px;
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+      #race-lights span {
+        width: 38px;
+        height: 38px;
+        border: 5px solid #10141a;
+        border-radius: 50%;
+        background: #2a1414;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      }
+      #race-lights span.lit {
+        background: #ff3b30;
+        box-shadow: 0 0 22px #ff3b30;
+      }
+      #race-lights strong {
+        color: #6ee08a;
+        font-size: 64px;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
+      }
+      #race-results {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        box-sizing: border-box;
+        width: min(420px, calc(100vw - 32px));
+        padding: 20px 24px;
+        transform: translate(-50%, -50%);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 10px;
+        background: rgba(16, 20, 26, 0.88);
+        color: #f2f4f7;
+      }
+      #race-results h2 {
+        margin: 0 0 12px;
+        font-size: 24px;
+      }
+      #race-results ol {
+        margin: 0 0 16px;
+        padding: 0;
+        list-style: none;
+        counter-reset: place;
+      }
+      #race-results li {
+        display: grid;
+        grid-template-columns: 2ch 14px 1fr auto;
+        align-items: center;
+        gap: 12px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        font-size: 15px;
+        font-variant-numeric: tabular-nums;
+        counter-increment: place;
+      }
+      #race-results li::before {
+        content: counter(place);
+      }
+      #race-results li.player {
+        background: rgba(255, 209, 102, 0.18);
+        font-weight: 700;
+      }
+      #race-results i {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+      }
+      #race [hidden],
+      #race-lights[hidden],
+      #race-lights [hidden],
+      #race-results[hidden] {
+        display: none;
+      }
+      #mode {
+        box-sizing: border-box;
+        width: min(640px, calc(100vw - 32px));
+        padding: 26px 30px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        background: rgba(16, 20, 26, 0.92);
+        color: #f2f4f7;
+        font: inherit;
+        text-align: center;
+      }
+      #mode::backdrop {
+        background: rgba(6, 8, 12, 0.35);
+      }
+      #mode h1 {
+        margin: 0 0 20px;
+        font-size: 40px;
+        letter-spacing: 0.22em;
+        /* The spacing after the last letter would push the word off centre. */
+        text-indent: 0.22em;
+        text-transform: uppercase;
+      }
+      #mode .choices {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-bottom: 18px;
+      }
+      #mode .choices button {
+        display: grid;
+        align-content: start;
+        gap: 8px;
+        padding: 20px 16px;
+      }
+      #mode strong {
+        font-size: 20px;
+      }
+      #mode small {
+        font-size: 12px;
+        line-height: 1.5;
+        opacity: 0.75;
+      }
+      #mode label {
+        font-size: 14px;
       }
       #settings {
         min-width: 340px;
@@ -187,6 +329,9 @@
         font-size: 11px;
         opacity: 0.6;
       }
+      #mode select,
+      #mode button,
+      #race-results button,
       #settings select,
       #settings button {
         padding: 6px 10px;
@@ -198,6 +343,7 @@
         font-size: 14px;
       }
       /* The browser's own arrow sits against the border and ignores the padding: this one is ours. */
+      #mode select,
       #settings select {
         appearance: none;
         padding-right: 34px;
@@ -206,16 +352,23 @@
         background-position: right 12px center;
         background-size: 11px;
       }
+      #mode button,
+      #race-results button,
       #settings button {
         cursor: pointer;
       }
+      #mode button:hover,
+      #race-results button:hover,
       #settings button:hover {
         background: #2a323e;
       }
+      #mode :focus-visible,
+      #race-results :focus-visible,
       #settings :focus-visible {
         outline: 2px solid #58b7ff;
         outline-offset: 2px;
       }
+      #race-results .actions,
       #settings .actions {
         display: flex;
         gap: 10px;

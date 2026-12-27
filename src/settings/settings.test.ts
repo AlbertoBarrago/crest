@@ -7,7 +7,16 @@ describe("parseSettings", () => {
   });
 
   it("keeps a complete set of valid settings as it is", () => {
-    const chosen = { racingLine: "braking", ghost: false, volume: 0.2, graphics: "low", camera: "onboard", steering: "sharp" };
+    const chosen = {
+      mode: "race",
+      difficulty: "hard",
+      racingLine: "braking",
+      ghost: false,
+      volume: 0.2,
+      graphics: "low",
+      camera: "onboard",
+      steering: "sharp",
+    };
     expect(parseSettings(chosen)).toEqual(chosen);
   });
 

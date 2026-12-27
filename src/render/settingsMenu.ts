@@ -21,6 +21,8 @@ export interface SettingsMenuEvents {
   closed(): void;
   /** The player asked to go back to the start line. */
   restart(): void;
+  /** The player asked to play something else. The menu has already closed. */
+  changeMode(): void;
 }
 
 const CAMERA_LABELS: Record<CameraView, string> = {
@@ -150,22 +152,27 @@ export function createSettingsMenu(document: Document, settings: Settings, event
 
   const resume = Object.assign(document.createElement("button"), { type: "button", textContent: "Resume" });
   resume.addEventListener("click", () => dialog.close());
-  const restart = Object.assign(document.createElement("button"), { type: "button", textContent: "Restart from the line" });
+  const restart = Object.assign(document.createElement("button"), { type: "button", textContent: "Restart" });
   restart.addEventListener("click", () => {
     events.restart();
     dialog.close();
   });
   const actions = document.createElement("div");
   actions.className = "actions";
-  actions.append(resume, restart);
+  const changeMode = Object.assign(document.createElement("button"), { type: "button", textContent: "Change mode" });
+  changeMode.addEventListener("click", () => {
+    dialog.close();
+    events.changeMode();
+  });
+  actions.append(resume, restart, changeMode);
 
   dialog.append(title, game, driving, actions);
   document.body.append(dialog);
 
   dialog.addEventListener("close", () => events.closed());
   document.addEventListener("keydown", (event) => {
-    // While it is open the dialog handles Escape itself, by closing.
-    if (event.code !== "Escape" || dialog.open) return;
+    // While a dialog is open, this one or another, it handles Escape itself, by closing.
+    if (event.code !== "Escape" || document.querySelector("dialog[open]")) return;
     event.preventDefault();
     // The camera also changes from the keyboard, with the menu closed.
     camera.value = settings.camera;

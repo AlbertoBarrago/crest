@@ -6,8 +6,15 @@ export type CameraView = "chase" | "high" | "onboard";
 /** How fast the front wheels follow the keys or the stick. */
 export type SteeringResponse = "smooth" | "normal" | "sharp";
 
+/** Alone against the clock, or against opponents. */
+export type GameMode = "timeAttack" | "race";
+export type Difficulty = "easy" | "normal" | "hard";
+
 /** What the player chooses in the options menu. Plain data: the game reads it, the menu edits it. */
 export interface Settings {
+  /** What was played last: the one offered first at the start. */
+  mode: GameMode;
+  difficulty: Difficulty;
   racingLine: RacingLineMode;
   ghost: boolean;
   /** 0 to 1. */
@@ -18,6 +25,8 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  mode: "timeAttack",
+  difficulty: "normal",
   racingLine: "full",
   ghost: true,
   volume: 0.5,
@@ -26,6 +35,8 @@ export const DEFAULT_SETTINGS: Settings = {
   steering: "normal",
 };
 
+export const GAME_MODES: readonly GameMode[] = ["timeAttack", "race"];
+export const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 export const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "braking", "full"];
 export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["high", "low"];
 export const CAMERA_VIEWS: readonly CameraView[] = ["chase", "high", "onboard"];
@@ -46,6 +57,8 @@ export function parseSettings(stored: unknown): Settings {
   const fields: Record<string, unknown> = typeof stored === "object" && stored !== null ? { ...stored } : {};
   const volume = fields.volume;
   return {
+    mode: oneOf(GAME_MODES, fields.mode, DEFAULT_SETTINGS.mode),
+    difficulty: oneOf(DIFFICULTIES, fields.difficulty, DEFAULT_SETTINGS.difficulty),
     racingLine: oneOf(RACING_LINE_MODES, fields.racingLine, DEFAULT_SETTINGS.racingLine),
     ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
     volume: typeof volume === "number" && Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_SETTINGS.volume,

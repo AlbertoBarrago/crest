@@ -159,3 +159,20 @@ describe("looking back", () => {
     expect(input.lookingBack()).toBe(true);
   });
 });
+
+describe("keys pressed in a menu", () => {
+  it("do not drive, and still work the menu", () => {
+    const page = Object.assign(new EventTarget(), { navigator: { getGamepads: () => [] } });
+    const input = createInputSource(page as unknown as Window);
+    const press = (inDialog: boolean): Event => {
+      const event = Object.assign(new Event("keydown", { cancelable: true }), { code: "Space", repeat: false });
+      Object.defineProperty(event, "target", { value: { closest: () => (inDialog ? {} : null) } });
+      page.dispatchEvent(event);
+      return event;
+    };
+    expect(press(true).defaultPrevented).toBe(false);
+    expect(input.read()).toEqual(NEUTRAL_INPUT);
+    expect(press(false).defaultPrevented).toBe(true);
+    expect(input.read().handbrake).toBe(true);
+  });
+});

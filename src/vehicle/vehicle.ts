@@ -1,7 +1,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import type { DriveInput } from "../core/input";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
-import { CAR_AGAINST_BARRIERS_GROUPS, CAR_GROUPS, WHEEL_RAY_GROUPS } from "../physics/world";
+import { CAR_AGAINST_OBSTACLES_GROUPS, CAR_GROUPS, WHEEL_RAY_GROUPS } from "../physics/world";
 import { stepBoost } from "./boost";
 import { EXIT_SPEED_FACTOR, NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
 import { createEngineState, stepEngine } from "./engine";
@@ -59,6 +59,16 @@ export interface Vehicle {
   capturePose(): void;
   /** Puts the car back on its wheels at the spawn point. */
   reset(): void;
+  /** Puts the car on its wheels somewhere else, at a standstill. `heading` is in radians from +Z toward +X. */
+  place(position: Vec3, heading: number): void;
+  /**
+   * Whether a crash into something that moves is a few ticks away. The physics then looks for the
+   * contact ahead of time instead of finding the two bodies already inside each other. Not to be
+   * left on: looking ahead, the floor of the car catches on kerbs and road edges.
+   */
+  expectCrash(expected: boolean): void;
+  /** Takes the car out of the world. It must not be used afterwards. */
+  dispose(): void;
   /** Pose at the previous and at the latest tick, for render interpolation. */
   readonly previousPose: VehiclePose;
   readonly currentPose: VehiclePose;
@@ -165,11 +175,13 @@ const scale = (v: Vec3, factor: number): Vec3 => ({ x: v.x * factor, y: v.y * fa
 
 /** Friction of the bodywork, low so that it slides along what it touches. */
 const BODYWORK_FRICTION = 0.3;
+/** How far ahead contacts are looked for when a crash is expected, metres: more than a tick at any speed. */
+const CRASH_FORESIGHT = 3;
 
 /**
- * The body of the car, with two shapes. The ground and other things meet a box with a raised floor.
- * The barriers meet the whole box: they push the car below its centre of mass too, and without that
- * a hard crash into one rolls it over.
+ * The body of the car, with two shapes. What the car drives on meets a box with a raised floor.
+ * Barriers and other cars meet the whole box: a barrier pushes the car below its centre of mass
+ * too, and without that a hard crash into one rolls it over.
  */
 function createChassis(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3): RAPIER.RigidBody {
   const { mass, halfWidth, halfHeight, halfLength, centerOfMassDrop } = tuning.chassis;
@@ -204,7 +216,7 @@ function createChassis(world: RAPIER.World, tuning: VehicleTuning, spawn: Vec3):
       .setMass(0)
       .setFriction(BODYWORK_FRICTION)
       .setRestitution(0)
-      .setCollisionGroups(CAR_AGAINST_BARRIERS_GROUPS),
+      .setCollisionGroups(CAR_AGAINST_OBSTACLES_GROUPS),
     body,
   );
   return body;
@@ -254,9 +266,6 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   for (const mount of wheelMounts(tuning)) {
     controller.addWheel(mount, suspensionDirection, axle, tuning.suspension.restLength, tuning.wheels.radius);
   }
-
-  // The suspension rays start inside the chassis box and must not hit it.
-  const ignoreOwnChassis = (collider: RAPIER.Collider): boolean => collider.parent()?.handle !== chassis.handle;
 
   /** Calls `visit` for every surface the bodywork touches, with its normal, which points toward the car. */
   const forEachTouch = (visit: (towardsCar: Vec3) => void): void => {
@@ -619,6 +628,41 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     };
   };
 
+  const place = (position: Vec3, heading: number): void => {
+    const rotation = { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
+    chassis.setTranslation(position, true);
+    chassis.setRotation(rotation, true);
+    chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    steerAngle = 0;
+    engine = createEngineState(tuning.engine);
+    rpm = tuning.engine.idleRpm;
+    boostCharge = tuning.boost.startCharge;
+    boosting = false;
+    gear = 1;
+    throttleApplied = 0;
+    brakingApplied = 0;
+    brakingToStop = false;
+    drift = NO_DRIFT;
+    driftAngle = 0;
+    cleanLandingPending = false;
+    // Forget the motion before the teleport, so it is not read as a fall, a landing or a jolt.
+    forwardSpeed = 0;
+    verticalSpeed = 0;
+    airborne = false;
+    airSeconds = 0;
+    longAccel = 0;
+    latAccel = 0;
+    lateralSpeed = 0;
+    wheelsInContact = 0;
+    for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, 0);
+    // The controller still holds wheel contacts from the old position until its next update, so
+    // the pose is rebuilt at rest instead of read back. Both poses jump together, otherwise the
+    // renderer would sweep the car across the arena. Landings are a running count and survive.
+    currentPose = { ...restingPose(tuning, position), rotation, landings, landingImpact };
+    previousPose = currentPose;
+  };
+
   return {
     applyInput(input, stepSeconds) {
       const { brakePedal, reversing } = readPedals(input);
@@ -631,44 +675,22 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       applyAirControl(input, stepSeconds);
       applyRollAssist(stepSeconds);
       applyAero(stepSeconds);
-      controller.updateVehicle(stepSeconds, undefined, WHEEL_RAY_GROUPS, ignoreOwnChassis);
+      controller.updateVehicle(stepSeconds, undefined, WHEEL_RAY_GROUPS);
     },
     capturePose() {
       previousPose = currentPose;
       currentPose = readPose();
     },
     reset() {
-      chassis.setTranslation(spawn, true);
-      chassis.setRotation(IDENTITY, true);
-      chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
-      chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
-      steerAngle = 0;
-      engine = createEngineState(tuning.engine);
-      rpm = tuning.engine.idleRpm;
-      boostCharge = tuning.boost.startCharge;
-      boosting = false;
-      gear = 1;
-      throttleApplied = 0;
-      brakingApplied = 0;
-      brakingToStop = false;
-      drift = NO_DRIFT;
-      driftAngle = 0;
-      cleanLandingPending = false;
-      // Forget the motion before the teleport, so it is not read as a fall, a landing or a jolt.
-      forwardSpeed = 0;
-      verticalSpeed = 0;
-      airborne = false;
-      airSeconds = 0;
-      longAccel = 0;
-      latAccel = 0;
-      lateralSpeed = 0;
-      wheelsInContact = 0;
-      for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, 0);
-      // The controller still holds wheel contacts from the old position until its next update, so
-      // the pose is rebuilt at rest instead of read back. Both poses jump together, otherwise the
-      // renderer would sweep the car across the arena. Landings are a running count and survive.
-      currentPose = { ...restingPose(tuning, spawn), landings, landingImpact };
-      previousPose = currentPose;
+      place(spawn, 0);
+    },
+    place,
+    expectCrash(expected) {
+      chassis.setSoftCcdPrediction(expected ? CRASH_FORESIGHT : 0);
+    },
+    dispose() {
+      world.removeVehicleController(controller);
+      world.removeRigidBody(chassis);
     },
     get previousPose() {
       return previousPose;

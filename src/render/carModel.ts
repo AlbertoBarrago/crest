@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { PLAYER_COLOR } from "../race/raceSession";
 import type { VehicleTuning } from "../vehicle/tuning";
 import { staticSuspensionLength } from "../vehicle/vehicle";
 import type { CarParts, CarWheel } from "./carBody";
@@ -22,7 +23,7 @@ const ARCH_CLEARANCE = 0.045;
 
 const BODY_MATERIAL = "car_body";
 
-const PAINT_COLOR = 0xa80f18;
+const PAINT_MATERIAL = "clearcoat";
 
 function requireNode(root: THREE.Object3D, name: string): THREE.Object3D {
   const node = root.getObjectByName(name);
@@ -31,14 +32,14 @@ function requireNode(root: THREE.Object3D, name: string): THREE.Object3D {
 }
 
 /**
- * Loads the car model once and returns a factory of cars built from it, so that the player's car
- * and the ghost share geometry and textures.
+ * Loads the car model once and returns a factory of cars built from it, so that all of them share
+ * geometry and textures. A car is red unless given a paint, as 0xrrggbb.
  *
  * The model is fitted to the simulated car by its wheels, not by its bounding box: scaled so that
  * the wheelbases match, turned so that its front axle is ahead of its rear one, and placed so
  * that its wheels sit where the simulated ones rest.
  */
-export async function loadCarModel(tuning: VehicleTuning): Promise<() => CarParts> {
+export async function loadCarModel(tuning: VehicleTuning): Promise<(paint?: number) => CarParts> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene: model } = await loader.loadAsync(MODEL_URL);
   requireNode(model, BAKED_SHADOW_NODE).removeFromParent();
@@ -75,8 +76,9 @@ export async function loadCarModel(tuning: VehicleTuning): Promise<() => CarPart
   }
   restyle(template);
 
-  return () => {
+  return (paint) => {
     const car = template.clone(true);
+    if (paint !== undefined) repaint(car, paint);
     car.updateMatrixWorld(true);
     const body = new THREE.Group();
     const root = new THREE.Group().add(body);
@@ -109,8 +111,8 @@ function restyle(car: THREE.Object3D): void {
     part.castShadow = true;
     const material: unknown = part.material;
     if (!(material instanceof THREE.MeshPhysicalMaterial)) return;
-    if (material.name === "clearcoat") {
-      material.color.set(PAINT_COLOR);
+    if (material.name === PAINT_MATERIAL) {
+      material.color.set(PLAYER_COLOR);
       material.metalness = 0.55;
       material.roughness = 0.4;
       material.clearcoat = 1;
@@ -123,6 +125,21 @@ function restyle(car: THREE.Object3D): void {
       material.roughness = 0.05;
       part.castShadow = false;
     }
+  });
+}
+
+/** Gives one car a paint of its own. The others keep the shared material. */
+function repaint(car: THREE.Object3D, paint: number): void {
+  let own: THREE.MeshPhysicalMaterial | null = null;
+  car.traverse((part) => {
+    if (!(part instanceof THREE.Mesh)) return;
+    const material: unknown = part.material;
+    if (!(material instanceof THREE.MeshPhysicalMaterial) || material.name !== PAINT_MATERIAL) return;
+    if (!own) {
+      own = material.clone();
+      own.color.set(paint);
+    }
+    part.material = own;
   });
 }
 
