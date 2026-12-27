@@ -60,8 +60,10 @@ export function createPlayback(ticks: readonly RecordedTick[], startTick: number
       const after = ticks[tickNow() + 1] ?? before;
       return after.map((current, index) => {
         const previous = before[index];
-        // Drawn between the two places, a car put back on the road would fly there.
-        return { previous: previous && !isTeleport(previous.position, current.position) ? previous : current, current };
+        if (!previous) return { previous: current, current };
+        // Drawn between the two places, a car put back on the road would fly there: it waits at the
+        // old one, and is at the new one from the next tick, when the picture changes too.
+        return { previous, current: isTeleport(previous.position, current.position) ? previous : current };
       });
     },
     get paused() {

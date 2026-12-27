@@ -107,8 +107,10 @@ describe("playback", () => {
   });
 
   it("does not sweep a car that was put somewhere else", () => {
-    const playback = createPlayback([[ahead(0)], [ahead(200)]], 0);
+    const playback = createPlayback([[ahead(0)], [ahead(200)], [ahead(201)]], 0);
     playback.advance(FIXED_STEP_SECONDS / 2);
+    expect(playback.cars[0]?.current.position.z).toBe(0);
+    playback.advance(FIXED_STEP_SECONDS);
     expect(playback.cars[0]?.previous.position.z).toBe(200);
   });
 

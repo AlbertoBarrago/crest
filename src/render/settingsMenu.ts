@@ -184,7 +184,8 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   dialog.addEventListener("close", () => events.closed());
   document.addEventListener("keydown", (event) => {
     // While a dialog is open, this one or another, it handles Escape itself, by closing.
-    if (event.code !== "Escape" || document.querySelector("dialog[open]")) return;
+    // A key still held is the end of what it did last, such as leaving a replay.
+    if (event.code !== "Escape" || event.repeat || document.querySelector("dialog[open]")) return;
     event.preventDefault();
     // The camera also changes from the keyboard, with the menu closed.
     camera.value = settings.camera;
