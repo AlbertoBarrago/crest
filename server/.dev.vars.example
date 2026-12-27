@@ -1,0 +1,2 @@
+# Copy to .dev.vars to let pages served from this machine in while developing.
+ALLOW_LOCALHOST=1

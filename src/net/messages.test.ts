@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NAME_LENGTH, cleanName, parseClientMessage, parseServerMessage, type ClientMessage, type ServerMessage } from "./messages";
-import { CAR_BYTE, POSE_BYTES, decodePose, encodePose } from "./poseCodec";
+import { MAX_NAME_LENGTH, ROOM_CODE, cleanName, createRoomCode, parseClientMessage, parseServerMessage, type ClientMessage, type ServerMessage } from "./messages";
+import { decodePose, encodePose } from "./poseCodec";
+import { CAR_BYTE, POSE_BYTES } from "./poseFrame";
 import { drivingPose } from "./testPose";
 
 describe("pose codec", () => {
@@ -108,6 +109,13 @@ describe("messages", () => {
     '{"kind":"start","at":null}',
   ])("refuses from the server: %s", (text) => {
     expect(parseServerMessage(text)).toBeNull();
+  });
+
+  it("makes room codes that are valid and never the same", () => {
+    const codes = Array.from({ length: 200 }, () => createRoomCode((bytes) => crypto.getRandomValues(bytes)));
+    for (const code of codes) expect(code).toMatch(ROOM_CODE);
+    expect(new Set(codes).size).toBe(200);
+    expect("abc/../").not.toMatch(ROOM_CODE);
   });
 
   it("makes names fit to be shown", () => {

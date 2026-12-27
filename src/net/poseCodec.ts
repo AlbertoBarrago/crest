@@ -1,4 +1,5 @@
 import type { VehiclePose, WheelPose } from "../vehicle/vehicle";
+import { POSE_BYTES, POSE_KIND, isPoseMessage } from "./poseFrame";
 
 /** A car's pose at a moment of the room's clock, as it travels between players. */
 export interface PoseUpdate {
@@ -11,12 +12,7 @@ export interface PoseUpdate {
   pose: VehiclePose;
 }
 
-/** First byte of a binary message, to tell this one from any added later. */
-const POSE_KIND = 1;
-/** Where the car's number is, for the server to fill in without decoding the rest. */
-export const CAR_BYTE = 1;
 const WHEELS = 4;
-export const POSE_BYTES = 85;
 
 /** No track reaches this far from the origin, metres: a position beyond it is not a position. */
 const MAX_COORDINATE = 10_000;
@@ -69,10 +65,6 @@ class Cursor {
   f64 = (): number => this.view.getFloat64(this.next(8));
   f32 = (): number => this.view.getFloat32(this.next(4));
 }
-
-/** Whether a binary message looks like a pose: all the server needs to know to pass it on. */
-export const isPoseMessage = (message: ArrayBuffer): boolean =>
-  message.byteLength === POSE_BYTES && new Uint8Array(message)[0] === POSE_KIND;
 
 /** Packs a pose into a tenth of its size as text. What is lost is too small to see. */
 export function encodePose({ car, time, progress, pose }: PoseUpdate): ArrayBuffer {

@@ -11,6 +11,23 @@ export const MAX_NAME_LENGTH = 16;
 /** Longest message worth reading, characters. A full room's list of players is well under it. */
 const MAX_MESSAGE_LENGTH = 2000;
 
+/** The letters and digits of a room's code: none that can be taken for another when read aloud or copied by hand. */
+const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
+const CODE_LENGTH = 7;
+export const ROOM_CODE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+
+/** A new room's code, from random bytes: nobody gets into a room by guessing. */
+export function createRoomCode(random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array): string {
+  const letters: string[] = [];
+  while (letters.length < CODE_LENGTH) {
+    for (const byte of random(new Uint8Array(CODE_LENGTH * 2))) {
+      // The bytes past the last whole round of the alphabet would favour its first letters.
+      if (byte < 256 - (256 % CODE_ALPHABET.length)) letters.push(CODE_ALPHABET[byte % CODE_ALPHABET.length] ?? "");
+    }
+  }
+  return letters.slice(0, CODE_LENGTH).join("");
+}
+
 export interface Player {
   /** The player's car in the room, 0 to `MAX_PLAYERS` - 1. It stays theirs until they leave. */
   car: number;
