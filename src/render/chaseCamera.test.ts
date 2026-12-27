@@ -4,12 +4,13 @@ import type { CameraView } from "../settings/settings";
 import { createChaseCamera } from "./chaseCamera";
 
 /** The camera settled on a car at the given attitude, from one of the views. */
-function lookAtCar(view: CameraView, attitude = new THREE.Euler()): THREE.PerspectiveCamera {
+function lookAtCar(view: CameraView, attitude = new THREE.Euler(), lookingBack = false): THREE.PerspectiveCamera {
   const car = new THREE.Object3D();
   car.position.set(10, 0.6, 20);
   car.quaternion.setFromEuler(attitude);
   const chase = createChaseCamera(16 / 9);
   chase.setView(view);
+  chase.setLookingBack(lookingBack);
   chase.snap(car);
   return chase.camera;
 }
@@ -25,6 +26,17 @@ describe("camera views", () => {
       expect(facing(camera).z).toBeGreaterThan(0.8);
     }
     expect(high.position.y).toBeGreaterThan(chase.position.y + 1);
+  });
+
+  it("look behind the car on request, from every view, and level from outside", () => {
+    for (const view of ["chase", "high", "onboard"] as const) {
+      const camera = lookAtCar(view, new THREE.Euler(), true);
+      expect(facing(camera).z).toBeLessThan(-0.8);
+    }
+    // From outside the car stays in the picture: the camera stands ahead of it.
+    expect(lookAtCar("chase", new THREE.Euler(), true).position.z).toBeGreaterThan(25);
+    const leaning = lookAtCar("chase", new THREE.Euler(0, 1, 0.3, "YXZ"), true);
+    expect(new THREE.Vector3(1, 0, 0).applyQuaternion(leaning.quaternion).y).toBeCloseTo(0);
   });
 
   it("on board, sit in the car and look down the road", () => {

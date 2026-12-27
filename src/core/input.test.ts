@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   NEUTRAL_INPUT,
+  createInputSource,
   driveInputFromGamepad,
   driveInputFromKeys,
   mergeDriveInputs,
@@ -117,5 +118,44 @@ describe("mergeDriveInputs", () => {
     expect(merged.brake).toBeGreaterThan(0.3);
     expect(merged.brake).toBeLessThanOrEqual(0.4);
     expect(merged.steer).toBeLessThan(-0.8);
+  });
+});
+
+describe("looking back", () => {
+  const LOOK_BACK_BUTTON = 2;
+  /** The little of a window the input source uses. */
+  const createPage = () => {
+    const pads: (GamepadLike & { mapping: string })[] = [];
+    const page = Object.assign(new EventTarget(), { navigator: { getGamepads: () => pads } });
+    const key = (type: "keydown" | "keyup", code: string): void => {
+      page.dispatchEvent(Object.assign(new Event(type), { code, repeat: false, metaKey: false, ctrlKey: false, altKey: false }));
+    };
+    return { page, pads, key, input: createInputSource(page as unknown as Window) };
+  };
+
+  it("lasts while the key is held, and does not reach the car", () => {
+    const { key, input } = createPage();
+    expect(input.lookingBack()).toBe(false);
+    key("keydown", "KeyV");
+    expect(input.lookingBack()).toBe(true);
+    expect(input.read()).toEqual(NEUTRAL_INPUT);
+    key("keyup", "KeyV");
+    expect(input.lookingBack()).toBe(false);
+  });
+
+  it("ends when the page loses the focus or Cmd goes down, which hide the release of the key", () => {
+    const { page, key, input } = createPage();
+    key("keydown", "KeyV");
+    page.dispatchEvent(new Event("blur"));
+    expect(input.lookingBack()).toBe(false);
+    key("keydown", "KeyV");
+    key("keydown", "MetaLeft");
+    expect(input.lookingBack()).toBe(false);
+  });
+
+  it("works from a gamepad", () => {
+    const { pads, input } = createPage();
+    pads.push({ ...pad([0, 0], { [LOOK_BACK_BUTTON]: 1 }), mapping: "standard" });
+    expect(input.lookingBack()).toBe(true);
   });
 });
