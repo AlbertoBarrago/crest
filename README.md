@@ -30,6 +30,9 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `Space` | Handbrake. Tap it in a corner with the throttle down to start a drift |
 | `Q` / `E` | Nose up / down in the air, to set up the landing |
 | `R` | Back to the grid |
+| `C` | Next camera |
+| `1` `2` `3` | Camera behind the car, behind and higher up, first person |
+| `P` | Pause and resume |
 | `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response |
 
 A gamepad works too.
