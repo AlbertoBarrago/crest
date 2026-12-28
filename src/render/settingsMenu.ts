@@ -29,6 +29,8 @@ export interface SettingsMenuEvents {
   replay: (() => void) | null;
   /** The player asked to play something else. The menu has already closed. */
   changeMode(): void;
+  /** The player asked who made the game. The menu stays open underneath. */
+  credits(): void;
 }
 
 const CAMERA_LABELS: Record<CameraView, string> = {
@@ -186,7 +188,9 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     });
     actions.append(watch);
   }
-  actions.append(changeMode);
+  const credits = Object.assign(document.createElement("button"), { type: "button", textContent: "Credits" });
+  credits.addEventListener("click", () => events.credits());
+  actions.append(changeMode, credits);
 
   dialog.append(title, game, driving, actions);
   document.body.append(dialog);

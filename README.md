@@ -125,6 +125,10 @@ How it is put together, in short:
 
 ## Credits
 
+Crest is designed and built by [Alberto Barrago](https://github.com/AlbertoBarrago). The game has the same list as this one, under `Credits` on the start screen and in the options.
+
 The car is based on "[Fictional supercar - V12 Goblin](https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786)" by [ollitei](https://sketchfab.com/ollitei), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/). The model was converted to metal/roughness materials, compressed and repainted. It is not covered by this repository's MIT license.
 
 The leaves and the bark of the trees come from [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) and [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by [Poly Haven](https://polyhaven.com), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/): single twigs and fronds were cut out of their textures and arranged into the pictures in `public/textures`. The grass and the tarmac are made in the same way from [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) and [Asphalt Track](https://polyhaven.com/a/asphalt_track), also CC0.
+
+It runs on [Three.js](https://threejs.org) (MIT), [Rapier](https://rapier.rs) by [Dimforge](https://dimforge.com) (Apache-2.0) and [meshoptimizer](https://github.com/zeux/meshoptimizer) by Arseny Kapoulkine (MIT), which unpacks the car's model. Three.js includes [earcut](https://github.com/mapbox/earcut) by Mapbox (ISC). Their licences are in [`public/licences.txt`](public/licences.txt), which is published with the game.

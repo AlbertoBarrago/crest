@@ -29,6 +29,7 @@ import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
+import { createCreditsScreen } from "./render/creditsScreen";
 import { createLobbyScreen, invitedRoom, type LobbyScreen } from "./render/lobbyScreen";
 import { createMinimap, type MapCar } from "./render/minimap";
 import { createModeMenu } from "./render/modeMenu";
@@ -216,6 +217,7 @@ async function start(): Promise<void> {
         },
       })
     : null;
+  const credits = createCreditsScreen(document);
   const menu = createSettingsMenu(document, settings, {
     changed() {
       applySettings();
@@ -238,8 +240,9 @@ async function start(): Promise<void> {
       return { restart: !isLive(), skipQualifying: qualifying !== null && racing, replay: !(isLive() && racing) };
     },
     changeMode: () => modeMenu.show(),
+    credits: () => credits.show(),
   });
-  const modeMenu = createModeMenu(document, settings, request.level === ARENA || !road ? null : { id: request.level, ...road }, {
+  const modeMenu = createModeMenu(document, settings, request.level === ARENA || !road ? null : { id: request.level, ...road }, credits, {
     chosen() {
       saveSettings(settings);
       lobby?.leave();
@@ -270,6 +273,7 @@ async function start(): Promise<void> {
           if (!track) return;
           // Whatever this player was looking at, the others are on the grid.
           replay?.close();
+          credits.close();
           menu.close();
           modeMenu.close();
           setPaused(false);
@@ -339,7 +343,7 @@ async function start(): Promise<void> {
     saveSettings(settings);
   };
   const togglePause = (): void => {
-    if (modeMenu.open || lobby?.open || isLive()) return;
+    if (credits.open || modeMenu.open || lobby?.open || isLive()) return;
     if (menu.open) {
       menu.close();
       return;
