@@ -25,8 +25,9 @@ class EngineProcessor extends AudioWorkletProcessor {
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][], parameters: Record<string, Float32Array>): boolean {
     const output = outputs[0]?.[0];
-    if (output) {
-      const value = (name: string): number => parameters[name]?.[0] ?? 0;
+    const value = (name: string): number => parameters[name]?.[0] ?? 0;
+    // A voice with no car to play costs nothing: its output is already full of zeros.
+    if (output && value("rpm") > 1) {
       this.synth.render(output, {
         rpm: value("rpm"),
         revs: value("revs"),
