@@ -49,12 +49,17 @@ export interface VehicleTuning {
     speedGain: number;
   };
   engine: {
-    /** Peak drive force in first gear, N at the rear wheels. Higher gears scale it down by their ratio. */
+    /** Peak drive force in first gear, N at the rear wheels. */
     maxForce: number;
     /** m/s reached at the redline of the last gear. */
     topSpeed: number;
     /** Top speed of each gear as a fraction of `topSpeed`, ascending, ending at 1. */
     gearRatios: number[];
+    /**
+     * How much of the pull a higher gear gives up for its speed, as an exponent of the ratio. 1 is what
+     * a real gearbox does, and leaves the car slow to pick up again after a lift at speed.
+     */
+    gearFalloff: number;
     idleRpm: number;
     redlineRpm: number;
     /** Engine speed held at full throttle from standstill, while the clutch slips. */
@@ -181,6 +186,7 @@ export const DEFAULT_TUNING: VehicleTuning = {
     maxForce: 14000,
     topSpeed: 68,
     gearRatios: [0.2, 0.33, 0.48, 0.64, 0.82, 1],
+    gearFalloff: 0.8,
     idleRpm: 1000,
     redlineRpm: 7800,
     launchRpm: 4800,

@@ -61,6 +61,12 @@ const SPEED_LEAD_SECONDS = 0.15;
 /** Speed over the wanted one that takes the brakes and not just a lifted throttle, and full brakes, m/s. */
 const BRAKING_SLACK = 1.5;
 const FULL_BRAKE_EXCESS = 5;
+/**
+ * Sideways slide, m/s, at which the brakes begin to come off, and with which they are off. Braking
+ * into a fast corner takes the tail round, and it only comes back once the pedal is let go.
+ */
+const SLIDE_EASES_BRAKE = 0.4;
+const SLIDE_FREES_BRAKE = 1.2;
 /** Share of the wanted speed kept once wide of the lane limits, to let the tyres bring the car back. */
 const WIDE_SPEED = 0.85;
 /** Slower than this with the throttle down for this long, the car is stuck against something. */
@@ -210,12 +216,14 @@ export function createDriver({ track, line, laneSpeeds }: Road, style: DriverSty
       shift += clamp(wantedShift - shift, -LANE_CHANGE_RATE * stepSeconds, LANE_CHANGE_RATE * stepSeconds);
 
       const excess = speed - Math.min(wantedSpeed(station, offset, speed), limit);
+      const braking = clamp(excess / FULL_BRAKE_EXCESS, 0, 1);
+      const held = clamp((SLIDE_FREES_BRAKE - pose.slip) / (SLIDE_FREES_BRAKE - SLIDE_EASES_BRAKE), 0, 1);
       return {
         ...NEUTRAL_INPUT,
         steer: pose.airborne ? 0 : steer,
         throttle: excess < 0 ? 1 : 0,
         // At a crawl the brake pedal means reverse.
-        brake: excess > BRAKING_SLACK && speed > STUCK_SPEED ? clamp(excess / FULL_BRAKE_EXCESS, 0, 1) : 0,
+        brake: excess > BRAKING_SLACK && speed > STUCK_SPEED ? braking * held : 0,
       };
     },
   };

@@ -66,7 +66,7 @@ export function stepEngine(
   tuning: VehicleTuning["engine"],
   stepSeconds: number,
 ): EngineStep {
-  const { gearRatios, topSpeed, maxForce, idleRpm, redlineRpm, launchRpm, shiftSeconds } = tuning;
+  const { gearRatios, gearFalloff, topSpeed, maxForce, idleRpm, redlineRpm, launchRpm, shiftSeconds } = tuning;
   const lastGear = gearRatios.length - 1;
   const gearTopSpeed = (gear: number): number => (gearRatios[gear] ?? 1) * topSpeed;
   const speed = Math.max(forwardSpeed, 0);
@@ -91,7 +91,7 @@ export function stepEngine(
   const targetRpm = Math.min(redlineRpm, Math.max(roadRpm, slipRpm));
 
   const onLimiter = roadRpm >= redlineRpm;
-  const gearMultiplier = (gearRatios[0] ?? 1) / (gearRatios[gear] ?? 1);
+  const gearMultiplier = ((gearRatios[0] ?? 1) / (gearRatios[gear] ?? 1)) ** gearFalloff;
   // The pull follows the instantaneous engine speed: the lag below is for the eyes and the ears,
   // and must not soften the launch.
   const force =
