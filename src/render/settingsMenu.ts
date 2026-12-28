@@ -22,7 +22,7 @@ export interface SettingsMenuEvents {
   opened(): void;
   closed(): void;
   /** What makes sense at this moment. Asked every time the menu opens. */
-  allowed(): { restart: boolean; skipQualifying: boolean; replay: boolean };
+  allowed(): { restart: boolean; skipQualifying: boolean; replay: boolean; leaderboard: boolean };
   /** The player asked to go back to the start line. */
   restart(): void;
   /** The player asked to end qualifying here, with the laps driven so far. Offered only when allowed. */
@@ -31,6 +31,8 @@ export interface SettingsMenuEvents {
   replay: (() => void) | null;
   /** The player asked to play something else. The menu has already closed. */
   changeMode(): void;
+  /** The player asked for the best laps of this track. The menu stays open underneath. Null where there is no leaderboard. */
+  leaderboard: (() => void) | null;
   /** The player asked who made the game. The menu stays open underneath. */
   credits(): void;
 }
@@ -192,7 +194,15 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   }
   const credits = Object.assign(document.createElement("button"), { type: "button", textContent: "Credits" });
   credits.addEventListener("click", () => events.credits());
-  actions.append(changeMode, credits);
+  actions.append(changeMode);
+  const { leaderboard } = events;
+  let best: HTMLButtonElement | null = null;
+  if (leaderboard) {
+    best = Object.assign(document.createElement("button"), { type: "button", textContent: "Leaderboard" });
+    best.addEventListener("click", () => leaderboard());
+    actions.append(best);
+  }
+  actions.append(credits);
 
   dialog.append(title, game, driving, actions);
   document.body.append(dialog);
@@ -205,6 +215,7 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     restart.disabled = !allowed.restart;
     skip.hidden = !allowed.skipQualifying;
     if (watch) watch.disabled = !allowed.replay;
+    if (best) best.disabled = !allowed.leaderboard;
     dialog.showModal();
     resume.focus();
     events.opened();

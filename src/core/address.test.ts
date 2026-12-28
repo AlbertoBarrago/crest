@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { queryFor, readAddress, withLoadedLevel, withoutStart } from "./address";
+import { queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart } from "./address";
 
 describe("the page's address", () => {
   it("opens the track chosen last when it says nothing", () => {
@@ -53,5 +53,26 @@ describe("the page's address", () => {
   it("forgets only what to start with", () => {
     expect(withoutStart("?level=galewind&mode=race")).toBe("?level=galewind");
     expect(withoutStart("?mode=race")).toBe("");
+  });
+});
+
+describe("the lap to race against", () => {
+  const lap = "0123456789abcdef";
+
+  it("goes with its track and survives a reload", () => {
+    const query = queryFor("galewind", "timeAttack", lap);
+    expect(readAddress(query, "circuit", false)).toEqual({ level: "galewind", start: "timeAttack" });
+    expect(readRival(query)).toBe(lap);
+    expect(readRival(withoutStart(query))).toBe(lap);
+    expect(readRival(queryFor("galewind", "race"))).toBeNull();
+  });
+
+  it("can be changed or left in place", () => {
+    expect(withRival("", { track: "circuit", id: lap })).toBe(`?level=circuit&rival=${lap}`);
+    expect(withRival(`?level=circuit&rival=${lap}`, null)).toBe("?level=circuit");
+  });
+
+  it("is nothing when it makes no sense", () => {
+    for (const query of [`?rival=${lap}`, "?level=circuit&rival=../x", "?level=circuit"]) expect(readRival(query)).toBeNull();
   });
 });

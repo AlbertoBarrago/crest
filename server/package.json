@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
+    "moderate": "node moderate.mjs",
     "typecheck": "tsc --noEmit",
     "deploy": "tsc --noEmit && wrangler deploy"
   },

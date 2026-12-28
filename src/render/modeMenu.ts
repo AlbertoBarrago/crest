@@ -24,6 +24,8 @@ export interface ModeMenuEvents {
   closed(): void;
   /** The player wants to race with others online. The menu has already closed. Null where that cannot be done. */
   online: ((track: TrackId) => void) | null;
+  /** The player asked for the best laps of a track. The menu stays open underneath. Null where there is no leaderboard. */
+  leaderboard: ((track: TrackId) => void) | null;
 }
 
 /** The track of this page, already worked out for the race. */
@@ -63,7 +65,7 @@ export function createModeMenu(
   credits: CreditsScreen,
   events: ModeMenuEvents,
 ): ModeMenu {
-  const { online } = events;
+  const { online, leaderboard } = events;
   const block = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
     const element = document.createElement(tag);
     element.className = className;
@@ -122,6 +124,9 @@ export function createModeMenu(
   const start = Object.assign(document.createElement("button"), { type: "submit", textContent: "Start" });
   const showCredits = Object.assign(block("button", "about", "Credits"), { type: "button" });
   showCredits.addEventListener("click", () => credits.show());
+  const showLeaderboard = Object.assign(block("button", "about", "Leaderboard"), { type: "button", hidden: !leaderboard });
+  showLeaderboard.addEventListener("click", () => leaderboard?.(picked));
+  const more = block("div", "more", showLeaderboard, showCredits);
   const hints = block(
     "p",
     "hints",
@@ -133,7 +138,7 @@ export function createModeMenu(
     "",
     block("header", "", title, modes),
     block("div", "stage", hero, tracks),
-    block("footer", "", block("div", "options", opponentsRow, qualifyingRow), block("div", "aside", hints, showCredits), start),
+    block("footer", "", block("div", "options", opponentsRow, qualifyingRow), block("div", "aside", hints, more), start),
   );
   dialog.append(form);
   document.body.append(dialog);
@@ -171,9 +176,9 @@ export function createModeMenu(
   });
   dialog.addEventListener("close", () => events.closed());
 
-  const rows = createMenuRows(document, [modes, tracks, opponentsRow, qualifyingRow, start, showCredits]);
+  const rows = createMenuRows(document, [modes, tracks, opponentsRow, qualifyingRow, start, more]);
   const obey = (command: MenuCommand): void => {
-    if (command === "confirm" && document.activeElement === showCredits) credits.show();
+    if (command === "confirm" && more.contains(document.activeElement)) rows.press();
     else if (command === "confirm") form.requestSubmit();
     else if (command === "back") dialog.close();
     else if (command === "up" || command === "down") rows.move(command === "up" ? -1 : 1);

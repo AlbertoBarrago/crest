@@ -522,6 +522,10 @@
         justify-items: end;
         gap: 4px;
       }
+      #mode .more {
+        display: flex;
+        gap: 18px;
+      }
       #mode .about {
         padding: 6px 0;
         border: 0;
@@ -637,6 +641,85 @@
       }
       #credits::backdrop {
         background: rgba(6, 8, 12, 0.6);
+      }
+      #leaderboard {
+        box-sizing: border-box;
+        width: min(460px, calc(100vw - 32px));
+        max-height: calc(100dvh - 48px);
+        padding: 22px 26px;
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 12px;
+        background: #10141a;
+        color: #f2f4f7;
+        font: inherit;
+        font-size: 14px;
+      }
+      #leaderboard::backdrop {
+        background: rgba(6, 8, 12, 0.6);
+      }
+      #leaderboard h2 {
+        margin: 0 0 12px;
+        font-size: 24px;
+      }
+      #leaderboard p {
+        margin: 12px 0;
+        opacity: 0.8;
+      }
+      #leaderboard label {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        gap: 12px;
+      }
+      #leaderboard ol {
+        max-height: 40vh;
+        margin: 0 -8px;
+        /* Room for the outline of what has the focus. */
+        padding: 4px 8px;
+        overflow-y: auto;
+        list-style: none;
+        counter-reset: place;
+      }
+      #leaderboard li button {
+        display: grid;
+        grid-template-columns: 3ch 1fr auto;
+        gap: 10px;
+        width: 100%;
+        border-color: transparent;
+        background: none;
+        text-align: left;
+        font-variant-numeric: tabular-nums;
+        counter-increment: place;
+      }
+      #leaderboard li button::before {
+        content: counter(place);
+      }
+      #leaderboard li span:first-of-type {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #leaderboard li.mine button {
+        background: rgba(255, 209, 102, 0.18);
+        font-weight: 700;
+      }
+      #leaderboard [aria-current="true"] {
+        border-color: #ffb347;
+      }
+      #leaderboard form {
+        display: grid;
+        gap: 10px;
+        margin-top: 16px;
+      }
+      #leaderboard small {
+        color: #a9b2be;
+      }
+      #leaderboard .actions {
+        margin-top: 16px;
+      }
+      #leaderboard [hidden],
+      #lap-rival[hidden] {
+        display: none;
       }
       #credits h2 {
         margin: 0 0 12px;
@@ -800,6 +883,9 @@
         opacity: 0.6;
       }
       #credits button,
+      #leaderboard button,
+      #leaderboard input,
+      #leaderboard select,
       #lobby button,
       .standings button,
       #replay button,
@@ -814,6 +900,7 @@
         font-size: 14px;
       }
       /* The browser's own arrow sits against the border and ignores the padding: this one is ours. */
+      #leaderboard select,
       #settings select {
         appearance: none;
         padding-right: 34px;
@@ -823,6 +910,7 @@
         background-size: 11px;
       }
       #credits button,
+      #leaderboard button,
       #lobby button,
       .standings button,
       #replay button,
@@ -830,6 +918,7 @@
         cursor: pointer;
       }
       #credits button:hover,
+      #leaderboard button:hover:enabled,
       #lobby button:hover:enabled,
       .standings button:hover,
       #replay button:hover,
@@ -837,6 +926,7 @@
         background: #2a323e;
       }
       #credits :focus-visible,
+      #leaderboard :focus-visible,
       #lobby :focus-visible,
       .standings :focus-visible,
       #replay :focus-visible,
@@ -844,11 +934,12 @@
         outline: 2px solid #58b7ff;
         outline-offset: 2px;
       }
-      body.by-pad :is(#credits, #lobby, .standings, #settings) :focus {
+      body.by-pad :is(#credits, #leaderboard, #lobby, .standings, #settings) :focus {
         outline: 2px solid #58b7ff;
         outline-offset: 2px;
       }
       .standings .actions,
+      #leaderboard .actions,
       #lobby .actions,
       #settings .actions {
         display: flex;
@@ -971,7 +1062,7 @@
     <div id="laps" hidden>
       <div id="lap-current" aria-label="Current lap">0:00.000</div>
       <div id="lap-others">
-        <span>LAST <span id="lap-last">-:--.---</span></span><span>BEST <span id="lap-best">-:--.---</span></span>
+        <span>LAST <span id="lap-last">-:--.---</span></span><span>BEST <span id="lap-best">-:--.---</span></span><span id="lap-rival" hidden></span>
       </div>
     </div>
     <div id="paused" role="status" hidden>

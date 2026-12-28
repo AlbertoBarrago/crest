@@ -1,8 +1,8 @@
 import { formatLapTime, type LapTimes } from "../race/lapTimer";
 
 export interface LapHud {
-  /** Shows the lap clock. `null` hides it, for levels without a track. */
-  update(times: Readonly<LapTimes> | null): void;
+  /** Shows the lap clock, and a line about the lap to beat if there is one. `null` hides it, for levels without a track. */
+  update(times: Readonly<LapTimes> | null, rival: string | null): void;
 }
 
 /** How long a finished lap replaces the running clock, seconds of lap time. */
@@ -22,6 +22,8 @@ export function createLapHud(root: ParentNode): LapHud {
   const last = requireElement(root, "#lap-last");
   const best = requireElement(root, "#lap-best");
 
+  const rivalRow = requireElement(root, "#lap-rival");
+
   const setText = (element: HTMLElement, text: string): void => {
     if (element.textContent !== text) element.textContent = text;
   };
@@ -30,9 +32,11 @@ export function createLapHud(root: ParentNode): LapHud {
   let showingLast = false;
 
   return {
-    update(times) {
+    update(times, rival) {
       panel.hidden = times === null;
       if (!times) return;
+      rivalRow.hidden = !rival;
+      if (rival) setText(rivalRow, rival);
 
       // Just after the line the clock freezes on the lap that was just set, as on a timing screen.
       if (times.laps !== seenLaps) {
