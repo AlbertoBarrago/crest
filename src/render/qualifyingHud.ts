@@ -1,9 +1,12 @@
+import type { PadScreen } from "../core/menuPad";
 import { formatLapTime } from "../race/lapTimer";
 import { rankQualifiers, type Qualifier } from "../race/qualifying";
 import { PLAYER, type RaceSession, type RacingCar } from "../race/raceSession";
 import { createStandingsPanel } from "./standingsPanel";
 
 export interface QualifyingHud {
+  /** What is shown at the end, with its buttons. */
+  readonly panel: PadScreen;
   /** Shows how qualifying goes against the times of the opponents, and the grid at the end. `null` hides everything. */
   update(session: RaceSession<RacingCar> | null, opponents: readonly Qualifier[]): void;
 }
@@ -42,6 +45,7 @@ export function createQualifyingHud(document: Document, events: QualifyingHudEve
   };
 
   return {
+    panel: grid,
     update(session, opponents) {
       const car = session?.race.cars[session.player];
       const done = car !== undefined && car.finished !== null;

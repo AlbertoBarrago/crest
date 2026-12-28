@@ -345,9 +345,9 @@
         pointer-events: none;
       }
       #mode :focus-visible,
-      #mode.by-pad :focus,
+      body.by-pad #mode :focus,
       #mode :is(.card, .segments label):has(:focus-visible),
-      #mode.by-pad :is(.card, .segments label):has(:focus) {
+      body.by-pad #mode :is(.card, .segments label):has(:focus) {
         outline: 3px solid #f2f4f7;
         outline-offset: 3px;
       }
@@ -537,8 +537,8 @@
       #mode .about:hover {
         color: #8accff;
       }
-      #mode.by-pad .for-keys,
-      #mode:not(.by-pad) .for-pad {
+      body.by-pad .for-keys,
+      body:not(.by-pad) .for-pad {
         display: none;
       }
       #mode [type="submit"] {
@@ -844,6 +844,10 @@
         outline: 2px solid #58b7ff;
         outline-offset: 2px;
       }
+      body.by-pad :is(#credits, #lobby, .standings, #settings) :focus {
+        outline: 2px solid #58b7ff;
+        outline-offset: 2px;
+      }
       .standings .actions,
       #lobby .actions,
       #settings .actions {
@@ -972,7 +976,8 @@
     </div>
     <div id="paused" role="status" hidden>
       <strong>PAUSED</strong>
-      <span>P: resume · Esc: options · C or 1 2 3: camera</span>
+      <span class="for-keys">P: resume · Esc: options · C or 1 2 3: camera</span>
+      <span class="for-pad">A: resume · Start: options</span>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

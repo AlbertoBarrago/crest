@@ -3,6 +3,7 @@ import { ARENA, queryFor, readAddress, withLoadedLevel, withoutStart, type Start
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
+import { createMenuPad, type PadScreen } from "./core/menuPad";
 import { createTuningPanel } from "./debug/tuningPanel";
 import { ARENA_LEVEL, createTrackLevel } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
@@ -371,6 +372,36 @@ async function start(): Promise<void> {
     else unlockSound();
   });
 
+  const menuPad = createMenuPad();
+  /** The sign of the pause: there is only to go on. */
+  const pauseScreen: PadScreen = {
+    get open() {
+      return paused;
+    },
+    obey(command) {
+      if (command === "confirm" || command === "back") togglePause();
+    },
+  };
+  /** The options open over these as over the road. */
+  const underOptions: readonly PadScreen[] = [qualifyingHud.panel, raceHud.panel, pauseScreen];
+  /** What a gamepad can be moving about, from the one in front. */
+  const padScreens: readonly (PadScreen | null)[] = [credits, menu, modeMenu, lobby, replay, ...underOptions];
+  const obeyPad = (): void => {
+    for (const command of menuPad.read(input.gamepad())) {
+      const front = padScreens.find((screen) => screen?.open);
+      const opensOptions = command === "options" && (!front || underOptions.includes(front));
+      if (!front && !opensOptions) continue;
+      document.body.classList.add("by-pad");
+      if (opensOptions) menu.show();
+      else front?.obey(command);
+      // The press was for the menu: if that has closed, it is not for the car.
+      input.ignoreHeldButtons();
+    }
+  };
+  for (const type of ["keydown", "pointerdown"]) {
+    window.addEventListener(type, () => document.body.classList.remove("by-pad"), { capture: true });
+  }
+
   const { start: requested } = request;
   if (requested === "qualifying") {
     settings.mode = "race";
@@ -390,9 +421,10 @@ async function start(): Promise<void> {
   const stepper = createFixedStepper(FIXED_STEP_SECONDS, (stepSeconds) => {
     // Sampled first: the gamepad's reset button is only seen while reading.
     const driving = input.read();
-    // A race with others goes on under the mode menu, where the gamepad moves about the choices.
-    const drive = modeMenu.open ? NEUTRAL_INPUT : driving;
-    const resetRequested = input.consumeReset() && !modeMenu.open;
+    // A race with others goes on under the menus, where the gamepad moves about the choices.
+    const inMenu = modeMenu.open || menu.open;
+    const drive = inMenu ? NEUTRAL_INPUT : driving;
+    const resetRequested = input.consumeReset() && !inMenu;
     if (restartRequested) {
       restartRequested = false;
       startOver();
@@ -432,11 +464,11 @@ async function start(): Promise<void> {
     // Paused, time stands still: the picture is still drawn, so that changes show behind the menu.
     const sinceLastFrame = Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
+    // Before the simulation runs in this same frame: the press that closes a menu is not for the car.
+    obeyPad();
     if (modeMenu.open) {
       if (!reducedMotion.matches) menuSeconds += sinceLastFrame;
-      modeMenu.update(menuSeconds, input.gamepad());
-      // Before the simulation runs in this same frame: the press that closed it is not for the car.
-      if (!modeMenu.open) input.ignoreHeldButtons();
+      modeMenu.update(menuSeconds);
     }
     const frameSeconds = halted() ? 0 : sinceLastFrame;
 

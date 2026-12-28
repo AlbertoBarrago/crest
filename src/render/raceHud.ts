@@ -1,8 +1,11 @@
+import type { PadScreen } from "../core/menuPad";
 import { formatLapTime } from "../race/lapTimer";
 import type { RaceSession, RacingCar } from "../race/raceSession";
 import { createStandingsPanel, type StandingsRow } from "./standingsPanel";
 
 export interface RaceHud {
+  /** What is shown at the end, with its buttons. */
+  readonly panel: PadScreen;
   /** Shows the state of a race. `null` hides everything. */
   update(session: RaceSession<RacingCar> | null): void;
 }
@@ -57,6 +60,7 @@ export function createRaceHud(document: Document, events: RaceHudEvents): RaceHu
   };
 
   return {
+    panel: results,
     update(session) {
       const car = session?.race.cars[session.player];
       const done = car !== undefined && car.finished !== null;

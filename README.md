@@ -36,7 +36,7 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `P` | Pause and resume |
 | `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response, replay |
 
-A gamepad works too, on the start screen as well: the left stick or the d-pad moves about, `A` starts, `B` goes back. On the keyboard the arrows move about, `Enter` starts and `Esc` goes back.
+A gamepad works too, in every menu: `Start` opens the options, the left stick or the d-pad moves about and changes what is chosen, `A` confirms, `B` goes back where there is somewhere to go back to. In a replay `A` pauses, left and right skip 5 seconds, up changes camera, down is slow motion and `B` exits. Only your name takes a keyboard. On the keyboard the arrows move about, `Enter` starts and `Esc` goes back.
 
 Things worth knowing on your first laps:
 
