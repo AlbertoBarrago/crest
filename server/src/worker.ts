@@ -115,7 +115,8 @@ const BOARD_EDITION = 1;
 
 const refusal = (status: number, text: string): Response => new Response(text, { status });
 
-const MODERATOR_HEADER = "X-Crest-Moderator";
+/** "Key" in the name keeps the value out of the logs of Cloudflare. */
+const MODERATOR_HEADER = "X-Crest-Moderator-Key";
 
 async function isModerator(request: Request, env: Env): Promise<boolean> {
   const sent = request.headers.get(MODERATOR_HEADER);

@@ -3,4 +3,4 @@ dist
 *.local
 .DS_Store
 CLAUDE.local.md
-server/.moderator-key
+server/.moderator-key*

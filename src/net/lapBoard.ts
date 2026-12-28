@@ -14,8 +14,11 @@ export const MAX_LAP_BYTES = 400_000;
 export const TIME_SHIFT = 1;
 
 export const HEADERS = {
-  /** Who is asking: a random key that only their browser knows. It says which lap is theirs. */
-  player: "X-Crest-Player",
+  /**
+   * Who is asking: a random key that only their browser knows. It says which lap is theirs, and
+   * whoever has it can remove that lap: "Key" in the name keeps it out of the logs of Cloudflare.
+   */
+  player: "X-Crest-Player-Key",
   /** Escaped as in an address: headers have no accents. */
   name: "X-Crest-Name",
   seconds: "X-Crest-Seconds",
