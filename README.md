@@ -74,7 +74,7 @@ Done so far:
 - Handling: gearbox, boost, throttle-controlled drift, air control, raised kerbs
 - Three spline-based tracks, from 1.4 to 2.1 km, with elevation, banking and jumps
 - Time attack: lap timer, best lap, ghost car
-- Three camera views, effects and a synthesised engine sound
+- Three camera views, effects and a synthesised engine sound, yours and that of the cars around you
 - Evening light, a real car model, and a racing line with braking zones
 - Scenery: hills, woods, grass, and solid guardrails, walls and tyres beside the road
 - A map of the track with every car on it

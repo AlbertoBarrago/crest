@@ -1,4 +1,5 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
+import { createOtherCars } from "./audio/otherCars";
 import { ARENA, queryFor, readAddress, withLoadedLevel, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
@@ -127,6 +128,7 @@ async function start(): Promise<void> {
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
+  const otherCars = createOtherCars();
   // Not for players: it changes how the car drives, in races with others too.
   if (import.meta.env.DEV) createTuningPanel(tuning, soundSettings);
 
@@ -543,16 +545,21 @@ async function start(): Promise<void> {
       savedBest = best;
     }
     if (racingLine) racingLine.object.visible = !modeMenu.open;
+    let shownCamera = chase.camera;
     if (showcase && modeMenu.open) {
       view.followWithSun(showcase.update(menuSeconds));
-      view.render(showcase.camera);
+      shownCamera = showcase.camera;
     } else if (replayed && typeof replayed.view === "object") {
       view.followWithSun(car.group.position);
       replayCamera.update(car.group, replayed.view.framing, replayed.view.shotSeconds);
-      view.render(replayCamera.camera);
-    } else {
-      view.followWithSun(car.group.position);
-      view.render(chase.camera);
+      shownCamera = replayCamera.camera;
+    } else view.followWithSun(car.group.position);
+    view.render(shownCamera);
+    if (!halted()) {
+      // The first column of a camera's matrix is what it has on its right.
+      const [x = 0, y = 0, z = 0] = shownCamera.matrixWorld.elements;
+      const audible = drawnOpponents.map(({ color, previous, current }) => ({ id: color, previous, current }));
+      sound.updateOthers(otherCars.update({ ...shown, right: { x, y, z } }, audible, frameSeconds), tuning.engine.redlineRpm);
     }
     // The opponents of the AI are nobody to recognise.
     nameTags.update(isLive() && !replayed && !modeMenu.open && !lobby?.open ? drawnOpponents : [], alpha, chase.camera);

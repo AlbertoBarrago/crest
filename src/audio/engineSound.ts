@@ -1,5 +1,6 @@
 import type { VehiclePose } from "../vehicle/vehicle";
 import engineWorkletUrl from "./engineWorklet?worker&url";
+import type { HeardCar } from "./otherCars";
 import { createRandom } from "./random";
 import type { StartCue } from "./startCue";
 
@@ -24,6 +25,8 @@ export interface EngineSound {
   unlock(): void;
   /** Follows the car's state. Does nothing until `unlock` has succeeded. */
   update(pose: VehiclePose, redlineRpm: number): void;
+  /** The engines of the other cars, one for each voice, null for a silent one. `update` comes first. */
+  updateOthers(cars: readonly (HeardCar | null)[], redlineRpm: number): void;
   /** Beeps for the starting lights. Does nothing while the sound is off. */
   playStart(cue: StartCue): void;
   /** Silences everything until the next `unlock`. Use when the page is hidden. */
@@ -35,6 +38,8 @@ const GLIDE = 0.05;
 /** The same for the rev counter, which already sweeps, and for the throttle, which a gear change cuts. */
 const ENGINE_GLIDE = 0.02;
 const SHIFT_GLIDE = 0.01;
+/** Seconds for a voice to be as good as silent once its level is set to zero. */
+const FADE_OUT = 0.19;
 /** Seconds the engine is heard off the throttle on an upshift, and on a downshift with a blip of it. */
 const UPSHIFT_CUT = 0.11;
 const UPSHIFT_LOAD = 0.2;
@@ -55,24 +60,88 @@ function createNoiseBuffer(context: BaseAudioContext): AudioBuffer {
   return buffer;
 }
 
+/** An engine on the audio thread, following the rev counter and the throttle of one car. */
+interface EngineVoice {
+  update(pose: VehiclePose, redlineRpm: number, settings: Omit<SoundSettings, "volume">, now: number): void;
+  /** Stops the work, a while from now: the sound may still be fading out. */
+  rest(at: number): void;
+}
+
+/** Another car's engine, with its place around the player. */
+interface PlacedEngine {
+  engine: EngineVoice;
+  gain: GainNode;
+  pan: StereoPannerNode;
+  resting: boolean;
+}
+
 interface Voices {
   context: AudioContext;
   master: GainNode;
   /** Null until its code has reached the audio thread, or for good if the browser refuses it. */
-  engine: AudioWorkletNode | null;
+  engine: EngineVoice | null;
+  /** Made when there is another car to hear. */
+  others: PlacedEngine[];
   squealGain: GainNode;
   boostGain: GainNode;
+}
+
+function createEngineVoice(context: BaseAudioContext, output: AudioNode): EngineVoice {
+  const node = new AudioWorkletNode(context, "crest-engine", { numberOfInputs: 0, outputChannelCount: [1] });
+  // After an error the node stays silent for good: say so, or nothing would tell why.
+  node.onprocessorerror = () => console.warn("The engine sound stopped after an error on the audio thread");
+  node.connect(output);
+  let seenGear = 0;
+  /** The load heard during a gear change, and the context time at which the change is over. */
+  let shiftLoad = 0;
+  let shiftEnds = 0;
+  let rested = false;
+  return {
+    update(pose, redlineRpm, settings, now) {
+      if (pose.gear !== seenGear) {
+        // One forward gear at a time: reverse, a reset or a jump in the replay is not a gear change to hear.
+        if (seenGear > 0 && Math.abs(pose.gear - seenGear) === 1) {
+          const upshift = pose.gear > seenGear;
+          shiftLoad = upshift ? UPSHIFT_LOAD : BLIP_LOAD;
+          shiftEnds = now + (upshift ? UPSHIFT_CUT : DOWNSHIFT_BLIP);
+        }
+        seenGear = pose.gear;
+      }
+      const set = (name: string, value: number, glide: number): void => {
+        node.parameters.get(name)?.setTargetAtTime(value, now, glide);
+      };
+      // Another car's engine is already turning when it is first heard: it must not sweep up from nothing.
+      if (rested) node.parameters.get("rpm")?.setValueAtTime(pose.rpm * settings.pitch, now);
+      rested = false;
+      set("rpm", pose.rpm * settings.pitch, ENGINE_GLIDE);
+      set("revs", Math.min(1, pose.rpm / redlineRpm), ENGINE_GLIDE);
+      set("load", now < shiftEnds ? shiftLoad : pose.throttle, SHIFT_GLIDE);
+      set("drive", settings.drive, GLIDE);
+      set("brightness", settings.brightness, GLIDE);
+      set("breath", settings.breath, GLIDE);
+    },
+    rest(at) {
+      // At zero revs the audio thread has nothing to compute.
+      node.parameters.get("rpm")?.setValueAtTime(0, at);
+      seenGear = 0;
+      rested = true;
+    },
+  };
+}
+
+function createPlacedEngine({ context, master }: Voices): PlacedEngine {
+  const gain = context.createGain();
+  gain.gain.value = 0;
+  const pan = context.createStereoPanner();
+  gain.connect(pan).connect(master);
+  return { engine: createEngineVoice(context, gain), gain, pan, resting: true };
 }
 
 /** Adds the engine once the audio thread has its code. The other sounds do not wait for it. */
 async function addEngine(voices: Voices): Promise<void> {
   const { context, master } = voices;
   await context.audioWorklet.addModule(engineWorkletUrl);
-  const engine = new AudioWorkletNode(context, "crest-engine", { numberOfInputs: 0, outputChannelCount: [1] });
-  // After an error the node stays silent for good: say so, or nothing would tell why.
-  engine.onprocessorerror = () => console.warn("The engine sound stopped after an error on the audio thread");
-  engine.connect(master);
-  voices.engine = engine;
+  voices.engine = createEngineVoice(context, master);
 }
 
 /**
@@ -80,6 +149,7 @@ async function addEngine(voices: Voices): Promise<void> {
  *   engine worklet
  *   noise -> band-pass ~1.4 kHz -> squeal gain
  *   noise -> high-pass -> boost gain
+ *   (later, for each voice of the other cars) engine worklet -> gain -> stereo place
  * all into one master gain.
  */
 function createVoices(): Voices {
@@ -112,7 +182,7 @@ function createVoices(): Voices {
   noise.connect(boostTone).connect(boostGain).connect(master);
 
   noise.start();
-  const voices: Voices = { context, master, engine: null, squealGain, boostGain };
+  const voices: Voices = { context, master, engine: null, others: [], squealGain, boostGain };
   // Not fatal: the game is playable without the engine note. It also ends here outside a secure
   // context, for example on a plain http address of the local network, where there are no worklets.
   addEngine(voices).catch((error: unknown) => console.warn("The engine sound could not start", error));
@@ -167,31 +237,6 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
   /** What the caller last asked for. Suspend and resume are asynchronous and can overlap. */
   let wanted = false;
   let seenLandings: number | null = null;
-  let seenGear = 0;
-  /** The load heard during a gear change, and the context time at which the change is over. */
-  let shiftLoad = 0;
-  let shiftEnds = 0;
-
-  const updateEngine = (engine: AudioWorkletNode, pose: VehiclePose, redlineRpm: number, now: number): void => {
-    if (pose.gear !== seenGear) {
-      // One forward gear at a time: reverse, a reset or a jump in the replay is not a gear change to hear.
-      if (seenGear > 0 && Math.abs(pose.gear - seenGear) === 1) {
-        const upshift = pose.gear > seenGear;
-        shiftLoad = upshift ? UPSHIFT_LOAD : BLIP_LOAD;
-        shiftEnds = now + (upshift ? UPSHIFT_CUT : DOWNSHIFT_BLIP);
-      }
-      seenGear = pose.gear;
-    }
-    const set = (name: string, value: number, glide: number): void => {
-      engine.parameters.get(name)?.setTargetAtTime(value, now, glide);
-    };
-    set("rpm", pose.rpm * settings.pitch, ENGINE_GLIDE);
-    set("revs", Math.min(1, pose.rpm / redlineRpm), ENGINE_GLIDE);
-    set("load", now < shiftEnds ? shiftLoad : pose.throttle, SHIFT_GLIDE);
-    set("drive", settings.drive, GLIDE);
-    set("brightness", settings.brightness, GLIDE);
-    set("breath", settings.breath, GLIDE);
-  };
 
   return {
     unlock() {
@@ -215,7 +260,7 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
       };
 
       set(master.gain, settings.volume);
-      if (engine) updateEngine(engine, pose, redlineRpm, now);
+      engine?.update(pose, redlineRpm, settings, now);
 
       const squeal = (pose.slip - SQUEAL_FROM) / (SQUEAL_FULL - SQUEAL_FROM);
       set(voices.squealGain.gain, Math.min(1, Math.max(0, squeal)) * 0.45);
@@ -223,6 +268,29 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
 
       if (seenLandings !== null && pose.landings !== seenLandings) playThump(voices, pose.landingImpact);
       seenLandings = pose.landings;
+    },
+    updateOthers(cars, redlineRpm) {
+      // The engines need the code that comes with the player's own.
+      const current = voices;
+      if (current?.context.state !== "running" || !current.engine) return;
+      const { others, context } = current;
+      const now = context.currentTime;
+      cars.forEach((car, index) => {
+        if (!others[index] && !car) return;
+        const voice = (others[index] ??= createPlacedEngine(current));
+        voice.gain.gain.setTargetAtTime(car?.level ?? 0, now, GLIDE);
+        if (car) {
+          // A new car does not come over from the side of the one before.
+          if (voice.resting) voice.pan.pan.setValueAtTime(car.pan, now);
+          voice.resting = false;
+          voice.pan.pan.setTargetAtTime(car.pan, now, GLIDE);
+          const { pitch, brightness } = settings;
+          voice.engine.update(car.pose, redlineRpm, { ...settings, pitch: pitch * car.pitch, brightness: brightness * car.brightness }, now);
+        } else if (!voice.resting) {
+          voice.resting = true;
+          voice.engine.rest(now + FADE_OUT);
+        }
+      });
     },
     playStart(cue) {
       if (voices?.context.state === "running") playBeep(voices, cue);
