@@ -10,6 +10,7 @@ describe("parseSettings", () => {
     const chosen = {
       mode: "race",
       difficulty: "hard",
+      qualifying: false,
       track: "thornknot",
       racingLine: "braking",
       ghost: false,
@@ -22,7 +23,7 @@ describe("parseSettings", () => {
   });
 
   it("replaces only the fields that are missing or invalid", () => {
-    const parsed = parseSettings({ racingLine: "sideways", ghost: "yes", volume: 0.8, steering: "smooth", track: "nowhere" });
+    const parsed = parseSettings({ racingLine: "sideways", ghost: "yes", qualifying: 0, volume: 0.8, steering: "smooth", track: "nowhere" });
     expect(parsed).toEqual({ ...DEFAULT_SETTINGS, volume: 0.8, steering: "smooth" });
   });
 

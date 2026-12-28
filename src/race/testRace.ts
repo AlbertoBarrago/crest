@@ -8,8 +8,8 @@ import type { Difficulty } from "../settings/settings";
 import { DEFAULT_TRACK, type TrackId } from "../track/catalogue";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
-import { offsetAt } from "./driver";
-import { createRaceSession, type RaceSession } from "./raceSession";
+import { offsetAt, surveyRoad } from "./driver";
+import { createRaceSession, unqualifiedGrid, type Entrant, type RaceSession } from "./raceSession";
 
 /** Whole races of six cars: seconds of work on a busy machine. */
 export const TIMEOUT_MS = 60_000;
@@ -21,13 +21,18 @@ export interface Paddock {
   tick(input?: DriveInput): boolean;
 }
 
-/** Six cars on the grid, headless. */
-export function lineUp(difficulty: Difficulty = "normal", id: TrackId = DEFAULT_TRACK): Paddock {
+/** Cars on the grid, headless: the opponents and the player behind them unless said otherwise. */
+export function lineUp(
+  difficulty: Difficulty = "normal",
+  id: TrackId = DEFAULT_TRACK,
+  grid: readonly Entrant[] = unqualifiedGrid(difficulty),
+  laps?: number,
+): Paddock {
   const level = createTrackLevel(id);
   if (!level.track) throw new Error("The level has no track");
   const world = createWorld(level);
   const player = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
-  const session = createRaceSession(world, level.track, player, difficulty);
+  const session = createRaceSession(world, surveyRoad(level.track), player, grid, laps);
   return {
     world,
     session,

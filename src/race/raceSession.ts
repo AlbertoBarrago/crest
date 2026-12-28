@@ -2,13 +2,19 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { rotateVector } from "../physics/math";
 import type { Difficulty } from "../settings/settings";
-import type { Track } from "../track/track";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type Vehicle } from "../vehicle/vehicle";
 import { foreseeCrashes } from "./crashes";
-import { createDriver, offsetAt, surveyRoad, type Driver } from "./driver";
+import { createDriver, offsetAt, type Driver, type DriverStyle, type Road } from "./driver";
 import { createPlacing, type Spot } from "./placing";
 import { createRace, type Race } from "./race";
+
+/** Who takes part in a race: a name, a paint, and how their car is driven when it is not by the player. */
+export interface Entrant extends DriverStyle {
+  readonly name: string;
+  /** Paint, as 0xrrggbb. */
+  readonly color: number;
+}
 
 /** A car in a race, as it is drawn and recorded: driven here or elsewhere. */
 export type RacingCar = Pick<Vehicle, "previousPose" | "currentPose" | "expectCrash">;
@@ -70,29 +76,41 @@ export const FALLEN = -5;
 /** Pace of the driver who takes the player's car round once the race is over. */
 export const COOL_DOWN_PACE = 0.85;
 
+/** The player. Its style is that of the driver who takes over after the flag. */
+export const PLAYER: Entrant = { name: "You", color: PLAYER_COLOR, pace: COOL_DOWN_PACE, bias: 0 };
+
+/** The opponents, the fastest first. */
+export const opponentsAt = (difficulty: Difficulty): Entrant[] =>
+  OPPONENTS.map((opponent) => ({ ...opponent, pace: FIELD_PACE[difficulty] + opponent.pace }));
+
+/** The grid of a race nobody has qualified for: the player starts from the back. */
+export const unqualifiedGrid = (difficulty: Difficulty): Entrant[] => [...opponentsAt(difficulty), PLAYER];
+
 /**
  * A race against opponents: their cars in the same world as the player's, their drivers, and the
- * rules. The player starts from the back. It knows nothing of how any of it is drawn.
+ * rules. It knows nothing of how any of it is drawn.
+ *
+ * @param entrants Who races, the first of the grid first. `PLAYER` is one of them, and may be the only one.
  */
-export function createRaceSession(world: RAPIER.World, track: Track, playerCar: Vehicle, difficulty: Difficulty): RaceSession {
-  const road = surveyRoad(track);
+export function createRaceSession(
+  world: RAPIER.World,
+  road: Road,
+  playerCar: Vehicle,
+  entrants: readonly Entrant[],
+  laps = RACE_LAPS,
+): RaceSession {
+  const { track } = road;
   const placing = createPlacing(track, road);
-  const field = FIELD_PACE[difficulty];
-  const racers: Racer[] = [
+  const player = entrants.indexOf(PLAYER);
+  if (player < 0) throw new Error("A race needs the player on its grid");
+  const racers = entrants.map(({ name, color }, index): Racer => ({
+    name,
+    color,
     // The player's tuning carries the player's own steering response: the others have their own.
-    ...OPPONENTS.map(({ name, color }) => ({
-      name,
-      color,
-      vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), { x: 0, y: 0, z: 0 }),
-    })),
-    { name: "You", color: PLAYER_COLOR, vehicle: playerCar },
-  ];
-  const player = racers.length - 1;
+    vehicle: index === player ? playerCar : createVehicle(world, structuredClone(DEFAULT_TUNING), { x: 0, y: 0, z: 0 }),
+  }));
   const vehicles = racers.map(({ vehicle }) => vehicle);
-  const drivers: Driver[] = [
-    ...OPPONENTS.map(({ pace, bias }) => createDriver(road, { pace: field + pace, bias })),
-    createDriver(road, { pace: COOL_DOWN_PACE, bias: 0 }),
-  ];
+  const drivers = entrants.map((entrant): Driver => createDriver(road, entrant));
   const grid = placing.grid(racers.length);
 
   const putAt = (index: number, station: number, { position, heading }: Spot): void => {
@@ -101,7 +119,7 @@ export function createRaceSession(world: RAPIER.World, track: Track, playerCar: 
   };
   racers.forEach((_, slot) => putAt(slot, -(grid[slot] ?? 0), placing.gridSpot(slot)));
 
-  const race = createRace(track, grid, RACE_LAPS);
+  const race = createRace(track, grid, laps);
   const poses = racers.map(({ vehicle }) => vehicle.currentPose);
   const stranded = racers.map(() => ({ progress: -Infinity, seconds: 0, astray: 0 }));
 
@@ -144,6 +162,8 @@ export function createRaceSession(world: RAPIER.World, track: Track, playerCar: 
           return;
         }
         const playing = index === player && race.cars[player]?.finished === null;
+        // Whoever takes the car over has to know where it is: it may be anywhere if the player gives up.
+        if (playing) driver.reset(race.cars[player]?.station ?? 0);
         const command = playing ? input : driver.drive(pose, poses.filter((_, other) => other !== index), stepSeconds);
         vehicle.applyInput(command, stepSeconds);
       });

@@ -53,7 +53,7 @@ function createChevronTexture(lapLength: number): THREE.Texture {
  * The racing line painted on the road: chevrons along it, green where the car can stay on the
  * throttle and red where it has to brake. It is a guide, not a surface: nothing collides with it.
  */
-export function createRacingLineView(track: Track, line: RacingLinePoint[]): RacingLineView {
+export function createRacingLineView(track: Track, line: readonly RacingLinePoint[]): RacingLineView {
   const count = line.length;
   const positions = new Float32Array((count + 1) * 2 * 3);
   const uvs = new Float32Array((count + 1) * 2 * 2);

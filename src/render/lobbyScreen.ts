@@ -59,7 +59,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
 
   const dialog = make("dialog", { id: "lobby" });
   dialog.setAttribute("aria-labelledby", "lobby-title");
-  const title = make("h2", { id: "lobby-title", textContent: "Race with friends" });
+  const title = make("h2", { id: "lobby-title", textContent: "Multiplayer" });
   const status = make("p");
   status.setAttribute("role", "status");
 

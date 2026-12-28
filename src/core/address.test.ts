@@ -27,6 +27,7 @@ describe("the page's address", () => {
 
   it("is read back as it was written", () => {
     expect(readAddress(queryFor("galewind", "race"), "circuit", false)).toEqual({ level: "galewind", start: "race" });
+    expect(readAddress(queryFor("thornknot", "qualifying"), "circuit", false)).toEqual({ level: "thornknot", start: "qualifying" });
     expect(readAddress(queryFor("circuit", "online"), "galewind", false)).toEqual({ level: "circuit", start: "online" });
   });
 

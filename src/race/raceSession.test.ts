@@ -3,6 +3,7 @@ import { NEUTRAL_INPUT } from "../core/input";
 import { createCircuitLevel } from "../level/level";
 import { rotateVector } from "../physics/math";
 import { initPhysics } from "../physics/world";
+import { PLAYER, opponentsAt } from "./raceSession";
 import { TIMEOUT_MS, TIME_LIMIT_SECONDS, lineUp, race } from "./testRace";
 
 beforeAll(initPhysics);
@@ -122,6 +123,23 @@ describe("a race", { timeout: TIMEOUT_MS }, () => {
     const from = session.race.cars[0]?.progress ?? 0;
     while (session.race.seconds < 25) tick();
     expect((session.race.cars[0]?.progress ?? 0) - from).toBeGreaterThan(100);
+  });
+
+  it.each([0, 2])("starts from slot %i of the grid with the player there, and the others get round a player who sleeps", (slot) => {
+    const others = opponentsAt("normal");
+    const { world, session, tick } = lineUp("normal", "circuit", [...others.slice(0, slot), PLAYER, ...others.slice(slot)]);
+    expect(session.player).toBe(slot);
+    expect(session.racers.map(({ name }) => name).filter((name) => name !== "You")).toEqual(others.map(({ name }) => name));
+    while (!session.race.started) tick();
+    expect(session.race.order.indexOf(session.player)).toBe(slot);
+    while (session.race.seconds < 25) tick();
+    session.race.cars.forEach((car, index) => {
+      if (index === slot) expect(Math.abs(car.progress)).toBeLessThan(30);
+      else expect(car.progress).toBeGreaterThan(track!.stations.length / 4);
+    });
+    expect(session.race.order.at(-1)).toBe(slot);
+    session.dispose();
+    expect(world.bodies.len()).toBe(1);
   });
 
   it("leaves only the player's car in the world once it is over", () => {

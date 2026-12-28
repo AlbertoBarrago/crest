@@ -17,6 +17,8 @@ export interface Settings {
   /** What was played last: the one offered first at the start. */
   mode: GameMode;
   difficulty: Difficulty;
+  /** Whether a race against the opponents begins with a qualifying for the places on its grid. */
+  qualifying: boolean;
   /** The track chosen last. The page may be on another one: its address wins, and friends race on the default. */
   track: TrackId;
   racingLine: RacingLineMode;
@@ -31,6 +33,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   mode: "timeAttack",
   difficulty: "normal",
+  qualifying: true,
   track: DEFAULT_TRACK,
   racingLine: "full",
   ghost: true,
@@ -64,6 +67,7 @@ export function parseSettings(stored: unknown): Settings {
   return {
     mode: oneOf(GAME_MODES, fields.mode, DEFAULT_SETTINGS.mode),
     difficulty: oneOf(DIFFICULTIES, fields.difficulty, DEFAULT_SETTINGS.difficulty),
+    qualifying: typeof fields.qualifying === "boolean" ? fields.qualifying : DEFAULT_SETTINGS.qualifying,
     track: oneOf(TRACK_IDS, fields.track, DEFAULT_SETTINGS.track),
     racingLine: oneOf(RACING_LINE_MODES, fields.racingLine, DEFAULT_SETTINGS.racingLine),
     ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
