@@ -38,6 +38,117 @@ describe("a room", () => {
     expect(host.players.map(({ name }) => name)).toEqual(["Host", "Friend"]);
   });
 
+  describe("changing track", () => {
+    /** Everyone loads the new page and comes back, in the order given. */
+    const comeBack = (place: ReturnType<typeof createTestRoom>, clients: RoomClient[], order: number[], track: string): RoomClient[] =>
+      order.map((index) => {
+        const back = place.join(`Player ${index}`, {}, track, clients[index]?.car);
+        place.advance(0.5);
+        return back;
+      });
+
+    it("is for the host, who has been in the longest", () => {
+      const { place, clients } = fill(3);
+      expect(clients.map(({ isHost }) => isHost)).toEqual([true, false, false]);
+      clients[1]?.changeTrack("galewind");
+      place.advance(0.5);
+      expect(clients.map(({ phase }) => phase)).toEqual(["lobby", "lobby", "lobby"]);
+      clients[0]?.leave();
+      place.advance(0.5);
+      // The next to come in takes the car of the first, not the place.
+      const late = place.join("Late");
+      place.advance(0.5);
+      expect(late.car).toBe(0);
+      expect([clients[1]?.isHost, late.isHost]).toEqual([true, false]);
+    });
+
+    it("sends everyone there, and gives them back their cars and the host's place whoever comes first", () => {
+      const place = createTestRoom();
+      const elsewhere = vi.fn();
+      const clients = [0, 1, 2].map((index) => place.join(`Player ${index}`, { elsewhere }));
+      place.advance(0.5);
+      clients[1]?.setReady(true);
+      clients[0]?.changeTrack("galewind");
+      place.advance(0.5);
+      expect(elsewhere.mock.calls).toEqual([["galewind"], ["galewind"], ["galewind"]]);
+      expect(place.room.seats.size).toBe(0);
+      const back = comeBack(place, clients, [2, 1, 0], "galewind");
+      expect(back.map(({ car }) => car)).toEqual([2, 1, 0]);
+      expect(back.map(({ isHost }) => isHost)).toEqual([false, false, true]);
+      expect(back[0]?.players.map(({ ready }) => ready)).toEqual([false, false, false]);
+    });
+
+    it("keeps the new track and the cars from someone who comes in meanwhile", () => {
+      const { place, clients } = fill(2);
+      clients[0]?.changeTrack("galewind");
+      place.advance(0.5);
+      const old = place.join("Old link");
+      const early = place.join("Early", {}, "galewind");
+      place.advance(0.5);
+      expect(old.closeReason).toBe("elsewhere");
+      expect(early.car).toBe(2);
+      expect(comeBack(place, clients, [0], "galewind")[0]?.isHost).toBe(true);
+      expect(early.isHost).toBe(false);
+    });
+
+    it("gives away the cars of those who do not come back", () => {
+      const { place, clients } = fill(6);
+      clients[0]?.changeTrack("galewind");
+      place.advance(0.5);
+      const early = place.join("Early", {}, "galewind");
+      place.advance(0.5);
+      expect(early.closeReason).toBe("full");
+      place.advance(31);
+      const [first] = comeBack(place, clients, [4], "galewind");
+      expect(first?.car).toBe(0);
+      expect(first?.isHost).toBe(true);
+    });
+
+    it("does not start a race without those still loading the track, unless they are too late", () => {
+      const { place, clients } = fill(3);
+      clients[0]?.changeTrack("galewind");
+      place.advance(0.5);
+      const back = comeBack(place, clients, [1, 2], "galewind");
+      // The host is still away: nobody takes the place meanwhile.
+      expect(back.map(({ isHost }) => isHost)).toEqual([false, false]);
+      allReady(back);
+      place.advance(5);
+      expect(place.room.startAt).toBeNull();
+      place.advance(27);
+      expect(place.room.startAt).not.toBeNull();
+      expect(back.map(({ isHost }) => isHost)).toEqual([true, false]);
+    });
+
+    it("keeps the cars through two changes close together", () => {
+      const { place, clients } = fill(3);
+      clients[0]?.changeTrack("galewind");
+      place.advance(0.5);
+      comeBack(place, clients, [0], "galewind")[0]?.changeTrack("thornknot");
+      place.advance(0.5);
+      const back = comeBack(place, clients, [2, 1, 0], "thornknot");
+      expect(back.map(({ car }) => car)).toEqual([2, 1, 0]);
+      expect(back[2]?.isHost).toBe(true);
+    });
+
+    it("does not give one car to two who say it was theirs", () => {
+      const { place, clients } = fill(2);
+      clients[0]?.changeTrack("galewind");
+      place.advance(0.5);
+      const back = comeBack(place, clients, [0, 0, 1], "galewind");
+      expect(new Set(back.map(({ car }) => car)).size).toBe(3);
+      expect(back[2]?.car).toBe(1);
+    });
+
+    it("has to wait for the race to end", () => {
+      const { place, clients } = fill(2);
+      allReady(clients);
+      place.advance(1);
+      clients[0]?.changeTrack("galewind");
+      place.advance(1);
+      expect(clients.map(({ phase }) => phase)).toEqual(["lobby", "lobby"]);
+    });
+  });
+
   it("belongs to the next who opens it once everyone has left", () => {
     const place = createTestRoom();
     const first = place.join("First", {}, "galewind");
@@ -207,7 +318,7 @@ describe("a room", () => {
 
   it("carries on from what a previous life of it left", () => {
     const sent: string[] = [];
-    const seats = [0, 1].map((car) => [car, { car, name: `P${car}`, ready: true, finished: null, track: "circuit" }] as const);
+    const seats = [0, 1].map((car) => [car, { car, name: `P${car}`, ready: true, finished: null, track: "circuit", order: car }] as const);
     const room = createRoom<number>({ send: (_, message) => sent.push(String(message)), close: () => undefined }, { seats, startAt: 50 });
     room.receive(0, JSON.stringify({ kind: "finish", seconds: 100 }), 150);
     expect(JSON.parse(sent.at(-1) ?? "")).toEqual({ kind: "finish", car: 0, seconds: 100 });

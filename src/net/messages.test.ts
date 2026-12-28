@@ -63,7 +63,9 @@ describe("pose codec", () => {
 
 describe("messages", () => {
   it.each<ClientMessage>([
-    { kind: "hello", version: 1, name: "Alberto", track: "galewind" },
+    { kind: "hello", version: 1, name: "Alberto", track: "galewind", car: null },
+    { kind: "hello", version: 1, name: "Alberto", track: "galewind", car: 3 },
+    { kind: "track", track: "thornknot" },
     { kind: "ready", ready: true },
     { kind: "ping", sent: 12.5 },
     { kind: "finish", seconds: 118.25 },
@@ -75,7 +77,7 @@ describe("messages", () => {
     { kind: "welcome", car: 5 },
     { kind: "refused", reason: "full" },
     { kind: "elsewhere", track: "thornknot" },
-    { kind: "players", players: [{ car: 0, name: "Ada", ready: true }, { car: 3, name: "Zoë", ready: false }], racing: false },
+    { kind: "players", players: [{ car: 0, name: "Ada", ready: true }, { car: 3, name: "Zoë", ready: false }], racing: false, host: 3 },
     { kind: "start", at: 90 },
     { kind: "pong", sent: 12.5, now: 88 },
     { kind: "finish", car: 1, seconds: 118.25 },
@@ -132,7 +134,14 @@ describe("messages", () => {
 describe("the first message of a player", () => {
   it("is understood from an older game too, which does not say its track", () => {
     const old = { kind: "hello", version: 1, name: "Ada" };
-    expect(parseClientMessage(JSON.stringify(old))).toEqual({ ...old, track: null });
-    expect(parseClientMessage(JSON.stringify({ ...old, track: "<b>" }))).toEqual({ ...old, track: null });
+    expect(parseClientMessage(JSON.stringify(old))).toEqual({ ...old, track: null, car: null });
+    expect(parseClientMessage(JSON.stringify({ ...old, track: "<b>", car: 9 }))).toEqual({ ...old, track: null, car: null });
+  });
+});
+
+describe("the list of players", () => {
+  it("is understood from an older server too, which does not say who the host is", () => {
+    const old = { kind: "players", players: [], racing: false };
+    expect(parseServerMessage(JSON.stringify(old))).toEqual({ ...old, host: null });
   });
 });

@@ -3,6 +3,7 @@ import { MAX_NAME_LENGTH, ROOM_CODE, cleanName, createRoomCode, type Player } fr
 import { MIN_PLAYERS } from "../net/room";
 import { createRoomClient, type CloseReason, type RoomClient } from "../net/roomClient";
 import { roomColor } from "../race/onlineSession";
+import { saveRoomReturn, takeRoomReturn } from "../settings/roomReturn";
 import { TRACK_IDS, trackEntry, type TrackId } from "../track/catalogue";
 import { loadPlayerName, savePlayerName } from "../settings/playerName";
 import { cssColor } from "./cssColor";
@@ -34,7 +35,7 @@ const REASONS: Record<CloseReason, string> = {
   version: "The game has been updated: reload the page.",
   full: "This room is full.",
   racing: "They are racing right now. Try again when they are back.",
-  elsewhere: "This room is on another track: opening it…",
+  elsewhere: "The room is on another track: opening it…",
   lost: "The connection to the room was lost.",
   left: "",
 };
@@ -103,6 +104,13 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
   });
   const share = make("div", { className: "share" });
   share.append(link, copy);
+  const nextTrack = make("select");
+  for (const id of TRACK_IDS) nextTrack.add(new Option(trackEntry(id).name, id, false, id === track));
+  const trackLabel = make("label", { className: "next-track" });
+  trackLabel.append("Track ", nextTrack);
+  // Not at every change of the choice: going there loads the page again, for everyone.
+  const move = button("Go to this track", () => room?.changeTrack(nextTrack.value));
+  nextTrack.addEventListener("change", () => refresh());
   const list = make("ul");
   const ready = button("I'm ready", () => {
     const me = room?.players.find(({ car }) => car === room?.car);
@@ -111,7 +119,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
   const inside = make("div");
   const insideActions = make("div", { className: "actions" });
   insideActions.append(ready, button("Leave", () => room?.leave()));
-  inside.append(share, list, insideActions);
+  inside.append(share, trackLabel, move, list, insideActions);
 
   dialog.append(title, status, door, inside);
   document.body.append(dialog);
@@ -135,6 +143,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     if (room.phase === "connecting") return "Connecting…";
     if (room.racing) return "The others are still racing.";
     if (room.players.length < MIN_PLAYERS) return "Send the link to your friends. You need at least two.";
+    if (room.players.every(({ ready: isReady }) => isReady)) return "Waiting for whoever is still loading the track.";
     return "The race starts when everyone is ready.";
   };
 
@@ -145,7 +154,11 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     elsewhere.hidden = !invited;
     enter.textContent = invited ? "Join the race" : "Open a room";
     if (!room) return;
-    const { players, car: mine, racing } = room;
+    const { players, car: mine, racing, isHost } = room;
+    trackLabel.hidden = !isHost;
+    move.hidden = !isHost || nextTrack.value === track;
+    nextTrack.disabled = racing;
+    move.disabled = racing;
     list.replaceChildren(
       ...players.map((player) => {
         const swatch = make("i");
@@ -170,7 +183,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     refresh();
   };
 
-  const connect = (): void => {
+  const connect = (carBefore: number | null = null): void => {
     code ??= createRoomCode((bytes) => crypto.getRandomValues(bytes));
     link.value = roomLink(code, track);
     copy.textContent = "Copy link";
@@ -207,7 +220,10 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
         },
         elsewhere(id) {
           const other = TRACK_IDS.find((known) => known === id);
-          if (other && code) window.location.assign(roomLink(code, other));
+          if (other && code) {
+            saveRoomReturn({ code, car: client.car ?? carBefore });
+            window.location.assign(roomLink(code, other));
+          }
           else {
             // A track of a newer game.
             trouble = REASONS.version;
@@ -215,6 +231,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
           }
         },
       },
+      carBefore,
     );
     socket.addEventListener("open", () => client.opened());
     socket.addEventListener("message", ({ data }) => client.received(data));
@@ -236,7 +253,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     event.preventDefault();
     room.leave();
   });
-  const rows = createMenuRows(document, [nameLabel, doorActions, share, insideActions]);
+  const rows = createMenuRows(document, [nameLabel, doorActions, share, trackLabel, move, insideActions]);
   dialog.addEventListener("close", () => {
     if (!room) events.dismissed();
   });
@@ -248,7 +265,12 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     get room() {
       return room;
     },
-    show: open,
+    show() {
+      open();
+      // Sent here by the room: the player had already chosen to be in.
+      const back = room || !code ? null : takeRoomReturn(code);
+      if (back) connect(back.car);
+    },
     obey(command) {
       if (command === "back") {
         if (room) room.leave();
