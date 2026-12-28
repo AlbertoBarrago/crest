@@ -40,6 +40,11 @@ const CHASE_FRAMES: Record<Exclude<CameraView, "onboard">, ChaseFrame> = {
 };
 const FOV = 58;
 const FOV_AT_SPEED = 80;
+/**
+ * Metres. Short of the bonnet seen from on board, and no closer than needed: the nearer it is, the
+ * sooner the dark body of the cars ahead shows through their paint (see `replayCamera.ts`).
+ */
+const NEAR = 0.3;
 
 /** The on-board camera in the car's frame: over the bonnet, at the height of the driver's eyes. */
 const ONBOARD_POSITION = new THREE.Vector3(0, 0.68, 0.7);
@@ -95,7 +100,7 @@ const shortestAngle = (from: number, to: number): number =>
  * the car feel fast from outside.
  */
 export function createChaseCamera(aspect: number): ChaseCamera {
-  const camera = new THREE.PerspectiveCamera(FOV, aspect, 0.1, 1200);
+  const camera = new THREE.PerspectiveCamera(FOV, aspect, NEAR, 1200);
   const forward = new THREE.Vector3();
   const lookAt = new THREE.Vector3();
   let yaw = 0;
