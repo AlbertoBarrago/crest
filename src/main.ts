@@ -1,6 +1,6 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createOtherCars } from "./audio/otherCars";
-import { ARENA, queryFor, readAddress, withLoadedLevel, withoutStart, type Start } from "./core/address";
+import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { createFramePacer } from "./core/framePacer";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
@@ -11,8 +11,9 @@ import { ARENA_LEVEL, createTrackLevel } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, saveBestLap } from "./race/bestLapStore";
-import { createGhost, type Ghost } from "./race/ghost";
-import { createLapTimer, type LapTimer } from "./race/lapTimer";
+import { createLapBoards, type RivalLap } from "./net/lapBoardClient";
+import { createGhost, sampleLap, type Ghost } from "./race/ghost";
+import { createLapTimer, type LapTimer, formatLapTime } from "./race/lapTimer";
 import { createOnlineSession } from "./race/onlineSession";
 import { surveyRoad } from "./race/driver";
 import { QUALIFYING_LAPS, rankQualifiers, setTimes, type Qualifier } from "./race/qualifying";
@@ -29,7 +30,9 @@ import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./s
 import type { TrackId } from "./track/catalogue";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
-import { createGhostView } from "./render/ghostView";
+import { RIVAL_COLOR, createGhostView, type GhostView } from "./render/ghostView";
+import { createLeaderboardScreen } from "./render/leaderboardScreen";
+import { loadPlayerKey } from "./settings/playerKey";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
 import { cssColor } from "./render/cssColor";
@@ -59,8 +62,8 @@ declare global {
  * Another track is another page: the world, the scene and all that is worked out from the track are
  * built once, at load. Takes the place of this page, whose address says what is no longer wanted.
  */
-function openTrack(track: TrackId, start: Start): void {
-  window.location.replace(window.location.pathname + queryFor(track, start));
+function openTrack(track: TrackId, start: Start, rival: string | null = null): void {
+  window.location.replace(window.location.pathname + queryFor(track, start, rival));
 }
 
 /** Corrects the page's address in place. */
@@ -228,6 +231,59 @@ async function start(): Promise<void> {
       })
     : null;
   const credits = createCreditsScreen(document);
+  const boards = ROOMS_URL && level.track ? createLapBoards(ROOMS_URL, loadPlayerKey()) : null;
+  /** Somebody else's lap, driven beside the player's in time attack, or null. */
+  let rival: RivalLap | null = null;
+  /** What the lap clock says of it. */
+  let rivalText: string | null = null;
+  /** Its car, made the first time there is one. */
+  let rivalView: GhostView | null = null;
+  /** The lap asked for last: another may be chosen while it is on its way. */
+  let wantedRival: string | null = null;
+  const chooseRival = async (id: string | null): Promise<void> => {
+    wantedRival = id;
+    rival = null;
+    rivalText = null;
+    if (!boards || id === null || request.level === ARENA) return;
+    try {
+      const found = await boards.read(request.level, id);
+      if (wantedRival !== id) return;
+      rival = found;
+      rivalText = found ? `${found.name} ${formatLapTime(found.lap.lapSeconds)}` : "The lap to beat has been removed";
+      if (!found) rewriteQuery((query) => withRival(query, null));
+    } catch (error: unknown) {
+      // The player drives all the same, alone.
+      console.warn("Could not load the lap to race against", error);
+      if (wantedRival === id) rivalText = "The lap to beat could not be loaded";
+    }
+    if (rival && !rivalView) {
+      rivalView = createGhostView(tuning, createCar(), RIVAL_COLOR);
+      view.scene.add(rivalView.object);
+    }
+  };
+  const leaderboard = boards
+    ? createLeaderboardScreen(document, boards, {
+        ownLap: () => (ghost?.lap && request.level !== ARENA ? { track: request.level, lap: ghost.lap } : null),
+        rival: () => rival?.id ?? null,
+        race(track, id) {
+          settings.mode = "timeAttack";
+          settings.track = track;
+          saveSettings(settings);
+          lobby?.leave();
+          if (track !== level.name) {
+            openTrack(track, "timeAttack", id);
+            return;
+          }
+          menu.close();
+          modeMenu.close();
+          setPaused(false);
+          forgetStart();
+          rewriteQuery((query) => withRival(query, id === null ? null : { track, id }));
+          void chooseRival(id);
+          restartRequested = true;
+        },
+      })
+    : null;
   const menu = createSettingsMenu(document, settings, {
     changed() {
       applySettings();
@@ -247,9 +303,10 @@ async function start(): Promise<void> {
     replay: replay ? showReplay : null,
     allowed: () => {
       const racing = session?.race.cars[session.player]?.finished === null;
-      return { restart: !isLive(), skipQualifying: qualifying !== null && racing, replay: !(isLive() && racing) };
+      return { restart: !isLive(), skipQualifying: qualifying !== null && racing, replay: !(isLive() && racing), leaderboard: !isLive() };
     },
     changeMode: () => modeMenu.show(),
+    leaderboard: leaderboard && request.level !== ARENA ? () => request.level !== ARENA && leaderboard.show(request.level) : null,
     credits: () => credits.show(),
   });
   const modeMenu = createModeMenu(document, settings, request.level === ARENA || !road ? null : { id: request.level, ...road }, credits, {
@@ -262,6 +319,10 @@ async function start(): Promise<void> {
         return;
       }
       forgetStart();
+      if (settings.mode !== "timeAttack") {
+        rewriteQuery((query) => withRival(query, null));
+        void chooseRival(null);
+      }
       restartRequested = true;
     },
     closed: () => unlockSound(),
@@ -275,6 +336,7 @@ async function start(): Promise<void> {
           lobby.show();
         }
       : null,
+    leaderboard: leaderboard ? (track) => leaderboard.show(track) : null,
   });
   const lobby = request.level !== ARENA && ROOMS_URL
     ? createLobbyScreen(document, ROOMS_URL, request.level, {
@@ -284,6 +346,7 @@ async function start(): Promise<void> {
           // Whatever this player was looking at, the others are on the grid.
           replay?.close();
           credits.close();
+          leaderboard?.close();
           menu.close();
           modeMenu.close();
           setPaused(false);
@@ -353,7 +416,7 @@ async function start(): Promise<void> {
     saveSettings(settings);
   };
   const togglePause = (): void => {
-    if (credits.open || modeMenu.open || lobby?.open || isLive()) return;
+    if (credits.open || leaderboard?.open || modeMenu.open || lobby?.open || isLive()) return;
     if (menu.open) {
       menu.close();
       return;
@@ -390,7 +453,7 @@ async function start(): Promise<void> {
   /** The options open over these as over the road. */
   const underOptions: readonly PadScreen[] = [qualifyingHud.panel, raceHud.panel, pauseScreen];
   /** What a gamepad can be moving about, from the one in front. */
-  const padScreens: readonly (PadScreen | null)[] = [credits, menu, modeMenu, lobby, replay, ...underOptions];
+  const padScreens: readonly (PadScreen | null)[] = [credits, leaderboard, menu, modeMenu, lobby, replay, ...underOptions];
   const obeyPad = (): void => {
     for (const command of menuPad.read(input.gamepad())) {
       const front = padScreens.find((screen) => screen?.open);
@@ -407,7 +470,8 @@ async function start(): Promise<void> {
     window.addEventListener(type, () => document.body.classList.remove("by-pad"), { capture: true });
   }
 
-  const { start: requested } = request;
+  // The address of a lap to beat is the way into that challenge, whatever this player drove last.
+  const requested = request.start ?? (readRival(window.location.search) && !invitedRoom() ? "timeAttack" : null);
   if (requested === "qualifying") {
     settings.mode = "race";
     settings.qualifying = true;
@@ -417,6 +481,7 @@ async function start(): Promise<void> {
     if (requested === "race") grid = unqualifiedGrid(settings.difficulty);
   }
   startOver();
+  void chooseRival(readRival(window.location.search));
   // The arena is for tuning the handling: there is nothing to choose there.
   if (lobby && (invitedRoom() || requested === "online")) {
     forgetStart();
@@ -533,7 +598,7 @@ async function start(): Promise<void> {
     qualifyingHud.update(qualifying ? session : null, qualifying ?? []);
     const raceCar = session?.race.cars[session.player];
     // Once the race is over its standings say it all.
-    lapHud.update(raceCar ? (raceCar.finished === null ? raceCar.times : null) : (lapTimer?.times ?? null));
+    lapHud.update(raceCar ? (raceCar.finished === null ? raceCar.times : null) : (lapTimer?.times ?? null), session ? null : rivalText);
     // The lap clock is a tick ahead of what is drawn, by the same share as the car itself.
     const drawnLapSeconds = lapTimer?.times.running
       ? lapTimer.times.current - (1 - liveAlpha) * FIXED_STEP_SECONDS
@@ -541,10 +606,13 @@ async function start(): Promise<void> {
     const showGhost = settings.ghost && !session && !replayed && drawnLapSeconds !== null;
     const ghostSample = showGhost ? (ghost?.sample(drawnLapSeconds) ?? null) : null;
     ghostView?.update(ghostSample);
+    const rivalSample = rival && !session && !replayed && drawnLapSeconds !== null ? sampleLap(rival.lap, drawnLapSeconds) : null;
+    rivalView?.update(rivalSample);
     // In a room the player's marker has the colour the others know the car by.
     const ownColor = session?.online ? session.racers[player]?.color : undefined;
     const mapCars: MapCar[] = [{ kind: "player", pose, color: ownColor === undefined ? undefined : cssColor(ownColor) }];
     if (ghostSample) mapCars.push({ kind: "ghost", pose: ghostSample.current });
+    if (rivalSample) mapCars.push({ kind: "ghost", pose: rivalSample.current, color: cssColor(RIVAL_COLOR) });
     for (const { color, current } of drawnOpponents) {
       mapCars.push({ kind: "opponent", pose: current, color: cssColor(color) });
     }

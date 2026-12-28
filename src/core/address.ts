@@ -1,3 +1,4 @@
+import { LAP_ID } from "../net/lapBoard";
 import { GAME_MODES, type GameMode } from "../settings/settings";
 import { DEFAULT_TRACK, TRACK_IDS, type TrackId } from "../track/catalogue";
 
@@ -19,6 +20,7 @@ export interface Request {
 
 const LEVEL_PARAMETER = "level";
 const START_PARAMETER = "mode";
+const RIVAL_PARAMETER = "rival";
 const STARTS: readonly Start[] = [...GAME_MODES, "qualifying", "online"];
 
 /**
@@ -34,9 +36,27 @@ export function readAddress(query: string, chosenLast: TrackId, invited: boolean
   return { level: level === ARENA && !invited && start !== "online" ? ARENA : (TRACK_IDS.find((id) => id === level) ?? DEFAULT_TRACK), start };
 }
 
+/** The lap of the leaderboard to race against, or null. An address that does not name its track cannot name one of its laps. */
+export function readRival(query: string): string | null {
+  const parameters = new URLSearchParams(query);
+  const rival = parameters.get(RIVAL_PARAMETER);
+  return parameters.has(LEVEL_PARAMETER) && rival !== null && LAP_ID.test(rival) ? rival : null;
+}
+
+/** The same query with another lap of this track to race against, or with none. */
+export function withRival(query: string, rival: { track: TrackId; id: string } | null): string {
+  const parameters = new URLSearchParams(query);
+  parameters.delete(RIVAL_PARAMETER);
+  if (rival !== null) {
+    parameters.set(LEVEL_PARAMETER, rival.track);
+    parameters.set(RIVAL_PARAMETER, rival.id);
+  }
+  return toQuery(parameters);
+}
+
 /** The query that opens a track and starts straight away. Nothing of the old address is kept, least of all a room. */
-export const queryFor = (track: TrackId, start: Start): string =>
-  `?${new URLSearchParams({ [LEVEL_PARAMETER]: track, [START_PARAMETER]: start })}`;
+export const queryFor = (track: TrackId, start: Start, rival: string | null = null): string =>
+  `?${new URLSearchParams({ [LEVEL_PARAMETER]: track, [START_PARAMETER]: start, ...(rival === null ? {} : { [RIVAL_PARAMETER]: rival }) })}`;
 
 const toQuery = (parameters: URLSearchParams): string => (parameters.size === 0 ? "" : `?${parameters}`);
 

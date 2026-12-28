@@ -11,18 +11,20 @@ export interface GhostView {
   update(sample: GhostSample | null): void;
 }
 
-const GHOST_COLOR = 0x9fd8ff;
+/** The player's own, and the one of somebody else's lap. */
+export const GHOST_COLOR = 0x9fd8ff;
+export const RIVAL_COLOR = 0xffb347;
 const GHOST_OPACITY = 0.35;
 
 /**
  * The player's car again, driven by recorded poses through the same code, in one see-through
  * material. It is not solid and casts no shadow: the ghost is a reference, not an opponent.
  */
-export function createGhostView(tuning: VehicleTuning, parts: CarParts): GhostView {
+export function createGhostView(tuning: VehicleTuning, parts: CarParts, color = GHOST_COLOR): GhostView {
   const car = createCarView(tuning, parts);
   const material = new THREE.MeshStandardMaterial({
-    color: GHOST_COLOR,
-    emissive: GHOST_COLOR,
+    color,
+    emissive: color,
     emissiveIntensity: 0.4,
     transparent: true,
     opacity: GHOST_OPACITY,

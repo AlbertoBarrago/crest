@@ -12,6 +12,8 @@ export interface GhostSample {
 export interface Ghost {
   /** Time of the lap the ghost drives, or null before the first counted lap. */
   readonly lapSeconds: number | null;
+  /** That lap, or null: what is sent to the leaderboard. */
+  readonly lap: RecordedLap | null;
   /** Records one simulation tick. Call after the lap timer has stepped, with the pose of that tick. */
   step(pose: VehiclePose, times: Readonly<LapTimes>, stepSeconds: number): void;
   /** The ghost `lapSeconds` into its lap, or null with no ghost yet or once its lap is over. */
@@ -23,15 +25,16 @@ export interface Ghost {
   reset(gridPose: VehiclePose): void;
 }
 
-interface Frame {
+export interface LapFrame {
   /** Lap time at this tick, seconds. The frame before the line has a time of zero or less. */
   time: number;
   pose: VehiclePose;
 }
 
-interface RecordedLap {
+/** A lap as poses in the order of time. */
+export interface RecordedLap {
   lapSeconds: number;
-  frames: Frame[];
+  frames: readonly LapFrame[];
 }
 
 /**
@@ -39,6 +42,24 @@ interface RecordedLap {
  * its recording must not grow without end. A lap that long is not recorded at all.
  */
 const MAX_FRAMES = 36_000;
+
+/** Where the car of a lap is `seconds` into it, or null once the lap is over. */
+export function sampleLap({ lapSeconds, frames }: RecordedLap, seconds: number): GhostSample | null {
+  if (seconds > lapSeconds || frames.length < 2) return null;
+  // The last frame at or before that time, by halves: a lap from the leaderboard has frames further apart than a tick.
+  let low = 0;
+  let high = frames.length - 2;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if ((frames[middle]?.time ?? Infinity) <= seconds) low = middle;
+    else high = middle - 1;
+  }
+  const before = frames[low];
+  const after = frames[low + 1];
+  if (!before || !after) return null;
+  const alpha = Math.min(Math.max((seconds - before.time) / (after.time - before.time), 0), 1);
+  return { previous: before.pose, current: after.pose, alpha };
+}
 
 /**
  * Records the car's pose at every tick of every lap and keeps the fastest counted lap of the
@@ -48,7 +69,7 @@ const MAX_FRAMES = 36_000;
 export function createGhost(): Ghost {
   let fastest: RecordedLap | null = null;
   /** The lap in progress, or null when it cannot become a ghost (on the grid, or too long). */
-  let recording: Frame[] | null = null;
+  let recording: LapFrame[] | null = null;
   let previousPose: VehiclePose | null = null;
   let seenLaps = 0;
   let seenStarts = 0;
@@ -56,6 +77,9 @@ export function createGhost(): Ghost {
   return {
     get lapSeconds() {
       return fastest?.lapSeconds ?? null;
+    },
+    get lap() {
+      return fastest;
     },
     step(pose, times, stepSeconds) {
       if (!times.running) {
@@ -70,7 +94,7 @@ export function createGhost(): Ghost {
         const lastFrame = recording?.at(-1);
         if (recording && lastFrame && times.last !== null && (!fastest || times.last < fastest.lapSeconds)) {
           // This tick is already past the line: it closes the lap, so the ghost reaches the line.
-          const closing: Frame = { time: lastFrame.time + stepSeconds, pose };
+          const closing: LapFrame = { time: lastFrame.time + stepSeconds, pose };
           fastest = { lapSeconds: times.last, frames: [...recording, closing] };
         }
       }
@@ -88,22 +112,7 @@ export function createGhost(): Ghost {
       }
       previousPose = pose;
     },
-    sample(lapSeconds) {
-      if (!fastest || lapSeconds > fastest.lapSeconds) return null;
-      const { frames } = fastest;
-      const first = frames[0];
-      const second = frames[1];
-      if (!first || !second) return null;
-
-      // Frames are one tick apart, so the one before a given time is found by division.
-      const tick = second.time - first.time;
-      const index = Math.min(Math.max(Math.floor((lapSeconds - first.time) / tick), 0), frames.length - 2);
-      const before = frames[index];
-      const after = frames[index + 1];
-      if (!before || !after) return null;
-      const alpha = Math.min(Math.max((lapSeconds - before.time) / (after.time - before.time), 0), 1);
-      return { previous: before.pose, current: after.pose, alpha };
-    },
+    sample: (lapSeconds) => fastest && sampleLap(fastest, lapSeconds),
     reset(gridPose) {
       // Not left to the next tick on the grid: a car that moves off at once never shows one, and
       // the pose from before the teleport would open the next recording.

@@ -43,6 +43,7 @@ Things worth knowing on your first laps:
 - **Race or time attack**: the game asks at the start, and `Esc` lets you change. A race is three laps against five opponents, who drive the same car as you. Choose how fast they are: easy, normal or hard.
 - **Qualifying** decides the grid of a race: one lap from the starting lights and a flying one, alone on the track, and the better one counts against the times of the others. Skip it at any moment from `Esc`: the time you have stands, and without one you start last. Switch it off beside the opponents' level, when you choose Race, to start from the back at once.
 - **Three tracks**, chosen on the start screen, which shows the map, the hills and your best lap of each, and which `Esc`, then `Change mode`, brings back: **Evenfall** (1.4 km, banked left-handers over a hill, two jumps), **Galewind** (2.1 km, long straights, fast sweepers, one jump) and **Thornknot** (1.6 km, hairpins up and down a hill). Each keeps its own best time. `?level=galewind` in the address opens one directly.
+- **The leaderboard** has the fifty best laps of every track. Open it from the start screen or the options, pick a lap and race against its ghost; the address of the page then takes a friend to the same challenge. Your own lap is sent only if you ask, with the name you choose, and you can remove it. There are no accounts: made-up times are refused, but somebody determined can still cheat.
 - **Multiplayer**, on the track chosen by whoever opens the room. Pick it at the start, open a room and send the link: it brings the others to the same track. Between races whoever has been in the longest can take everyone to another track. Up to six players, no account. Every car has its player's name over it. The race starts when everyone in the room says they are ready, and it does not stop for anyone: `P` and `Esc` do not pause it.
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
@@ -109,6 +110,8 @@ pnpm dev          # rooms on ws://localhost:8787, where the dev server of the ga
 ```
 
 The server is a Cloudflare Worker with one Durable Object per room. `pnpm run deploy` in `server/` publishes it (not `pnpm deploy`, which is a command of pnpm itself); its public address goes in `src/net/roomsUrl.ts`, and the sites allowed to use it in `server/wrangler.jsonc`. Publish the server before a game that speaks a newer `PROTOCOL_VERSION`.
+
+The same server keeps the leaderboard, so publish it again when a track is added or changed. To take somebody's lap off the board, in `server/`: `pnpm moderate setup` once (it makes a key, for the server and for this machine), then `pnpm moderate list <track>` and `pnpm moderate remove <track> <id>`. A track goes by its id: `circuit` (Evenfall), `galewind`, `thornknot`.
 
 How it is put together, in short:
 

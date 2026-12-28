@@ -1,4 +1,4 @@
-import type { VehiclePose, WheelPose } from "../vehicle/vehicle";
+import type { VehiclePose, WheelPose } from "../vehicle/pose";
 import { POSE_BYTES, POSE_KIND, isPoseMessage } from "./poseFrame";
 
 /** A car's pose at a moment of the room's clock, as it travels between players. */

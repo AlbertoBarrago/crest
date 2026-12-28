@@ -1,11 +1,21 @@
 import { DurableObject } from "cloudflare:workers";
+import { HEADERS, LAP_ID, MAX_LAP_BYTES, PLAYER_KEY, isLapTime, readName } from "../../src/net/lapBoard";
 import { ROOM_CODE } from "../../src/net/messages";
 import { createRoom, type Room, type Seat } from "../../src/net/room";
+import { TRACK_IDS } from "../../src/track/catalogue";
+import { LapBoard } from "./lapBoard";
+
+export { LapBoard };
 
 interface Env {
   ROOMS: DurableObjectNamespace<RaceRoom>;
+  BOARDS: DurableObjectNamespace<LapBoard>;
   JOIN_RATE_LIMITER: RateLimit;
+  READ_RATE_LIMITER: RateLimit;
+  LAP_RATE_LIMITER: RateLimit;
   ALLOWED_ORIGINS: string;
+  /** A secret, made by `moderate.mjs`. Without it nobody can take other people's laps away. */
+  MODERATOR_KEY?: string;
   /** Set in `.dev.vars` only. */
   ALLOW_LOCALHOST?: string;
 }
@@ -100,15 +110,98 @@ function isAllowedOrigin(origin: string | null, env: Env): boolean {
   return env.ALLOW_LOCALHOST === "1" && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin);
 }
 
-/** `/room/<code>` opens a connection to that room. There is nothing else here. */
+/** Raise it when a change to the car or to a track makes the old laps unfair to compare: every board starts again, empty. */
+const BOARD_EDITION = 1;
+
+const refusal = (status: number, text: string): Response => new Response(text, { status });
+
+/** "Key" in the name keeps the value out of the logs of Cloudflare. */
+const MODERATOR_HEADER = "X-Crest-Moderator-Key";
+
+async function isModerator(request: Request, env: Env): Promise<boolean> {
+  const sent = request.headers.get(MODERATOR_HEADER);
+  if (!env.MODERATOR_KEY || sent === null) return false;
+  const digest = (text: string): Promise<ArrayBuffer> => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  // Digests have one length, and comparing them takes the same time however alike the keys are.
+  const [given, right] = await Promise.all([digest(sent), digest(env.MODERATOR_KEY)]);
+  return crypto.subtle.timingSafeEqual(given, right);
+}
+
+/**
+ * `/laps/<track>`: GET the board, POST a lap to it, DELETE one's own. `/laps/<track>/<id>`: GET a
+ * lap, or DELETE it as the moderator. The rules of a lap are in `src/net/lapCheck.ts`.
+ */
+async function answerLaps(request: Request, env: Env, trackName: string, id: string | undefined): Promise<Response> {
+  const track = TRACK_IDS.find((known) => known === trackName);
+  const player = request.headers.get(HEADERS.player);
+  if (!track || (id !== undefined && !LAP_ID.test(id))) return refusal(404, "Not found");
+  if (player === null || !PLAYER_KEY.test(player)) return refusal(400, "Who is asking?");
+  const limiter = request.method === "GET" ? env.READ_RATE_LIMITER : env.LAP_RATE_LIMITER;
+  const { success } = await limiter.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
+  if (!success) return refusal(429, "Too many attempts");
+  const board = env.BOARDS.get(env.BOARDS.idFromName(`${track}/${BOARD_EDITION}`));
+
+  if (request.method === "GET" && id === undefined) return Response.json(await board.list(player));
+  if (request.method === "GET" && id !== undefined) {
+    const lap = await board.read(id);
+    if (!lap) return refusal(404, "Not found");
+    return new Response(lap.file, {
+      headers: {
+        "Content-Type": "application/octet-stream",
+        [HEADERS.name]: encodeURIComponent(lap.name),
+        [HEADERS.seconds]: lap.seconds.toString(),
+      },
+    });
+  }
+  if (request.method === "DELETE" && id === undefined) {
+    await board.remove(player);
+    return new Response(null, { status: 204 });
+  }
+  if (request.method === "DELETE" && id !== undefined) {
+    if (!(await isModerator(request, env))) return refusal(403, "Forbidden");
+    return (await board.removeLap(id)) ? new Response(null, { status: 204 }) : refusal(404, "Not found");
+  }
+  if (request.method !== "POST" || id !== undefined) return refusal(405, "Not allowed");
+  const name = readName(request.headers.get(HEADERS.name));
+  const seconds = Number(request.headers.get(HEADERS.seconds));
+  // The length is declared by whoever sends: it saves reading a file that is too long, the check after it is the one that counts.
+  if (Number(request.headers.get("Content-Length") ?? Infinity) > MAX_LAP_BYTES) return refusal(413, "Too long");
+  const file = await request.arrayBuffer();
+  if (name === null || !isLapTime(seconds) || file.byteLength > MAX_LAP_BYTES) return refusal(400, "Not a lap");
+  const kept = await board.add({ track, player, name, seconds, file });
+  return kept === null ? refusal(422, "Not a lap of this track") : Response.json({ kept });
+}
+
+/** Lets the page of the game read an answer: it comes from another address than its own. */
+function shareWith(origin: string, response: Response): Response {
+  const shared = new Response(response.body, response);
+  const own = Object.values(HEADERS).join(", ");
+  shared.headers.set("Access-Control-Allow-Origin", origin);
+  shared.headers.set("Vary", "Origin");
+  shared.headers.set("Access-Control-Allow-Methods", "GET, POST, DELETE");
+  shared.headers.set("Access-Control-Allow-Headers", own);
+  shared.headers.set("Access-Control-Expose-Headers", own);
+  shared.headers.set("Access-Control-Max-Age", "86400");
+  return shared;
+}
+
+/** `/room/<code>` opens a connection to that room, `/laps/` is the leaderboard. There is nothing else here. */
 export default {
   async fetch(request, env): Promise<Response> {
-    const code = /^\/room\/([^/]+)$/.exec(new URL(request.url).pathname)?.[1];
+    const { pathname } = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    const [, track, id] = /^\/laps\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? [];
+    if (track !== undefined) {
+      if (origin === null || !isAllowedOrigin(origin, env)) return refusal(403, "Forbidden");
+      if (request.method === "OPTIONS") return shareWith(origin, new Response(null, { status: 204 }));
+      return shareWith(origin, await answerLaps(request, env, track, id));
+    }
+    const code = /^\/room\/([^/]+)$/.exec(pathname)?.[1];
     if (code === undefined || !ROOM_CODE.test(code)) return new Response("Not found", { status: 404 });
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("A WebSocket is needed", { status: 426, headers: { Upgrade: "websocket" } });
     }
-    if (!isAllowedOrigin(request.headers.get("Origin"), env)) return new Response("Forbidden", { status: 403 });
+    if (!isAllowedOrigin(origin, env)) return new Response("Forbidden", { status: 403 });
     const { success } = await env.JOIN_RATE_LIMITER.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
     if (!success) return new Response("Too many attempts", { status: 429 });
     return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
