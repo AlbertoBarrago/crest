@@ -34,7 +34,8 @@ import { createCreditsScreen } from "./render/creditsScreen";
 import { createLobbyScreen, invitedRoom, type LobbyScreen } from "./render/lobbyScreen";
 import { createMinimap, type MapCar } from "./render/minimap";
 import { createModeMenu } from "./render/modeMenu";
-import { createOpponentsView, type DrawnOpponent } from "./render/opponentsView";
+import { createNameTags, type NamedCar } from "./render/nameTags";
+import { createOpponentsView } from "./render/opponentsView";
 import { createQualifyingHud } from "./render/qualifyingHud";
 import { createRaceHud } from "./render/raceHud";
 import { createReplayCamera } from "./render/replayCamera";
@@ -115,6 +116,7 @@ async function start(): Promise<void> {
   const hud = createHud(document);
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
+  const nameTags = createNameTags(document);
   const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
   const ghost = lapTimer ? createGhost() : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
@@ -474,9 +476,9 @@ async function start(): Promise<void> {
     effects.update(pose, car.group, shownSeconds);
     if (!halted()) sound.update(pose, tuning.engine.redlineRpm);
     hud.update(pose, tuning.engine.redlineRpm);
-    const drawnOpponents = (session?.racers ?? []).flatMap(({ color, vehicle: other }, index): DrawnOpponent[] => {
+    const drawnOpponents = (session?.racers ?? []).flatMap(({ name, color, vehicle: other }, index): NamedCar[] => {
       if (index === player || (!replayed && session?.isAway(index))) return [];
-      return [{ color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
+      return [{ name, color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
     });
     opponents.update(drawnOpponents, alpha);
     startLights.update(session);
@@ -520,6 +522,8 @@ async function start(): Promise<void> {
       view.followWithSun(car.group.position);
       view.render(chase.camera);
     }
+    // The opponents of the AI are nobody to recognise.
+    nameTags.update(isLive() && !replayed && !modeMenu.open && !lobby?.open ? drawnOpponents : [], alpha, chase.camera);
     // From outside, what is behind is a key away; at the wheel a glance has to be enough.
     const showMirror = settings.camera === "onboard" && !lookingBack && !replayed && !modeMenu.open;
     mirrorFrame.hidden = !showMirror;

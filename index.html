@@ -98,6 +98,30 @@
       #lap-others span + span {
         margin-left: 16px;
       }
+      #name-tags {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+      #name-tags span {
+        position: absolute;
+        padding: 2px 8px;
+        border-bottom: 3px solid;
+        border-radius: 4px;
+        background: rgba(16, 20, 26, 0.6);
+        color: #f2f4f7;
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+        /* Some characters are as wide as a sentence, or as tall as a tower. */
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      #name-tags span[hidden] {
+        display: none;
+      }
       #minimap {
         position: fixed;
         right: 24px;
