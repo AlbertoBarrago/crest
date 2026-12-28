@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { type EngineControls, EngineSynth } from "./engineSynth";
+import { V12 } from "./engineTuning";
+
+const SAMPLE_RATE = 48000;
+/** What the audio thread asks for at a time. */
+const BLOCK = 128;
+
+/** `seconds` of the engine, with the controls looked up at each block. */
+function play(seconds: number, at: (time: number) => Pick<EngineControls, "rpm" | "load">): Float32Array {
+  const synth = new EngineSynth(SAMPLE_RATE);
+  const blocks = Math.ceil((seconds * SAMPLE_RATE) / BLOCK);
+  const sound = new Float32Array(blocks * BLOCK);
+  for (let block = 0; block < blocks; block++) {
+    const { rpm, load } = at((block * BLOCK) / SAMPLE_RATE);
+    const controls = { rpm, load, revs: rpm / 7800, drive: 1, brightness: 1, breath: 1 };
+    synth.render(sound.subarray(block * BLOCK, (block + 1) * BLOCK), controls);
+  }
+  return sound;
+}
+
+const power = (sound: Float32Array): number => sound.reduce((sum, sample) => sum + sample * sample, 0) / sound.length;
+
+/** Share of the power that is left after taking the difference of neighbours: grows with brightness. */
+const treble = (sound: Float32Array): number =>
+  power(sound.map((sample, index) => sample - (sound[index - 1] ?? sample))) / power(sound);
+
+/** How alike the sound is to itself `lag` samples later: 1 is a perfect loop. */
+function likeness(sound: Float32Array, lag: number): number {
+  let product = 0;
+  for (let index = 0; index + lag < sound.length; index++) product += (sound[index] ?? 0) * (sound[index + lag] ?? 0);
+  return product / ((sound.length - lag) * power(sound));
+}
+
+describe("engine synth", () => {
+  const steady = (rpm: number, load: number): Float32Array =>
+    play(2, () => ({ rpm, load })).subarray(SAMPLE_RATE);
+
+  it("stays within range through a full sweep with the throttle slammed open and shut", () => {
+    const sound = play(6, (time) => ({
+      rpm: 1000 + 6800 * Math.abs(Math.sin(time)),
+      load: time % 0.5 < 0.25 ? 1 : 0,
+    }));
+    expect(sound.every((sample) => Number.isFinite(sample) && Math.abs(sample) < 1.5)).toBe(true);
+  });
+
+  it("is louder and brighter under load", () => {
+    const open = steady(5000, 1);
+    const closed = steady(5000, 0);
+    expect(power(open)).toBeGreaterThan(power(closed) * 4);
+    expect(treble(open)).toBeGreaterThan(treble(closed) * 1.5);
+  });
+
+  it("never repeats a cycle exactly, yet keeps its note", () => {
+    const rpm = 4500;
+    const cycle = Math.round((SAMPLE_RATE * 120) / (rpm * V12.revScale));
+    const alike = likeness(steady(rpm, 1), cycle);
+    expect(alike).toBeGreaterThan(0.3);
+    expect(alike).toBeLessThan(0.98);
+  });
+});
