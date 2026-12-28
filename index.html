@@ -109,40 +109,40 @@
         filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.6));
         pointer-events: none;
       }
-      #minimap .road-edge,
-      #minimap .road,
-      #minimap .start-line {
+      .track-map .road-edge,
+      .track-map .road,
+      .track-map .start-line {
         fill: none;
         stroke-linejoin: round;
         /* Widths in pixels, whatever the size of the track. */
         vector-effect: non-scaling-stroke;
       }
-      #minimap .road-edge {
+      .track-map .road-edge {
         stroke: rgba(16, 20, 26, 0.75);
         stroke-width: 9px;
       }
-      #minimap .road {
+      .track-map .road {
         stroke: #f2f4f7;
         stroke-width: 4px;
       }
-      #minimap .start-line {
+      .track-map .start-line {
         stroke: #ffd166;
         stroke-width: 3px;
       }
-      #minimap .player,
-      #minimap .opponent,
-      #minimap .ghost {
+      .track-map .player,
+      .track-map .opponent,
+      .track-map .ghost {
         stroke: #10141a;
         stroke-width: 1.5px;
         vector-effect: non-scaling-stroke;
       }
-      #minimap .player {
+      .track-map .player {
         fill: #ff5a4f;
       }
-      #minimap .ghost {
+      .track-map .ghost {
         fill: #9fd8ff;
       }
-      #minimap .absent {
+      .track-map .absent {
         display: none;
       }
       #race,
@@ -252,90 +252,331 @@
         display: none;
       }
       #mode {
+        --edge: clamp(16px, 4vw, 72px);
+        --gap: clamp(8px, 1.1vw, 18px);
         box-sizing: border-box;
-        width: min(640px, calc(100vw - 32px));
-        padding: 26px 30px;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        border-radius: 12px;
-        background: rgba(16, 20, 26, 0.92);
+        width: 100vw;
+        max-width: none;
+        height: 100vh;
+        height: 100dvh;
+        max-height: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        /* Dark where there is something to read, clear where the track goes by. */
+        background: linear-gradient(rgba(10, 13, 18, 0.86), rgba(10, 13, 18, 0.12) 34%, rgba(10, 13, 18, 0.3) 55%, rgba(10, 13, 18, 0.94));
         color: #f2f4f7;
         font: inherit;
-        text-align: center;
       }
       #mode::backdrop {
-        background: rgba(6, 8, 12, 0.35);
+        background: none;
+      }
+      #mode form {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        height: 100%;
+      }
+      #mode header {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: clamp(20px, 4vw, 72px);
+        padding: clamp(10px, 3vh, 36px) var(--edge) 0;
       }
       #mode h1 {
-        margin: 0 0 20px;
-        font-size: 40px;
-        letter-spacing: 0.22em;
-        /* The spacing after the last letter would push the word off centre. */
-        text-indent: 0.22em;
+        margin: 0;
+        font-size: clamp(22px, 3.4vw, 60px);
+        line-height: 1;
+        letter-spacing: 0.2em;
         text-transform: uppercase;
       }
-      #mode .choices {
+      #mode .modes {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-        gap: 14px;
-        margin-bottom: 18px;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+        gap: var(--gap);
       }
-      #mode .choices label {
+      #mode .card {
         position: relative;
-        display: grid;
-        align-content: start;
-        gap: 8px;
-        padding: 20px 16px;
-        border: 1px solid rgba(255, 255, 255, 0.25);
+        box-sizing: border-box;
+        border: 1px solid rgba(255, 255, 255, 0.16);
         border-radius: 6px;
-        background: #1c222b;
+        background: rgba(16, 20, 26, 0.8);
         cursor: pointer;
+        transition: background-color 0.15s, border-color 0.15s;
       }
-      #mode .choices label:hover {
-        background: #2a323e;
+      #mode .card:hover {
+        background: rgba(34, 42, 54, 0.82);
       }
-      #mode .choices label:has(:checked) {
+      #mode .card:has(:checked) {
         border-color: #58b7ff;
-        background: #24405a;
-      }
-      #mode .choices label:has(:focus-visible) {
-        outline: 2px solid #58b7ff;
-        outline-offset: 2px;
+        background: rgba(24, 52, 78, 0.86);
+        box-shadow: inset 0 3px #58b7ff;
       }
       /* The whole card is the control: the radio button is there for the keyboard and screen readers. */
-      #mode .choices input {
+      #mode .card input,
+      #mode .segments input {
         position: absolute;
         opacity: 0;
         pointer-events: none;
       }
-      #mode [type="submit"] {
-        display: block;
-        margin: 18px auto 0;
-        padding: 10px 36px;
-        font-size: 16px;
+      #mode :focus-visible,
+      #mode.by-pad :focus,
+      #mode :is(.card, .segments label):has(:focus-visible),
+      #mode.by-pad :is(.card, .segments label):has(:focus) {
+        outline: 3px solid #f2f4f7;
+        outline-offset: 3px;
       }
-      #mode strong {
-        font-size: 20px;
+      #mode .modes .card {
+        display: grid;
+        align-content: start;
+        gap: 6px;
+        padding: clamp(10px, 1.8vh, 18px) clamp(10px, 1.3vw, 22px);
       }
-      #mode small {
-        font-size: 12px;
-        line-height: 1.5;
-        opacity: 0.75;
+      #mode .modes strong {
+        font-size: clamp(13px, 1.35vw, 24px);
       }
-      #mode .options {
+      #mode .modes small {
+        font-size: clamp(11px, 0.8vw, 14px);
+        line-height: 1.45;
+        opacity: 0.8;
+      }
+      #mode .stage {
+        display: grid;
+        align-content: end;
+        gap: clamp(10px, 2.4vh, 28px);
+        min-height: 0;
+        overflow: hidden auto;
+        padding: 12px 0;
+      }
+      #mode .hero {
+        padding: 0 var(--edge);
+        text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55);
+      }
+      #mode h2 {
+        margin: 0;
+        font-size: clamp(34px, min(7vw, 12vh), 128px);
+        line-height: 1;
+        letter-spacing: -0.03em;
+        text-transform: uppercase;
+      }
+      #mode .hero p {
+        margin: 10px 0 0;
+        font-size: clamp(12px, 1.1vw, 19px);
+      }
+      #mode .tracks {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(250px, 1fr));
+        gap: var(--gap);
+        overflow: auto hidden;
+        /* Room for the outline of the focus, which the scrolling would cut. */
+        padding: 6px var(--edge);
+        scrollbar-width: none;
+      }
+      #mode .track {
+        display: grid;
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+        align-items: center;
+        gap: clamp(10px, 1.2vw, 24px);
+        padding: clamp(12px, 1.8vh, 22px) clamp(12px, 1.2vw, 24px);
+      }
+      #mode .track-map {
+        width: 100%;
+        height: clamp(96px, 23vh, 250px);
+        overflow: visible;
+      }
+      #mode .track:not(:has(:checked)) svg {
+        opacity: 0.6;
+      }
+      #mode .about-track {
+        display: grid;
+        gap: clamp(6px, 1.1vh, 14px);
+        min-width: 0;
+      }
+      #mode .name {
+        font-size: clamp(17px, 1.6vw, 30px);
+        font-weight: 700;
+      }
+      #mode .facts {
         display: flex;
         flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: 10px 24px;
-        /* One row, also when the mode has no options: the menu must not jump. */
-        min-height: 34px;
-        margin-bottom: 10px;
+        gap: 2px 14px;
+        font-size: clamp(11px, 0.85vw, 15px);
+        opacity: 0.85;
       }
-      #mode .options label {
+      #mode .best {
+        font-size: clamp(11px, 0.85vw, 15px);
+        font-variant-numeric: tabular-nums;
+        opacity: 0.7;
+      }
+      #mode .best.set {
+        color: #ffd166;
+        font-weight: 700;
+        opacity: 1;
+      }
+      #mode .profile {
+        width: 100%;
+        height: clamp(24px, 6vh, 64px);
+      }
+      #mode .profile .area {
+        fill: rgba(88, 183, 255, 0.22);
+      }
+      #mode .profile .ridge,
+      #mode .profile .cursor {
+        fill: none;
+        stroke: #58b7ff;
+        stroke-width: 2px;
+        vector-effect: non-scaling-stroke;
+      }
+      #mode .profile .cursor {
+        stroke: #ff5a4f;
+      }
+      #mode footer {
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        align-items: center;
+        gap: 10px clamp(16px, 2.4vw, 44px);
+        padding: clamp(6px, 1.4vh, 16px) var(--edge) clamp(10px, 3vh, 36px);
+      }
+      #mode .options {
+        display: grid;
+        align-content: center;
+        gap: 8px;
+        /* As high as with the options of a race: the cards above must not move with the mode. */
+        min-height: 76px;
+      }
+      #mode .option {
+        display: grid;
+        grid-template-columns: 11ch auto;
+        align-items: center;
+        justify-content: start;
+        gap: 12px;
+        min-height: 34px;
         font-size: 14px;
       }
-      #mode .options [hidden] {
+      #mode .segments {
+        display: flex;
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.1);
+      }
+      #mode .segments label {
+        position: relative;
+        padding: 8px 16px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      #mode .segments label:hover {
+        background: rgba(255, 255, 255, 0.12);
+      }
+      #mode .segments label:has(:checked) {
+        background: #58b7ff;
+        color: #10141a;
+        font-weight: 700;
+      }
+      #mode [type="checkbox"] {
+        appearance: none;
+        width: 52px;
+        height: 28px;
+        margin: 0;
+        border-radius: 14px;
+        /* The knob is a gradient: an input has no reliable pseudo-elements. */
+        background: radial-gradient(circle at center, #f2f4f7 10px, transparent 10.5px) -12px 0 / 100% 100% no-repeat rgba(255, 255, 255, 0.2);
+        cursor: pointer;
+        transition: background-position 0.15s, background-color 0.15s;
+      }
+      #mode [type="checkbox"]:checked {
+        background-color: #58b7ff;
+        background-position: 12px 0;
+      }
+      #mode .hints {
+        margin: 0;
+        font-size: 12px;
+        opacity: 0.75;
+      }
+      #mode.by-pad .for-keys,
+      #mode:not(.by-pad) .for-pad {
         display: none;
+      }
+      #mode [type="submit"] {
+        padding: clamp(12px, 2vh, 20px) clamp(36px, 4.4vw, 84px);
+        border: 0;
+        border-radius: 6px;
+        background: #58b7ff;
+        color: #10141a;
+        font: inherit;
+        font-size: clamp(18px, 1.5vw, 26px);
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        cursor: pointer;
+      }
+      #mode [type="submit"]:hover {
+        background: #8accff;
+      }
+      #mode .absent,
+      #mode [hidden] {
+        display: none;
+      }
+      /* Narrow: the modes under the title, and one track at a time with the next one in sight. */
+      @media (max-width: 599px) {
+        #mode header {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 14px;
+        }
+        #mode h1 {
+          font-size: 28px;
+        }
+        #mode .modes strong {
+          font-size: 12px;
+          text-align: center;
+        }
+        #mode .tracks {
+          grid-template-columns: repeat(3, 82%);
+          scroll-snap-type: x proximity;
+        }
+        #mode .track {
+          scroll-snap-align: center;
+        }
+        #mode footer {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 899px), (max-height: 499px) {
+        #mode .hints,
+        #mode .modes small {
+          display: none;
+        }
+      }
+      /* Low: a phone on its side. The name on the card has to do. */
+      @media (max-height: 499px) {
+        #mode .hero {
+          display: none;
+        }
+        #mode .stage {
+          align-content: center;
+          padding: 4px 0;
+        }
+        #mode .tracks {
+          grid-template-columns: repeat(3, minmax(186px, 1fr));
+        }
+        #mode .track-map {
+          height: min(30vh, 120px);
+        }
+        #mode .options {
+          gap: 4px;
+          min-height: 64px;
+        }
+        #mode .option {
+          min-height: 30px;
+        }
+        #mode .segments label {
+          padding: 5px 14px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #mode * {
+          transition: none;
+        }
       }
       #lobby {
         box-sizing: border-box;
@@ -455,8 +696,6 @@
         font-size: 11px;
         opacity: 0.6;
       }
-      #mode select,
-      #mode button,
       #lobby button,
       .standings button,
       #replay button,
@@ -471,7 +710,6 @@
         font-size: 14px;
       }
       /* The browser's own arrow sits against the border and ignores the padding: this one is ours. */
-      #mode select,
       #settings select {
         appearance: none;
         padding-right: 34px;
@@ -480,21 +718,18 @@
         background-position: right 12px center;
         background-size: 11px;
       }
-      #mode button,
       #lobby button,
       .standings button,
       #replay button,
       #settings button {
         cursor: pointer;
       }
-      #mode button:hover,
       #lobby button:hover:enabled,
       .standings button:hover,
       #replay button:hover,
       #settings button:hover {
         background: #2a323e;
       }
-      #mode :focus-visible,
       #lobby :focus-visible,
       .standings :focus-visible,
       #replay :focus-visible,
@@ -553,8 +788,8 @@
       #paused span {
         font-size: 14px;
       }
-      /* Only the picture and the controls of the replay: the rest is about driving. */
-      body.replaying :is(#hud, #laps, #minimap, #race, #race-lights, #qualifying, .standings, #mirror, #paused, .lil-gui) {
+      /* Behind the mode menu and in the replay there is only the picture: the rest is about driving. */
+      body:is(.replaying, :has(#mode[open])) :is(#hud, #laps, #minimap, #race, #race-lights, #qualifying, .standings, #mirror, #paused, .lil-gui) {
         display: none;
       }
       #replay {

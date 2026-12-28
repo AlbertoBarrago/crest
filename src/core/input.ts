@@ -101,6 +101,16 @@ export function mergeDriveInputs(a: DriveInput, b: DriveInput): DriveInput {
   };
 }
 
+/**
+ * The pad with the buttons in `held` let go. Those that really have been are taken out of `held`:
+ * the next press of them counts.
+ */
+export function withoutHeld(pad: GamepadLike, held: Set<number>): GamepadLike {
+  for (const index of held) if (!pad.buttons[index]?.pressed) held.delete(index);
+  if (held.size === 0) return pad;
+  return { axes: pad.axes, buttons: pad.buttons.map((button, index) => (held.has(index) ? { pressed: false, value: 0 } : button)) };
+}
+
 export interface InputSource {
   /** Samples keyboard and gamepad. Call once per simulation tick. */
   read(): DriveInput;
@@ -108,6 +118,13 @@ export interface InputSource {
   consumeReset(): boolean;
   /** True while the player holds the control that looks behind. It is about the view, not the car. */
   lookingBack(): boolean;
+  /** The gamepad as it is now, for the menus, or null without one. */
+  gamepad(): GamepadLike | null;
+  /**
+   * The buttons held now do nothing until they are let go: they were pressed for a menu, not for the
+   * car. The triggers are not menu buttons: a foot already down on the throttle counts.
+   */
+  ignoreHeldButtons(): void;
   dispose(): void;
 }
 
@@ -119,6 +136,8 @@ export function createInputSource(target: Window): InputSource {
   const pressed = new Set<string>();
   let resetRequested = false;
   let padResetHeld = false;
+  /** Indices of the gamepad buttons to ignore until they are let go. */
+  const heldButtons = new Set<number>();
 
   const handledCodes = new Set<string>(Object.values(KEYS).flat());
   const commandKeys = new Set(["MetaLeft", "MetaRight"]);
@@ -164,10 +183,15 @@ export function createInputSource(target: Window): InputSource {
     }
   };
 
+  const drivingPad = (): GamepadLike | null => {
+    const pad = firstGamepad();
+    return pad && withoutHeld(pad, heldButtons);
+  };
+
   return {
     read() {
       const keyboard = driveInputFromKeys(pressed);
-      const pad = firstGamepad();
+      const pad = drivingPad();
       if (!pad) {
         // A pad unplugged with the button down must not swallow the next press.
         padResetHeld = false;
@@ -186,7 +210,13 @@ export function createInputSource(target: Window): InputSource {
       return requested;
     },
     lookingBack() {
-      return anyPressed(pressed, KEYS.lookBack) || (firstGamepad()?.buttons[PAD.lookBack]?.pressed ?? false);
+      return anyPressed(pressed, KEYS.lookBack) || (drivingPad()?.buttons[PAD.lookBack]?.pressed ?? false);
+    },
+    gamepad: firstGamepad,
+    ignoreHeldButtons() {
+      firstGamepad()?.buttons.forEach(({ pressed: down }, index) => {
+        if (down && index !== PAD.throttleTrigger && index !== PAD.brakeTrigger) heldButtons.add(index);
+      });
     },
     dispose() {
       target.removeEventListener("keydown", onKeyDown);

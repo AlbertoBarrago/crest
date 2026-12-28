@@ -5,6 +5,7 @@ import {
   driveInputFromGamepad,
   driveInputFromKeys,
   mergeDriveInputs,
+  withoutHeld,
   type GamepadLike,
 } from "./input";
 
@@ -174,5 +175,17 @@ describe("keys pressed in a menu", () => {
     expect(input.read()).toEqual(NEUTRAL_INPUT);
     expect(press(false).defaultPrevented).toBe(true);
     expect(input.read().handbrake).toBe(true);
+  });
+});
+
+describe("withoutHeld", () => {
+  it("ignores a button pressed in a menu until it is let go, and only that one", () => {
+    const held = new Set([0]);
+    const starting = driveInputFromGamepad(withoutHeld(pad([0, 0], { 0: 1, 7: 1 }), held));
+    expect(starting.handbrake).toBe(false);
+    expect(starting.throttle).toBe(1);
+
+    withoutHeld(pad([0, 0]), held);
+    expect(driveInputFromGamepad(withoutHeld(pad([0, 0], { 0: 1 }), held)).handbrake).toBe(true);
   });
 });

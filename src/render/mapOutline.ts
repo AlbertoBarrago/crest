@@ -23,11 +23,11 @@ export interface MapPoint {
  */
 export const toMap = ({ x, z }: Vec3): MapPoint => ({ x: -x, y: -z });
 
-/** Which way a car points on the map, degrees clockwise from up, as SVG's `rotate` takes it. */
-export function mapHeading(rotation: Quat): number {
-  const forward = rotateVector(rotation, { x: 0, y: 0, z: 1 });
-  return (Math.atan2(-forward.x, forward.z) * 180) / Math.PI;
-}
+/** Which way a direction in the world points on the map, degrees clockwise from up, as SVG's `rotate` takes it. */
+export const mapBearing = ({ x, z }: Vec3): number => (Math.atan2(-x, z) * 180) / Math.PI;
+
+/** Which way a car points on the map. */
+export const mapHeading = (rotation: Quat): number => mapBearing(rotateVector(rotation, { x: 0, y: 0, z: 1 }));
 
 export function buildMapOutline(track: Track): MapOutline {
   const points = track.stations.map(({ position }) => toMap(position));
