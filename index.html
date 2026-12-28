@@ -145,7 +145,8 @@
       #minimap .absent {
         display: none;
       }
-      #race {
+      #race,
+      #qualifying {
         position: fixed;
         top: 18px;
         left: 24px;
@@ -154,13 +155,22 @@
         font-variant-numeric: tabular-nums;
         pointer-events: none;
       }
-      #race-place {
+      #race-place,
+      #qualifying-place {
         font-size: 52px;
         font-weight: 700;
         line-height: 1;
       }
       #race-lap {
         margin-top: 6px;
+        font-size: 16px;
+      }
+      #qualifying-name {
+        font-size: 22px;
+        font-weight: 700;
+      }
+      #qualifying-lap {
+        margin: 6px 0 10px;
         font-size: 16px;
       }
       #race-lights {
@@ -189,7 +199,7 @@
         font-size: 64px;
         text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6);
       }
-      #race-results {
+      .standings {
         position: fixed;
         top: 50%;
         left: 50%;
@@ -202,17 +212,17 @@
         background: rgba(16, 20, 26, 0.88);
         color: #f2f4f7;
       }
-      #race-results h2 {
+      .standings h2 {
         margin: 0 0 12px;
         font-size: 24px;
       }
-      #race-results ol {
+      .standings ol {
         margin: 0 0 16px;
         padding: 0;
         list-style: none;
         counter-reset: place;
       }
-      #race-results li {
+      .standings li {
         display: grid;
         grid-template-columns: 2ch 14px 1fr auto;
         align-items: center;
@@ -223,14 +233,14 @@
         font-variant-numeric: tabular-nums;
         counter-increment: place;
       }
-      #race-results li::before {
+      .standings li::before {
         content: counter(place);
       }
-      #race-results li.player {
+      .standings li.player {
         background: rgba(255, 209, 102, 0.18);
         font-weight: 700;
       }
-      #race-results i {
+      .standings i {
         width: 14px;
         height: 14px;
         border-radius: 50%;
@@ -238,7 +248,7 @@
       #race [hidden],
       #race-lights[hidden],
       #race-lights [hidden],
-      #race-results[hidden] {
+      .standings[hidden] {
         display: none;
       }
       #mode {
@@ -269,11 +279,39 @@
         gap: 14px;
         margin-bottom: 18px;
       }
-      #mode .choices button {
+      #mode .choices label {
+        position: relative;
         display: grid;
         align-content: start;
         gap: 8px;
         padding: 20px 16px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        background: #1c222b;
+        cursor: pointer;
+      }
+      #mode .choices label:hover {
+        background: #2a323e;
+      }
+      #mode .choices label:has(:checked) {
+        border-color: #58b7ff;
+        background: #24405a;
+      }
+      #mode .choices label:has(:focus-visible) {
+        outline: 2px solid #58b7ff;
+        outline-offset: 2px;
+      }
+      /* The whole card is the control: the radio button is there for the keyboard and screen readers. */
+      #mode .choices input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      #mode [type="submit"] {
+        display: block;
+        margin: 18px auto 0;
+        padding: 10px 36px;
+        font-size: 16px;
       }
       #mode strong {
         font-size: 20px;
@@ -286,12 +324,18 @@
       #mode .options {
         display: flex;
         flex-wrap: wrap;
+        align-items: center;
         justify-content: center;
         gap: 10px 24px;
+        /* One row, also when the mode has no options: the menu must not jump. */
+        min-height: 34px;
         margin-bottom: 10px;
       }
-      #mode label {
+      #mode .options label {
         font-size: 14px;
+      }
+      #mode .options [hidden] {
+        display: none;
       }
       #lobby {
         box-sizing: border-box;
@@ -414,7 +458,7 @@
       #mode select,
       #mode button,
       #lobby button,
-      #race-results button,
+      .standings button,
       #replay button,
       #settings select,
       #settings button {
@@ -438,27 +482,27 @@
       }
       #mode button,
       #lobby button,
-      #race-results button,
+      .standings button,
       #replay button,
       #settings button {
         cursor: pointer;
       }
       #mode button:hover,
       #lobby button:hover:enabled,
-      #race-results button:hover,
+      .standings button:hover,
       #replay button:hover,
       #settings button:hover {
         background: #2a323e;
       }
       #mode :focus-visible,
       #lobby :focus-visible,
-      #race-results :focus-visible,
+      .standings :focus-visible,
       #replay :focus-visible,
       #settings :focus-visible {
         outline: 2px solid #58b7ff;
         outline-offset: 2px;
       }
-      #race-results .actions,
+      .standings .actions,
       #lobby .actions,
       #settings .actions {
         display: flex;
@@ -510,7 +554,7 @@
         font-size: 14px;
       }
       /* Only the picture and the controls of the replay: the rest is about driving. */
-      body.replaying :is(#hud, #laps, #minimap, #race, #race-lights, #race-results, #mirror, #paused, .lil-gui) {
+      body.replaying :is(#hud, #laps, #minimap, #race, #race-lights, #qualifying, .standings, #mirror, #paused, .lil-gui) {
         display: none;
       }
       #replay {

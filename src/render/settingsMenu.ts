@@ -20,9 +20,11 @@ export interface SettingsMenuEvents {
   opened(): void;
   closed(): void;
   /** What makes sense at this moment. Asked every time the menu opens. */
-  allowed(): { restart: boolean; replay: boolean };
+  allowed(): { restart: boolean; skipQualifying: boolean; replay: boolean };
   /** The player asked to go back to the start line. */
   restart(): void;
+  /** The player asked to end qualifying here, with the laps driven so far. Offered only when allowed. */
+  skipQualifying(): void;
   /** The player asked to see again what was just driven. The menu has already closed. Null where there is no replay. */
   replay: (() => void) | null;
   /** The player asked to play something else. The menu has already closed. */
@@ -161,6 +163,11 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     events.restart();
     dialog.close();
   });
+  const skip = Object.assign(document.createElement("button"), { type: "button", textContent: "Skip qualifying" });
+  skip.addEventListener("click", () => {
+    events.skipQualifying();
+    dialog.close();
+  });
   const actions = document.createElement("div");
   actions.className = "actions";
   const changeMode = Object.assign(document.createElement("button"), { type: "button", textContent: "Change mode" });
@@ -168,7 +175,7 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     dialog.close();
     events.changeMode();
   });
-  actions.append(resume, restart);
+  actions.append(resume, restart, skip);
   const { replay } = events;
   let watch: HTMLButtonElement | null = null;
   if (replay) {
@@ -194,6 +201,7 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     camera.value = settings.camera;
     const allowed = events.allowed();
     restart.disabled = !allowed.restart;
+    skip.hidden = !allowed.skipQualifying;
     if (watch) watch.disabled = !allowed.replay;
     dialog.showModal();
     resume.focus();

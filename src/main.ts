@@ -11,16 +11,18 @@ import { loadBestLap, saveBestLap } from "./race/bestLapStore";
 import { createGhost, type Ghost } from "./race/ghost";
 import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createOnlineSession } from "./race/onlineSession";
-import { createRaceSession, type RaceSession, type RacingCar } from "./race/raceSession";
+import { surveyRoad } from "./race/driver";
+import { QUALIFYING_LAPS, rankQualifiers, setTimes, type Qualifier } from "./race/qualifying";
+import { PLAYER, createRaceSession, opponentsAt, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
 import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
 import { createSettingsMenu } from "./render/settingsMenu";
+import { createStartLights } from "./render/startLights";
 import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
 import { DEFAULT_TRACK, type TrackId } from "./track/catalogue";
-import { buildRacingLine } from "./track/racingLine";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
@@ -30,6 +32,7 @@ import { createLobbyScreen, invitedRoom, type LobbyScreen } from "./render/lobby
 import { createMinimap, type MapCar } from "./render/minimap";
 import { createModeMenu } from "./render/modeMenu";
 import { createOpponentsView, type DrawnOpponent } from "./render/opponentsView";
+import { createQualifyingHud } from "./render/qualifyingHud";
 import { createRaceHud } from "./render/raceHud";
 import { createReplayCamera } from "./render/replayCamera";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
@@ -111,7 +114,8 @@ async function start(): Promise<void> {
   const ghost = lapTimer ? createGhost() : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
-  const racingLine = level.track ? createRacingLineView(level.track, buildRacingLine(level.track)) : null;
+  const road = level.track ? surveyRoad(level.track) : null;
+  const racingLine = road ? createRacingLineView(road.track, road.line) : null;
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
@@ -140,24 +144,38 @@ async function start(): Promise<void> {
   let restartRequested = false;
   /** The race under way, or null when playing time attack. */
   let session: RaceSession<RacingCar> | null = null;
+  /** The times to beat while `session` is a qualifying, or null. */
+  let qualifying: readonly Qualifier[] | null = null;
+  /** The grid of the race against the AI, kept when it is started over, or null until there is one. */
+  let grid: readonly Entrant[] | null = null;
   let teleported = true;
   const recording = createRecording();
   /** Starts from the beginning, whatever was being played: the race that `createSession` makes, or time attack. */
-  const startSession = (createSession: (() => RaceSession<RacingCar>) | null): void => {
+  const startSession = (createSession: (() => RaceSession<RacingCar>) | null, timesToBeat: readonly Qualifier[] | null = null): void => {
     // A race is one recording. Alone, going back to the grid must not lose the laps driven so far.
     if (session || createSession) recording.clear();
     session?.dispose();
     session = null;
     vehicle.reset();
     session = createSession?.() ?? null;
+    qualifying = timesToBeat;
     lapTimer?.reset();
     ghost?.reset(vehicle.currentPose);
     teleported = true;
   };
   /** Starts what the settings say. */
   const startOver = (): void => {
-    const { track } = level;
-    startSession(settings.mode === "race" && track ? () => createRaceSession(world, track, vehicle, settings.difficulty) : null);
+    if (settings.mode !== "race" || !road) {
+      startSession(null);
+    } else if (settings.qualifying && !grid) {
+      startSession(
+        () => createRaceSession(world, road, vehicle, [PLAYER], QUALIFYING_LAPS),
+        setTimes(road, opponentsAt(settings.difficulty), Math.random),
+      );
+    } else {
+      const entrants = grid ?? unqualifiedGrid(settings.difficulty);
+      startSession(() => createRaceSession(world, road, vehicle, entrants));
+    }
   };
   /** In a race with others nothing stops the game: they would go on without this player. */
   const isLive = (): boolean => session?.online ?? false;
@@ -209,10 +227,12 @@ async function start(): Promise<void> {
     restart() {
       restartRequested = true;
     },
+    // For the player's car this is the flag: the grid comes up with the time there is, if any.
+    skipQualifying: () => session?.race.finish(session.player, session.race.seconds),
     replay: replay ? showReplay : null,
     allowed: () => {
       const racing = session?.race.cars[session.player]?.finished === null;
-      return { restart: !isLive(), replay: !(isLive() && racing) };
+      return { restart: !isLive(), skipQualifying: qualifying !== null && racing, replay: !(isLive() && racing) };
     },
     changeMode: () => modeMenu.show(),
   });
@@ -220,8 +240,9 @@ async function start(): Promise<void> {
     chosen() {
       saveSettings(settings);
       lobby?.leave();
+      grid = null;
       if (settings.track !== level.name) {
-        openTrack(settings.track, settings.mode);
+        openTrack(settings.track, settings.mode === "race" && settings.qualifying ? "qualifying" : settings.mode);
         return;
       }
       forgetStart();
@@ -252,6 +273,7 @@ async function start(): Promise<void> {
           setPaused(false);
           restartRequested = false;
           input.consumeReset();
+          grid = null;
           startSession(() => createOnlineSession(world, track, vehicle, room, players, at));
           unlockSound();
         },
@@ -269,6 +291,12 @@ async function start(): Promise<void> {
         },
       })
     : null;
+  const chooseMode = (): void => {
+    setPaused(false);
+    sound.pause();
+    modeMenu.show();
+  };
+  const startLights = createStartLights(document);
   const raceHud = createRaceHud(document, {
     again() {
       setPaused(false);
@@ -278,11 +306,17 @@ async function start(): Promise<void> {
       } else restartRequested = true;
     },
     replay: showReplay,
-    changeMode() {
+    changeMode: chooseMode,
+  });
+  const qualifyingHud = createQualifyingHud(document, {
+    race() {
       setPaused(false);
-      sound.pause();
-      modeMenu.show();
+      const best = session?.race.cars[session.player]?.times.best ?? null;
+      grid = rankQualifiers(qualifying ?? [], best).map(({ entrant }) => entrant);
+      restartRequested = true;
     },
+    replay: showReplay,
+    changeMode: chooseMode,
   });
   window.addEventListener("resize", syncSize);
   // Audio may only start from a user gesture: the first key or click does it.
@@ -327,7 +361,14 @@ async function start(): Promise<void> {
   });
 
   const { start: requested } = request;
-  if (requested !== null && requested !== "online") settings.mode = requested;
+  if (requested === "qualifying") {
+    settings.mode = "race";
+    settings.qualifying = true;
+  } else if (requested !== null && requested !== "online") {
+    settings.mode = requested;
+    // The race itself, whatever the settings say, until the player chooses again.
+    if (requested === "race") grid = unqualifiedGrid(settings.difficulty);
+  }
   startOver();
   // The arena is for tuning the handling: there is nothing to choose there.
   if (lobby && (invitedRoom() || requested === "online")) {
@@ -417,7 +458,9 @@ async function start(): Promise<void> {
       return [{ color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
     });
     opponents.update(drawnOpponents, alpha);
-    raceHud.update(session);
+    startLights.update(session);
+    raceHud.update(qualifying ? null : session);
+    qualifyingHud.update(qualifying ? session : null, qualifying ?? []);
     const raceCar = session?.race.cars[session.player];
     // Once the race is over its standings say it all.
     lapHud.update(raceCar ? (raceCar.finished === null ? raceCar.times : null) : (lapTimer?.times ?? null));

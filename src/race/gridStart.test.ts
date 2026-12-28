@@ -7,7 +7,8 @@ import { TRACKS } from "../track/catalogue";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type VehiclePose } from "../vehicle/vehicle";
 import { createLapTimer } from "./lapTimer";
-import { createRaceSession } from "./raceSession";
+import { surveyRoad } from "./driver";
+import { createRaceSession, unqualifiedGrid } from "./raceSession";
 
 /** How far a car may sink or rise on its springs before anyone touches the pedals, metres. */
 const STILL = 0.01;
@@ -46,7 +47,7 @@ describe.each(TRACKS)("the grid of $name", ({ id }) => {
 
   it("has every car of a race already standing on its wheels", () => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, track, vehicle, "normal");
+    const session = createRaceSession(world, surveyRoad(track), vehicle, unqualifiedGrid("normal"));
     const start = session.racers.map((racer) => racer.vehicle.currentPose);
     const furthest = start.map(() => 0);
     for (let tick = 0; tick < TICKS; tick++) {

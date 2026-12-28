@@ -4,8 +4,11 @@ import { DEFAULT_TRACK, TRACK_IDS, type TrackId } from "../track/catalogue";
 /** The flat place for tuning the handling: a level, but not a track one chooses. */
 export const ARENA = "arena";
 
-/** What to start with, without asking. `online` is the way into a race with friends. */
-export type Start = GameMode | "online";
+/**
+ * What to start with, without asking. `race` is the race itself, from the back of the grid, and
+ * `qualifying` the one that decides the grid first. `online` is the way into a race with friends.
+ */
+export type Start = GameMode | "qualifying" | "online";
 
 /** What the page's address asks for. */
 export interface Request {
@@ -16,7 +19,7 @@ export interface Request {
 
 const LEVEL_PARAMETER = "level";
 const START_PARAMETER = "mode";
-const STARTS: readonly Start[] = [...GAME_MODES, "online"];
+const STARTS: readonly Start[] = [...GAME_MODES, "qualifying", "online"];
 
 /**
  * Reads the query of the page's address. `?level=` wins over the track chosen last. Friends must

@@ -51,7 +51,8 @@ Smoke flows on the circuit (`?mode=timeAttack`, always):
 
 Smoke flows for the race (always):
 
-14. Choice: clear `localStorage` (the last choice is remembered) and load the default page. Expected: the dialog `#mode` is open and `window.__crest.session` is null. Press `Tab` then `Space`. Expected: the dialog closes and `session.race.cars` has 6 entries.
+14. Choice: clear `localStorage` (the last choice is remembered) and load the default page. Expected: the dialog `#mode` is open and `window.__crest.session` is null. Only `Track` is shown under the modes. Press `ArrowRight` (Race). Expected: `Opponents` and `Qualifying` appear. Press `ArrowRight` again (Multiplayer). Expected: no options. Go back to Race with `ArrowLeft`, clear `Qualifying` and press `Enter`. Expected: the dialog closes and `session.race.cars` has 6 entries.
+    Qualifying: repeat on cleared storage leaving `Qualifying` on. Expected: `session.race.cars` has 1 entry and the lights hold the car, as in step 15. Press `Escape` and click `Skip qualifying`. Expected: the grid lists 6 names with the player last and no time. Press `Enter`. Expected: `session.race.cars` has 6 entries, the player is the last.
 15. Start: load `?mode=race` and hold `KeyW`. Expected: `forwardSpeed` stays under 1 m/s while `session.race.started` is false, then goes above 10 m/s within 3 s of the start, with no console errors.
 16. Back on the road: press `KeyR` after 5 s of race. Expected: speed near 0, `session.race.seconds` keeps running and the player's `progress` stays within 60 of what it was.
 17. Frame rate in the race: as step 10, right after step 16. Expected: at least 50.
@@ -62,9 +63,9 @@ Flows for the replay (always):
 19. Controls: press `Space`, then `Space` and `KeyS`, then `ArrowLeft`. Expected: the clock stops, then runs at a quarter of the speed, then goes back 5 s (or to 0).
 20. Exit: press `Escape`. Expected: the replay closes, the options menu does not open, the race is paused where it was, and `KeyP` resumes it.
 
-Flows for the race with friends (always). Run the room server on a free port (`pnpm -C server exec wrangler dev --port <m> --local`, with `server/.dev.vars` copied from the example) and the game with `VITE_ROOMS_URL=ws://localhost:<m>`. Use two browser contexts, with the volume at 0:
+Flows for multiplayer (always). Run the room server on a free port (`pnpm -C server exec wrangler dev --port <m> --local`, with `server/.dev.vars` copied from the example) and the game with `VITE_ROOMS_URL=ws://localhost:<m>`. Use two browser contexts, with the volume at 0:
 
-21. Room: in A choose `Race with friends`, type a name, open a room. Open its link in B and join. Expected: both list two players with different names, and `?room=` is in both addresses.
+21. Room: in A choose `Multiplayer`, press `Start`, type a name, open a room. Open its link in B and join. Expected: both list two players with different names, and `?room=` is in both addresses.
 22. Start: both click `I'm ready`. Expected: the lobbies close, `session.online` is true, and `session.race.started` turns true in both within 0.2 s of each other.
 23. On the road: drive both for 10 s. Expected: each car is within 3 m of the same place in A and in B at the same `session.race.seconds`, with no console errors.
 24. Nothing stops it: in A press `KeyP`, then `Escape`. Expected: `session.race.seconds` keeps running, `Restart` and `Watch replay` are disabled.
