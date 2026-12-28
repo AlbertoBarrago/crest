@@ -62,8 +62,11 @@ const OPPONENTS = [
   { name: "Dune", color: 0xd8dde2, pace: -0.025, bias: 0.6 },
   { name: "Falco", color: 0x7a35b0, pace: -0.05, bias: -0.6 },
 ] as const;
-/** Pace of the middle of the field. 1 is the speed of the racing line painted on the road. */
-const FIELD_PACE: Record<Difficulty, number> = { easy: 0.86, normal: 0.97, hard: 1.22 };
+/**
+ * Pace of the middle of the field. 1 is the speed of the racing line painted on the road. Much above
+ * the hard one, cars fighting for a place in a fast corner end up in the barriers and on their side.
+ */
+const FIELD_PACE: Record<Difficulty, number> = { easy: 0.86, normal: 0.97, hard: 1.13 };
 
 /** An opponent that has not moved on for this long is put back on the road, seconds and stations. */
 const STRANDED_SECONDS = 6;

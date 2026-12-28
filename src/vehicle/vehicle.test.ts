@@ -52,6 +52,18 @@ describe("vehicle handling", () => {
     expect(Math.abs(rig.vehicle.forwardSpeed)).toBeLessThan(0.1);
   });
 
+  it("picks up again at speed after a lift", () => {
+    // From a corner of the arena, for a straight run clear of the ramps.
+    const world = createWorld(ARENA_LEVEL);
+    const rig: Rig = { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), { x: -200, y: SPAWN.y, z: -390 }) };
+    while (rig.vehicle.forwardSpeed * 3.6 < 120) drive(rig, { throttle: 1 }, FIXED_STEP_SECONDS);
+    drive(rig, {}, 1.5);
+    const lifted = rig.vehicle.forwardSpeed * 3.6;
+    expect(lifted).toBeLessThan(112);
+    drive(rig, { throttle: 1 }, 2.3);
+    expect(rig.vehicle.forwardSpeed * 3.6).toBeGreaterThan(lifted + 30);
+  });
+
   it("accelerates forward along +Z to motorway speed in a few seconds", () => {
     const rig = createRig();
     drive(rig, { throttle: 1 }, 6);

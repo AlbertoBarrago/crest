@@ -56,7 +56,7 @@ function torqueCurve(rpmFraction: number): number {
  * Advances a simulated automatic gearbox by one tick.
  *
  * There is no drivetrain model behind it: engine speed is derived from road speed and the gear,
- * and each gear trades force for speed by its ratio. What it buys over a flat force curve is
+ * and a higher gear trades force for speed, by `gearFalloff`. What it buys over a flat force curve is
  * rhythm: a hard first gear, a power cut on every upshift and a rev counter worth listening to.
  */
 export function stepEngine(
@@ -66,7 +66,7 @@ export function stepEngine(
   tuning: VehicleTuning["engine"],
   stepSeconds: number,
 ): EngineStep {
-  const { gearRatios, topSpeed, maxForce, idleRpm, redlineRpm, launchRpm, shiftSeconds } = tuning;
+  const { gearRatios, gearFalloff, topSpeed, maxForce, idleRpm, redlineRpm, launchRpm, shiftSeconds } = tuning;
   const lastGear = gearRatios.length - 1;
   const gearTopSpeed = (gear: number): number => (gearRatios[gear] ?? 1) * topSpeed;
   const speed = Math.max(forwardSpeed, 0);
@@ -91,7 +91,7 @@ export function stepEngine(
   const targetRpm = Math.min(redlineRpm, Math.max(roadRpm, slipRpm));
 
   const onLimiter = roadRpm >= redlineRpm;
-  const gearMultiplier = (gearRatios[0] ?? 1) / (gearRatios[gear] ?? 1);
+  const gearMultiplier = ((gearRatios[0] ?? 1) / (gearRatios[gear] ?? 1)) ** gearFalloff;
   // The pull follows the instantaneous engine speed: the lag below is for the eyes and the ears,
   // and must not soften the launch.
   const force =
