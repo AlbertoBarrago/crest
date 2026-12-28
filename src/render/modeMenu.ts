@@ -1,5 +1,13 @@
+import type { GamepadLike } from "../core/input";
+import { createMenuPad, type MenuCommand } from "../core/menuPad";
+import { loadBestLap } from "../race/bestLapStore";
 import { DIFFICULTIES, type Difficulty, type GameMode, type Settings } from "../settings/settings";
 import { DEFAULT_TRACK, TRACKS, trackEntry, type TrackId } from "../track/catalogue";
+import { paceOf, type Pace } from "../track/pace";
+import { buildRacingLine, type RacingLinePoint } from "../track/racingLine";
+import { buildTrack, type Track } from "../track/track";
+import { createMenuRows } from "./menuRows";
+import { createTrackCard, type TrackCard } from "./trackCard";
 
 export interface ModeMenu {
   /** True while the menu is on screen: the game is paused under it. */
@@ -7,6 +15,8 @@ export interface ModeMenu {
   show(): void;
   /** Does nothing when it is not open. */
   close(): void;
+  /** Call every frame while it is open. `seconds` is the time of its animations, which may stand still. */
+  update(seconds: number, pad: GamepadLike | null): void;
 }
 
 export interface ModeMenuEvents {
@@ -18,6 +28,13 @@ export interface ModeMenuEvents {
   online: (() => void) | null;
 }
 
+/** The track of this page, already worked out for the race. */
+export interface LoadedTrack {
+  id: TrackId;
+  track: Track;
+  line: readonly RacingLinePoint[];
+}
+
 /** What the menu offers: the modes of the settings, and the way into a room. */
 type Choice = GameMode | "online";
 
@@ -27,67 +44,115 @@ const CHOICES: { choice: Choice; name: string; about: string }[] = [
   { choice: "online", name: "Multiplayer", about: "Up to six players, each on their own computer" },
 ];
 const DIFFICULTY_LABELS: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
+const ARROWS: Record<string, MenuCommand> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+
+interface PlacedCard extends TrackCard {
+  id: TrackId;
+  track: Track;
+  /** Null until it has been worked out. */
+  pace: Pace | null;
+}
 
 /**
- * Where the player chooses what to play, and on which track: only the options of the selected mode
- * are shown. Closing it with Escape goes on with what there was. `loaded` is the track of this
- * page, or null on a level that is not a track.
+ * The screen where the player chooses what to play, and on which track: only the options of the
+ * selected mode are shown. Closing it with Escape goes on with what there was. `loaded` is the
+ * track of this page, or null on a level that is not a track.
  */
-export function createModeMenu(document: Document, settings: Settings, loaded: TrackId | null, events: ModeMenuEvents): ModeMenu {
+export function createModeMenu(document: Document, settings: Settings, loaded: LoadedTrack | null, events: ModeMenuEvents): ModeMenu {
   const { online } = events;
+  const block = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
+    const element = document.createElement(tag);
+    element.className = className;
+    element.append(...children);
+    return element;
+  };
+  const radioGroup = (className: string, label: string): HTMLDivElement => {
+    const group = block("div", className);
+    group.setAttribute("role", "radiogroup");
+    group.setAttribute("aria-label", label);
+    return group;
+  };
+  const radio = (name: string, value: string): HTMLInputElement =>
+    Object.assign(document.createElement("input"), { type: "radio", name, value });
+
   const dialog = document.createElement("dialog");
   dialog.id = "mode";
   dialog.setAttribute("aria-labelledby", "mode-title");
   const title = Object.assign(document.createElement("h1"), { id: "mode-title", textContent: "Crest" });
 
-  const choices = document.createElement("div");
-  choices.className = "choices";
-  choices.setAttribute("role", "radiogroup");
-  choices.setAttribute("aria-labelledby", "mode-title");
-  const radios = CHOICES.filter(({ choice }) => choice !== "online" || online).map(({ choice, name, about }) => {
-    const radio = Object.assign(document.createElement("input"), { type: "radio", name: "mode", value: choice });
-    const card = document.createElement("label");
-    card.append(
-      radio,
-      Object.assign(document.createElement("strong"), { textContent: name }),
-      Object.assign(document.createElement("small"), { textContent: about }),
-    );
-    choices.append(card);
-    return { choice, radio };
+  const modes = radioGroup("modes", "Mode");
+  const modeRadios = CHOICES.filter(({ choice }) => choice !== "online" || online).map(({ choice, name, about }) => {
+    const control = radio("mode", choice);
+    modes.append(block("label", "card", control, block("strong", "", name), block("small", "", about)));
+    return { choice, control };
   });
-  const chosen = (): Choice => radios.find(({ radio }) => radio.checked)?.choice ?? settings.mode;
+  const chosen = (): Choice => modeRadios.find(({ control }) => control.checked)?.choice ?? settings.mode;
 
-  const difficulty = document.createElement("select");
-  for (const option of DIFFICULTIES) difficulty.add(new Option(DIFFICULTY_LABELS[option], option));
-  const difficultyLabel = document.createElement("label");
-  difficultyLabel.append("Opponents ", difficulty);
+  const trackName = block("h2", "");
+  const aboutTrack = block("p", "");
+  const hero = block("div", "hero", trackName, aboutTrack);
+  hero.setAttribute("role", "status");
+  const tracks = radioGroup("tracks", "Track");
+  /** Built the first time the menu is shown: a page that starts straight away has no use for them. */
+  let cards: PlacedCard[] = [];
+  const createCards = (): PlacedCard[] =>
+    TRACKS.map((entry) => {
+      const known = loaded?.id === entry.id ? loaded : null;
+      const track = known?.track ?? buildTrack(entry.definition);
+      const card = createTrackCard(document, entry, track);
+      tracks.append(card.element);
+      return { ...card, id: entry.id, track, pace: known && paceOf(known.line) };
+    });
+  /** The track picked for the modes that let one choose, kept while another mode is looked at. */
+  let picked: TrackId = settings.track;
+
+  const opponents = radioGroup("segments", "Opponents");
+  const difficultyRadios = DIFFICULTIES.map((difficulty) => {
+    const control = radio("difficulty", difficulty);
+    opponents.append(block("label", "", control, block("span", "", DIFFICULTY_LABELS[difficulty])));
+    return { difficulty, control };
+  });
+  const opponentsRow = block("div", "option", block("span", "", "Opponents"), opponents);
   const qualifying = Object.assign(document.createElement("input"), { type: "checkbox" });
-  const qualifyingLabel = document.createElement("label");
-  qualifyingLabel.append("Qualifying ", qualifying);
+  const qualifyingRow = block("label", "option", block("span", "", "Qualifying"), qualifying);
 
-  const track = document.createElement("select");
-  for (const { id, name } of TRACKS) track.add(new Option(name, id));
-  const trackLabel = document.createElement("label");
-  trackLabel.append("Track ", track);
-  const aboutTrack = document.createElement("small");
-  aboutTrack.setAttribute("role", "status");
-  const chosenTrack = (): (typeof TRACKS)[number] => TRACKS.find(({ id }) => id === track.value) ?? trackEntry(settings.track);
+  const start = Object.assign(document.createElement("button"), { type: "submit", textContent: "Start" });
+  const hints = block(
+    "p",
+    "hints",
+    block("span", "for-keys", "↑ ↓ move · ← → choose · Enter start · Esc back"),
+    block("span", "for-pad", "Stick: move and choose · A start · B back"),
+  );
+  const form = block(
+    "form",
+    "",
+    block("header", "", title, modes),
+    block("div", "stage", hero, tracks),
+    block("footer", "", block("div", "options", opponentsRow, qualifyingRow), hints, start),
+  );
+  dialog.append(form);
+  document.body.append(dialog);
+
   /** Shows what there is to decide for the selected mode, and nothing that would have no effect on it. */
   const refresh = (): void => {
     const choice = chosen();
-    trackLabel.hidden = choice === "online";
-    difficultyLabel.hidden = choice !== "race";
-    qualifyingLabel.hidden = choice !== "race";
-    aboutTrack.textContent = choice === "online" ? `Always on ${trackEntry(DEFAULT_TRACK).name}` : chosenTrack().about;
+    const shown = choice === "online" ? DEFAULT_TRACK : picked;
+    for (const { id, element, radio: control } of cards) {
+      element.hidden = choice === "online" && id !== shown;
+      control.disabled = choice === "online";
+      control.checked = id === shown;
+      if (id === shown) element.scrollIntoView({ block: "nearest", inline: "center" });
+    }
+    const { name, about } = trackEntry(shown);
+    trackName.textContent = name;
+    aboutTrack.textContent = choice === "online" ? `Always on ${name}` : about;
+    opponentsRow.hidden = choice !== "race";
+    qualifyingRow.hidden = choice !== "race";
   };
-
-  const options = document.createElement("div");
-  options.className = "options";
-  options.append(trackLabel, difficultyLabel, qualifyingLabel);
-  const start = Object.assign(document.createElement("button"), { type: "submit", textContent: "Start" });
-  const form = document.createElement("form");
-  form.append(choices, options, aboutTrack, start);
-  form.addEventListener("change", refresh);
+  form.addEventListener("change", () => {
+    if (chosen() !== "online") picked = cards.find(({ radio: control }) => control.checked)?.id ?? picked;
+    refresh();
+  });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const choice = chosen();
@@ -97,28 +162,62 @@ export function createModeMenu(document: Document, settings: Settings, loaded: T
       return;
     }
     settings.mode = choice;
-    settings.track = chosenTrack().id;
-    settings.difficulty = DIFFICULTIES.find((option) => option === difficulty.value) ?? settings.difficulty;
+    settings.track = picked;
+    settings.difficulty = difficultyRadios.find(({ control }) => control.checked)?.difficulty ?? settings.difficulty;
     settings.qualifying = qualifying.checked;
     events.chosen();
   });
-  dialog.append(title, form);
   dialog.addEventListener("close", () => events.closed());
-  document.body.append(dialog);
 
+  const rows = createMenuRows(document, [modes, tracks, opponentsRow, qualifyingRow, start]);
+  const obey = (command: MenuCommand): void => {
+    if (command === "confirm") form.requestSubmit();
+    else if (command === "back") dialog.close();
+    else if (command === "up" || command === "down") rows.move(command === "up" ? -1 : 1);
+    else rows.change(command === "left" ? -1 : 1);
+  };
+  dialog.addEventListener("keydown", (event) => {
+    dialog.classList.remove("by-pad");
+    const command = ARROWS[event.key];
+    if (!command || event.metaKey || event.ctrlKey || event.altKey) return;
+    event.preventDefault();
+    obey(command);
+  });
+  dialog.addEventListener("pointerdown", () => dialog.classList.remove("by-pad"));
+
+  const menuPad = createMenuPad();
+  let updates = 0;
   return {
     get open() {
       return dialog.open;
     },
     close: () => dialog.close(),
     show() {
-      difficulty.value = settings.difficulty;
+      if (cards.length === 0) cards = createCards();
+      picked = loaded?.id ?? settings.track;
+      for (const card of cards) card.showBest(loadBestLap(card.id));
+      for (const { difficulty, control } of difficultyRadios) control.checked = difficulty === settings.difficulty;
       qualifying.checked = settings.qualifying;
-      track.value = loaded ?? settings.track;
-      for (const { choice, radio } of radios) radio.checked = choice === settings.mode;
-      refresh();
+      for (const { choice, control } of modeRadios) control.checked = choice === settings.mode;
+      menuPad.reset();
+      updates = 0;
       dialog.showModal();
-      radios.find(({ radio }) => radio.checked)?.radio.focus();
+      refresh();
+      modeRadios.find(({ control }) => control.checked)?.control.focus();
+    },
+    update(seconds, pad) {
+      updates += 1;
+      // A racing line takes tens of milliseconds: one at a time, once the screen has been seen.
+      const waiting = updates > 2 ? cards.find(({ pace }) => !pace) : undefined;
+      if (waiting) waiting.pace = paceOf(buildRacingLine(waiting.track));
+      for (const card of cards) if (card.pace) card.update(card.pace, seconds);
+
+      for (const command of menuPad.read(pad)) {
+        dialog.classList.add("by-pad");
+        obey(command);
+        // Started or left: what else was pressed is no longer for this screen.
+        if (!dialog.open) return;
+      }
     },
   };
 }

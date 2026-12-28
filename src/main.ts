@@ -1,6 +1,6 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { ARENA, queryFor, readAddress, withLoadedLevel, withoutStart, type Start } from "./core/address";
-import { createInputSource } from "./core/input";
+import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createTuningPanel } from "./debug/tuningPanel";
@@ -37,6 +37,7 @@ import { createRaceHud } from "./render/raceHud";
 import { createReplayCamera } from "./render/replayCamera";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
+import { createShowcaseCamera } from "./render/showcaseCamera";
 import { DEFAULT_TUNING } from "./vehicle/tuning";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 
@@ -107,6 +108,7 @@ async function start(): Promise<void> {
   view.scene.add(car.group, effects.object, opponents.object);
   const chase = createChaseCamera(view.resize());
   const replayCamera = createReplayCamera(chase.camera.aspect);
+  const showcase = createShowcaseCamera(level.track, chase.camera.aspect);
   const hud = createHud(document);
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
@@ -124,7 +126,7 @@ async function start(): Promise<void> {
 
   const syncSize = (): void => {
     const aspect = view.resize();
-    for (const camera of [chase.camera, replayCamera.camera]) {
+    for (const camera of [chase.camera, replayCamera.camera, ...(showcase ? [showcase.camera] : [])]) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
@@ -236,7 +238,7 @@ async function start(): Promise<void> {
     },
     changeMode: () => modeMenu.show(),
   });
-  const modeMenu = createModeMenu(document, settings, request.level === ARENA ? null : request.level, {
+  const modeMenu = createModeMenu(document, settings, request.level === ARENA || !road ? null : { id: request.level, ...road }, {
     chosen() {
       saveSettings(settings);
       lobby?.leave();
@@ -378,8 +380,10 @@ async function start(): Promise<void> {
 
   const stepper = createFixedStepper(FIXED_STEP_SECONDS, (stepSeconds) => {
     // Sampled first: the gamepad's reset button is only seen while reading.
-    const drive = input.read();
-    const resetRequested = input.consumeReset();
+    const driving = input.read();
+    // A race with others goes on under the mode menu, where the gamepad moves about the choices.
+    const drive = modeMenu.open ? NEUTRAL_INPUT : driving;
+    const resetRequested = input.consumeReset() && !modeMenu.open;
     if (restartRequested) {
       restartRequested = false;
       startOver();
@@ -412,10 +416,20 @@ async function start(): Promise<void> {
   let lastTime = performance.now();
   let seenLandings = vehicle.currentPose.landings;
   let savedBest = lapTimer?.times.best ?? null;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  /** Time of what moves on the mode menu and behind it: the game's own stands still. */
+  let menuSeconds = 0;
   const frame = (time: number): void => {
     // Paused, time stands still: the picture is still drawn, so that changes show behind the menu.
-    const frameSeconds = halted() ? 0 : Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
+    const sinceLastFrame = Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
+    if (modeMenu.open) {
+      if (!reducedMotion.matches) menuSeconds += sinceLastFrame;
+      modeMenu.update(menuSeconds, input.gamepad());
+      // Before the simulation runs in this same frame: the press that closed it is not for the car.
+      if (!modeMenu.open) input.ignoreHeldButtons();
+    }
+    const frameSeconds = halted() ? 0 : sinceLastFrame;
 
     lobby?.update();
     const replayed = replay?.advance(frameSeconds) ?? null;
@@ -482,15 +496,20 @@ async function start(): Promise<void> {
       saveBestLap(level.name, best);
       savedBest = best;
     }
-    view.followWithSun(car.group.position);
-    if (replayed && typeof replayed.view === "object") {
+    if (racingLine) racingLine.object.visible = !modeMenu.open;
+    if (showcase && modeMenu.open) {
+      view.followWithSun(showcase.update(menuSeconds));
+      view.render(showcase.camera);
+    } else if (replayed && typeof replayed.view === "object") {
+      view.followWithSun(car.group.position);
       replayCamera.update(car.group, replayed.view.framing, replayed.view.shotSeconds);
       view.render(replayCamera.camera);
     } else {
+      view.followWithSun(car.group.position);
       view.render(chase.camera);
     }
     // From outside, what is behind is a key away; at the wheel a glance has to be enough.
-    const showMirror = settings.camera === "onboard" && !lookingBack && !replayed;
+    const showMirror = settings.camera === "onboard" && !lookingBack && !replayed && !modeMenu.open;
     mirrorFrame.hidden = !showMirror;
     if (showMirror) {
       const { clientLeft, clientTop, clientWidth, clientHeight, offsetLeft, offsetTop } = mirrorFrame;

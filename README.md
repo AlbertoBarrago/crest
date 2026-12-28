@@ -36,13 +36,13 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `P` | Pause and resume |
 | `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response, replay |
 
-A gamepad works too.
+A gamepad works too, on the start screen as well: the left stick or the d-pad moves about, `A` starts, `B` goes back. On the keyboard the arrows move about, `Enter` starts and `Esc` goes back.
 
 Things worth knowing on your first laps:
 
 - **Race or time attack**: the game asks at the start, and `Esc` lets you change. A race is three laps against five opponents, who drive the same car as you. Choose how fast they are: easy, normal or hard.
 - **Qualifying** decides the grid of a race: one lap from the starting lights and a flying one, alone on the track, and the better one counts against the times of the others. Skip it at any moment from `Esc`: the time you have stands, and without one you start last. Switch it off beside the opponents' level, when you choose Race, to start from the back at once.
-- **Three tracks**, chosen at the start and from `Esc`, then `Change mode`: **Evenfall** (1.4 km, banked left-handers over a hill, two jumps), **Galewind** (2.1 km, long straights, fast sweepers, one jump) and **Thornknot** (1.6 km, hairpins up and down a hill). Each keeps its own best time. `?level=galewind` in the address opens one directly.
+- **Three tracks**, chosen on the start screen, which shows the map, the hills and your best lap of each, and which `Esc`, then `Change mode`, brings back: **Evenfall** (1.4 km, banked left-handers over a hill, two jumps), **Galewind** (2.1 km, long straights, fast sweepers, one jump) and **Thornknot** (1.6 km, hairpins up and down a hill). Each keeps its own best time. `?level=galewind` in the address opens one directly.
 - **Multiplayer**: always on Evenfall. Pick it at the start, open a room and send the link. Up to six players, no account. The race starts when everyone in the room says they are ready, and it does not stop for anyone: `P` and `Esc` do not pause it.
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
@@ -81,6 +81,7 @@ Done so far:
 - Races: qualifying for the grid, opponents that follow the racing line, overtake and recover, starting lights, standings
 - Cinematic replay of a lap or a race
 - Multiplayer races, in rooms opened with a link
+- A start screen with the map, the hills and your best lap of every track, for mouse, keyboard and gamepad
 - Options menu, saved between visits
 
 Next:
