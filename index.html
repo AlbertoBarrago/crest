@@ -264,6 +264,12 @@
         background: rgba(255, 209, 102, 0.18);
         font-weight: 700;
       }
+      /* The name: some characters are as wide as a sentence. */
+      .standings li span:first-of-type {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .standings i {
         width: 14px;
         height: 14px;
