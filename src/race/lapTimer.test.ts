@@ -168,6 +168,38 @@ describe("lap timer", () => {
     expect(timer.times.starts).toBe(4);
   });
 
+  it("times the first lap from the grid, over the line and all the way round", () => {
+    const timer = createLapTimer(track);
+    drive(timer, -6, 20);
+    expect(timer.times.starts).toBe(1);
+    expect(timer.times.current).toBeCloseTo(26 / SPEED, 1);
+    drive(timer, 20, track.length + 20);
+    expect(timer.times.laps).toBe(1);
+    expect(timer.times.last).toBeCloseTo((track.length + 6) / SPEED, 1);
+    expect(timer.times.starts).toBe(2);
+  });
+
+  it("starts the clock for a car that leaves the grid in reverse", () => {
+    const timer = createLapTimer(track);
+    timer.step(pointAt(track, -6.1), -3, FIXED_STEP_SECONDS);
+    expect(timer.times.running).toBe(true);
+  });
+
+  it("does not count a lap for a car that crept down the road before the clock started", () => {
+    const timer = createLapTimer(track);
+    for (let distance = -6; distance < 100; distance += 0.1) timer.step(pointAt(track, distance), 0.4, FIXED_STEP_SECONDS);
+    expect(timer.times.running).toBe(false);
+    drive(timer, 100, track.length + 20);
+    expect(timer.times.laps).toBe(0);
+  });
+
+  it("does not count a cut on the lap that began on the grid", () => {
+    const timer = createLapTimer(track);
+    drive(timer, -6, track.length * 0.3);
+    drive(timer, track.length * 0.6, track.length + 20);
+    expect(timer.times.laps).toBe(0);
+  });
+
   it("starts from a stored best time", () => {
     const timer = createLapTimer(track, 10);
     drive(timer, 0, track.length + 20);

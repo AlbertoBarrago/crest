@@ -14,7 +14,7 @@ export interface LapTimes {
   laps: number;
   /**
    * Laps begun this session, counted or not: goes up when the clock starts from the grid and at
-   * every crossing of the line. A change means `current` restarted on this tick.
+   * every crossing of the line but the first one, just ahead of the grid. A change means `current` restarted on this tick.
    */
   starts: number;
   /** Whether the last completed lap set the best time. */
@@ -36,7 +36,7 @@ const SEARCH_AHEAD = 60;
 const LOST_DISTANCE = 40;
 /** Stations a lap may fall short of the full count, for the rounding of where the line is crossed. */
 const LAP_TOLERANCE = 2;
-/** Forward speed that starts the clock from the grid, m/s. */
+/** Speed that starts the clock from the grid, forwards or backwards, m/s. */
 const START_SPEED = 0.5;
 /** The finish line is only looked for this many stations either side of it. */
 const LINE_WINDOW = 30;
@@ -51,7 +51,7 @@ export function formatLapTime(seconds: number): string {
 
 /**
  * Times laps of a track from the car's position alone. The first lap is a standing start from the
- * grid, the following ones are flying. A lap counts only if the car stayed with the road from line
+ * grid, a few metres before the line, and the clock runs from there; the following ones are flying. A lap counts only if the car stayed with the road from line
  * to line and covered all of it: leaving the track voids the lap, wherever the car rejoins.
  */
 export function createLapTimer(track: Track, initialBest: number | null = null): LapTimer {
@@ -65,6 +65,8 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
   let covered = 0;
   /** False once the car has left the track during this lap. */
   let clean = true;
+  /** On the way from the grid to the line: crossing it is part of the lap already begun. */
+  let leavingGrid = false;
   /** Signed distance past the finish line at the previous step, or NaN away from the line. */
   let previousPastLine = Number.NaN;
 
@@ -82,9 +84,12 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
     times,
     step(position, speed, stepSeconds) {
       if (!times.running) {
-        if (speed < START_SPEED) return;
+        if (Math.abs(speed) < START_SPEED) return;
         times.running = true;
         times.starts += 1;
+        leavingGrid = pastLine(position) < 0;
+        // Wherever the car has crept to: the road up to here is not part of the lap.
+        station = nearestStation(track, position, 0, 0, count).index;
       }
       times.current += stepSeconds;
 
@@ -102,7 +107,11 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
 
       const nearLine = station < LINE_WINDOW || station >= count - LINE_WINDOW;
       const past = nearLine ? pastLine(position) : Number.NaN;
-      if (followedRoad && previousPastLine < 0 && past >= 0) {
+      if (leavingGrid && previousPastLine < 0 && past >= 0) {
+        leavingGrid = false;
+        covered = 0;
+        clean = true;
+      } else if (followedRoad && previousPastLine < 0 && past >= 0) {
         // The line was crossed partway through this step: split the step between the two laps.
         const afterLine = stepSeconds * (past / (past - previousPastLine));
         if (clean && covered >= count - LAP_TOLERANCE) completeLap(times.current - afterLine);
@@ -116,6 +125,7 @@ export function createLapTimer(track: Track, initialBest: number | null = null):
     reset() {
       times.running = false;
       times.current = 0;
+      leavingGrid = false;
       station = 0;
       covered = 0;
       clean = true;

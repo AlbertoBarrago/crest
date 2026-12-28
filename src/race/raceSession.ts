@@ -7,7 +7,7 @@ import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type Vehicle } from "../vehicle/vehicle";
 import { foreseeCrashes } from "./crashes";
 import { createDriver, offsetAt, surveyRoad, type Driver } from "./driver";
-import { DROP, createPlacing, type Spot } from "./placing";
+import { createPlacing, type Spot } from "./placing";
 import { createRace, type Race } from "./race";
 
 /** A car in a race, as it is drawn and recorded: driven here or elsewhere. */
@@ -83,7 +83,7 @@ export function createRaceSession(world: RAPIER.World, track: Track, playerCar: 
     ...OPPONENTS.map(({ name, color }) => ({
       name,
       color,
-      vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), { x: 0, y: DROP, z: 0 }),
+      vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), { x: 0, y: 0, z: 0 }),
     })),
     { name: "You", color: PLAYER_COLOR, vehicle: playerCar },
   ];
