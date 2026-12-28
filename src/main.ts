@@ -1,6 +1,8 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
+import { createOtherCars } from "./audio/otherCars";
 import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
+import { createFramePacer } from "./core/framePacer";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createMenuPad, type PadScreen } from "./core/menuPad";
@@ -80,6 +82,8 @@ const FALL_RESET_HEIGHT = -30;
  * be minutes: the simulation caps its own catch-up, and effects must not try to fill it either.
  */
 const MAX_FRAME_SECONDS = 0.1;
+/** Pictures a second while nobody drives: in the menus and with the game paused. */
+const RESTING_FRAME_RATE = 30;
 
 /** The recording of a race goes on this long after the player's flag, seconds. */
 const RECORD_AFTER_FLAG = 4;
@@ -130,6 +134,7 @@ async function start(): Promise<void> {
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
+  const otherCars = createOtherCars();
   // Not for players: it changes how the car drives, in races with others too.
   if (import.meta.env.DEV) createTuningPanel(tuning, soundSettings);
 
@@ -341,6 +346,7 @@ async function start(): Promise<void> {
           // Whatever this player was looking at, the others are on the grid.
           replay?.close();
           credits.close();
+          leaderboard?.close();
           menu.close();
           modeMenu.close();
           setPaused(false);
@@ -524,12 +530,19 @@ async function start(): Promise<void> {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   /** Time of what moves on the mode menu and behind it: the game's own stands still. */
   let menuSeconds = 0;
+  const pacer = createFramePacer();
   const frame = (time: number): void => {
+    // At every refresh, or a quick tap would fall between two pictures. Before the simulation runs in
+    // this same frame: the press that closes a menu is not for the car.
+    obeyPad();
+    const drivingRate = settings.frameRate === "60" ? 60 : Infinity;
+    if (!pacer.isDue(time, halted() || modeMenu.open ? RESTING_FRAME_RATE : drivingRate)) {
+      requestAnimationFrame(frame);
+      return;
+    }
     // Paused, time stands still: the picture is still drawn, so that changes show behind the menu.
     const sinceLastFrame = Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
-    // Before the simulation runs in this same frame: the press that closes a menu is not for the car.
-    obeyPad();
     if (modeMenu.open) {
       if (!reducedMotion.matches) menuSeconds += sinceLastFrame;
       modeMenu.update(menuSeconds);
@@ -610,16 +623,21 @@ async function start(): Promise<void> {
       savedBest = best;
     }
     if (racingLine) racingLine.object.visible = !modeMenu.open;
+    let shownCamera = chase.camera;
     if (showcase && modeMenu.open) {
       view.followWithSun(showcase.update(menuSeconds));
-      view.render(showcase.camera);
+      shownCamera = showcase.camera;
     } else if (replayed && typeof replayed.view === "object") {
       view.followWithSun(car.group.position);
       replayCamera.update(car.group, replayed.view.framing, replayed.view.shotSeconds);
-      view.render(replayCamera.camera);
-    } else {
-      view.followWithSun(car.group.position);
-      view.render(chase.camera);
+      shownCamera = replayCamera.camera;
+    } else view.followWithSun(car.group.position);
+    view.render(shownCamera);
+    if (!halted()) {
+      // The first column of a camera's matrix is what it has on its right.
+      const [x = 0, y = 0, z = 0] = shownCamera.matrixWorld.elements;
+      const audible = drawnOpponents.map(({ color, previous, current }) => ({ id: color, previous, current }));
+      sound.updateOthers(otherCars.update({ ...shown, right: { x, y, z } }, audible, frameSeconds), tuning.engine.redlineRpm);
     }
     // The opponents of the AI are nobody to recognise.
     nameTags.update(isLive() && !replayed && !modeMenu.open && !lobby?.open ? drawnOpponents : [], alpha, chase.camera);

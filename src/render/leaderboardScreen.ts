@@ -11,6 +11,8 @@ import { createMenuRows, type MenuRows } from "./menuRows";
 export interface LeaderboardScreen extends PadScreen {
   /** Goes over whatever is on screen, on the board of a track. */
   show(track: TrackId): void;
+  /** Does nothing when it is not open. */
+  close(): void;
 }
 
 export interface LeaderboardEvents {
@@ -176,6 +178,7 @@ export function createLeaderboardScreen(document: Document, boards: LapBoards, e
     get open() {
       return dialog.open;
     },
+    close: () => dialog.close(),
     show(id) {
       track = id;
       picker.value = trackEntry(id).id;

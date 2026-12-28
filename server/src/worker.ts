@@ -39,8 +39,9 @@ export class RaceRoom extends DurableObject<Env> {
     void ctx.blockConcurrencyWhile(async () => {
       const startAt = (await ctx.storage.get<number>(START_KEY)) ?? null;
       const seats = ctx.getWebSockets().flatMap((socket): [WebSocket, Seat][] => {
-        const seat = socket.deserializeAttachment() as Seat | null;
-        return seat ? [[socket, seat]] : [];
+        // Written by an older server it has no order: cars were given in order too.
+        const seat = socket.deserializeAttachment() as (Omit<Seat, "order"> & { order?: number }) | null;
+        return seat ? [[socket, { ...seat, order: seat.order ?? seat.car }]] : [];
       });
       this.savedStart = startAt;
       for (const [socket, seat] of seats) this.saved.set(socket, JSON.stringify(seat));

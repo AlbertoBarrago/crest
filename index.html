@@ -264,6 +264,12 @@
         background: rgba(255, 209, 102, 0.18);
         font-weight: 700;
       }
+      /* The name: some characters are as wide as a sentence. */
+      .standings li span:first-of-type {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .standings i {
         width: 14px;
         height: 14px;
@@ -807,6 +813,16 @@
         grid-template-columns: 1fr auto;
         gap: 10px;
       }
+      #lobby .next-track {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+        margin-top: 12px;
+      }
+      #lobby .next-track + button:not([hidden]) {
+        display: block;
+        margin: 10px 0 0 auto;
+      }
       #lobby ul {
         margin: 16px 0;
         padding: 0;
@@ -889,6 +905,7 @@
       #lobby button,
       .standings button,
       #replay button,
+      #lobby select,
       #settings select,
       #settings button {
         padding: 6px 10px;
@@ -901,6 +918,7 @@
       }
       /* The browser's own arrow sits against the border and ignores the padding: this one is ours. */
       #leaderboard select,
+      #lobby select,
       #settings select {
         appearance: none;
         padding-right: 34px;

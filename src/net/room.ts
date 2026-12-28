@@ -13,8 +13,10 @@ import { CAR_BYTE, isPoseMessage } from "./poseFrame";
 export interface Seat extends Player {
   /** Race time at the flag, seconds, or null while still racing. */
   finished: number | null;
-  /** The same for all: the room is on the track of whoever opened it, for as long as anyone is in. */
+  /** The same for all: the track of whoever opened the room, until the host changes it. */
   track: string;
+  /** Grows with each one who comes in: the lowest is the host, who has been here the longest. */
+  order: number;
 }
 
 /** How the room reaches its players. `Id` stands for a connection, whatever the server makes of it. */
@@ -51,6 +53,8 @@ const SILENCE = 30;
  */
 const MESSAGES_PER_SECOND = 40;
 const MESSAGES_AT_ONCE = 800;
+/** A room that changes track waits this long for its players to load it and come back, seconds. */
+const MOVING = 30;
 /** How far a player's own race time may be from the server's, seconds: the way here and a little more. */
 const TIME_TOLERANCE = 1.5;
 
@@ -68,6 +72,11 @@ export function createRoom<Id>(
   const seats = new Map<Id, Seat>(restored.seats);
   let startAt = restored.startAt;
   let endedAt = -Infinity;
+  /**
+   * The room has just gone to another track: everyone is out, loading it. Until they are back their
+   * cars are kept for them, with their order. Lost if the server sleeps, and then they come in as new.
+   */
+  let moving: { track: string; until: number; orders: Map<number, number> } | null = null;
   const heard = new Map<Id, number>();
   /** How many more messages each may send at once, as of a moment. */
   const allowances = new Map<Id, { at: number; left: number }>();
@@ -76,11 +85,17 @@ export function createRoom<Id>(
   const sendAll = (message: ServerMessage): void => {
     for (const id of seats.keys()) send(id, message);
   };
+  /** Nobody, for a moment, when the room has moved and who was host is still loading the track. */
+  const host = (): Seat | undefined => {
+    const first = [...seats.values()].sort((a, b) => a.order - b.order)[0];
+    const awaited = Math.min(...(moving?.orders.values() ?? []));
+    return first && first.order < awaited ? first : undefined;
+  };
   const announce = (): void => {
     const players = [...seats.values()].map(({ car, name, ready }): Player => ({ car, name, ready }));
     // Waking up, the server may find them in another order.
     players.sort((a, b) => a.car - b.car);
-    sendAll({ kind: "players", players, racing: startAt !== null });
+    sendAll({ kind: "players", players, racing: startAt !== null, host: host()?.car ?? null });
   };
   const refuse = (who: Id, reason: RefusalReason): void => {
     send(who, { kind: "refused", reason });
@@ -89,9 +104,16 @@ export function createRoom<Id>(
 
   /** Starts a race when all are ready, and ends it when all are done or time is up. */
   const review = (now: number): void => {
+    if (moving && now > moving.until) {
+      moving = null;
+      // There may be a new host.
+      announce();
+    }
     const all = [...seats.values()];
     if (startAt === null) {
       if (all.length < MIN_PLAYERS || !all.every(({ ready }) => ready)) return;
+      // Some are still loading the track the room has moved to.
+      if (moving && moving.orders.size > 0) return;
       startAt = now + COUNTDOWN;
       // Between races nobody has to speak: silence counts from here.
       for (const id of seats.keys()) heard.set(id, now);
@@ -124,19 +146,41 @@ export function createRoom<Id>(
     return allowed < 0;
   };
 
-  const enter = (from: Id, { version, name, track }: Extract<ClientMessage, { kind: "hello" }>): void => {
+  /** Sends everyone to another track. They come back one by one, each when they have loaded it. */
+  const move = (track: string, now: number): void => {
+    // Whoever has not come back yet from the move before is still expected.
+    const orders = new Map(moving?.orders);
+    for (const { car, order } of seats.values()) orders.set(car, order);
+    moving = { track, until: now + MOVING, orders };
+    const ids = [...seats.keys()];
+    seats.clear();
+    heard.clear();
+    allowances.clear();
+    for (const id of ids) {
+      send(id, { kind: "elsewhere", track });
+      link.close(id);
+    }
+  };
+
+  const enter = (from: Id, { version, name, track, car: before }: Extract<ClientMessage, { kind: "hello" }>, now: number): void => {
     if (version !== PROTOCOL_VERSION) return refuse(from, "version");
     if (startAt !== null) return refuse(from, "racing");
     const taken = new Set([...seats.values()].map(({ car }) => car));
-    const car = Array.from({ length: MAX_PLAYERS }, (_, index) => index).find((index) => !taken.has(index));
+    if (moving && now > moving.until) moving = null;
+    const kept = before === null ? undefined : moving?.orders.get(before);
+    const free = Array.from({ length: MAX_PLAYERS }, (_, index) => index).find((index) => !taken.has(index) && !moving?.orders.has(index));
+    const car = kept === undefined ? free : (before ?? free);
     if (car === undefined) return refuse(from, "full");
     if (track === null) return link.close(from);
     const [first] = seats.values();
-    if (first && first.track !== track) {
-      send(from, { kind: "elsewhere", track: first.track });
+    const current = first?.track ?? moving?.track ?? track;
+    if (current !== track) {
+      send(from, { kind: "elsewhere", track: current });
       return link.close(from);
     }
-    seats.set(from, { car, name, ready: false, finished: null, track });
+    moving?.orders.delete(car);
+    const last = Math.max(0, ...[...seats.values()].map(({ order }) => order), ...(moving?.orders.values() ?? []));
+    seats.set(from, { car, name, ready: false, finished: null, track, order: kept ?? last + 1 });
     send(from, { kind: "welcome", car });
     announce();
   };
@@ -161,6 +205,9 @@ export function createRoom<Id>(
         sendAll({ kind: "finish", car: seat.car, seconds: seat.finished });
         return;
       }
+      case "track":
+        if (startAt === null && seat === host() && message.track !== seat.track) move(message.track, now);
+        return;
       case "hello":
         // Already in.
         return;
@@ -189,7 +236,7 @@ export function createRoom<Id>(
         const parsed = parseClientMessage(message);
         if (!parsed) return;
         if (seat) answer(from, seat, parsed, now);
-        else if (parsed.kind === "hello") enter(from, parsed);
+        else if (parsed.kind === "hello") enter(from, parsed, now);
         // Not a player: nothing to say to it.
         else link.close(from);
       }

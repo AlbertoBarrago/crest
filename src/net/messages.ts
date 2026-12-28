@@ -42,8 +42,13 @@ export interface Player {
 }
 
 export type ClientMessage =
-  /** The first message on a connection. `track` is the one the player has loaded, or null if it makes no sense. */
-  | { kind: "hello"; version: number; name: string; track: string | null }
+  /**
+   * The first message on a connection. `track` is the one the player has loaded, or null if it makes
+   * no sense. `car` is the one they had before the room changed track, or null.
+   */
+  | { kind: "hello"; version: number; name: string; track: string | null; car: number | null }
+  /** The room is to go to this track. Only the host is listened to, between races. */
+  | { kind: "track"; track: string }
   | { kind: "ready"; ready: boolean }
   /** `sent` is the sender's own clock, and comes back as it is. */
   | { kind: "ping"; sent: number }
@@ -57,10 +62,13 @@ export type ServerMessage =
   | { kind: "welcome"; car: number }
   /** The room cannot be entered. The connection closes after it. */
   | { kind: "refused"; reason: RefusalReason }
-  /** The room is on this track, not on the player's. The connection closes after it. */
+  /** The room is on this track, not on the player's, or no longer. The connection closes after it. */
   | { kind: "elsewhere"; track: string }
-  /** Everyone in the room, whenever anything about them changes, and whether a race is under way. */
-  | { kind: "players"; players: Player[]; racing: boolean }
+  /**
+   * Everyone in the room, whenever anything about them changes, and whether a race is under way.
+   * `host` is the car of who chooses the track, or null from a server that knows of none.
+   */
+  | { kind: "players"; players: Player[]; racing: boolean; host: number | null }
   /**
    * Whoever is in the latest list of players races, and the lights go out at this moment of the
    * room's clock, seconds.
@@ -106,8 +114,10 @@ export function parseClientMessage(text: string): ClientMessage | null {
       const { version } = fields;
       if (name === null || typeof version !== "number") return null;
       // Older games do not say their track: they still have to be told that they are old.
-      return { kind: "hello", version, name, track: isTrackId(fields.track) ? fields.track : null };
+      return { kind: "hello", version, name, track: isTrackId(fields.track) ? fields.track : null, car: isCar(fields.car) ? fields.car : null };
     }
+    case "track":
+      return isTrackId(fields.track) ? { kind: "track", track: fields.track } : null;
     case "ready":
       return typeof fields.ready === "boolean" ? { kind: "ready", ready: fields.ready } : null;
     case "ping":
@@ -147,7 +157,8 @@ export function parseServerMessage(text: string): ServerMessage | null {
       return isTrackId(fields.track) ? { kind: "elsewhere", track: fields.track } : null;
     case "players": {
       const players = parsePlayers(fields.players);
-      return players && typeof fields.racing === "boolean" ? { kind: "players", players, racing: fields.racing } : null;
+      if (!players || typeof fields.racing !== "boolean") return null;
+      return { kind: "players", players, racing: fields.racing, host: isCar(fields.host) ? fields.host : null };
     }
     case "start":
       return isTime(fields.at) ? { kind: "start", at: fields.at } : null;
