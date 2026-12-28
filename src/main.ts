@@ -105,7 +105,8 @@ async function start(): Promise<void> {
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
-  createTuningPanel(tuning, soundSettings);
+  // Not for players: it changes how the car drives, in races with others too.
+  if (import.meta.env.DEV) createTuningPanel(tuning, soundSettings);
 
   const syncSize = (): void => {
     const aspect = view.resize();
