@@ -1,3 +1,5 @@
+import { cssColor } from "./cssColor";
+
 export interface StandingsRow {
   readonly name: string;
   /** Paint, as 0xrrggbb. */
@@ -44,7 +46,7 @@ export function createStandingsPanel(document: Document, id: string, actions: re
         const row = document.createElement("li");
         row.classList.toggle("player", isPlayer);
         const swatch = document.createElement("i");
-        swatch.style.background = `#${color.toString(16).padStart(6, "0")}`;
+        swatch.style.background = cssColor(color);
         row.append(
           swatch,
           Object.assign(document.createElement("span"), { textContent: name }),

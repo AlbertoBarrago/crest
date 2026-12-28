@@ -13,7 +13,7 @@ import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createOnlineSession } from "./race/onlineSession";
 import { surveyRoad } from "./race/driver";
 import { QUALIFYING_LAPS, rankQualifiers, setTimes, type Qualifier } from "./race/qualifying";
-import { PLAYER, createRaceSession, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
+import { PLAYER, PLAYER_COLOR, createRaceSession, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
 import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
@@ -29,6 +29,7 @@ import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
+import { cssColor } from "./render/cssColor";
 import { createCreditsScreen } from "./render/creditsScreen";
 import { createLobbyScreen, invitedRoom, type LobbyScreen } from "./render/lobbyScreen";
 import { createMinimap, type MapCar } from "./render/minimap";
@@ -162,6 +163,7 @@ async function start(): Promise<void> {
     session = null;
     vehicle.reset();
     session = createSession?.() ?? null;
+    car.setPaint(session?.racers[session.player]?.color ?? PLAYER_COLOR);
     qualifying = timesToBeat;
     lapTimer?.reset();
     ghost?.reset(vehicle.currentPose);
@@ -493,10 +495,12 @@ async function start(): Promise<void> {
     const showGhost = settings.ghost && !session && !replayed && drawnLapSeconds !== null;
     const ghostSample = showGhost ? (ghost?.sample(drawnLapSeconds) ?? null) : null;
     ghostView?.update(ghostSample);
-    const mapCars: MapCar[] = [{ kind: "player", pose }];
+    // In a room the player's marker has the colour the others know the car by.
+    const ownColor = session?.online ? session.racers[player]?.color : undefined;
+    const mapCars: MapCar[] = [{ kind: "player", pose, color: ownColor === undefined ? undefined : cssColor(ownColor) }];
     if (ghostSample) mapCars.push({ kind: "ghost", pose: ghostSample.current });
     for (const { color, current } of drawnOpponents) {
-      mapCars.push({ kind: "opponent", pose: current, color: `#${color.toString(16).padStart(6, "0")}` });
+      mapCars.push({ kind: "opponent", pose: current, color: cssColor(color) });
     }
     minimap.update(mapCars);
     const best = lapTimer?.times.best ?? null;

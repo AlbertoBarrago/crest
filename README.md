@@ -48,7 +48,7 @@ Things worth knowing on your first laps:
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
 - **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
 - **The replay** films your last counted lap, or the whole race, with cameras beside the road, on the car and in the air. Open it from `Esc` or from the race results. `Space` pauses, the left and right arrows jump five seconds, `S` is slow motion, `C` changes camera, `Esc` goes back.
-- **The map** in the corner shows where you are: the red arrow is you, the light blue one is the ghost, the others are your opponents in the colour of their car, the yellow mark is the start line.
+- **The map** in the corner shows where you are: the red arrow is you (with others online, the one in the colour of your car), the light blue one is the ghost, the others are your opponents in the colour of their car, the yellow mark is the start line.
 - **The camera** can sit behind the car, behind and higher up, or on board. Pick it in the options.
 - **Walls, guardrails and tyres are solid.** Brush them and you slide along; hit them head-on and you stop. Reverse out, or press `R`.
 - **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.

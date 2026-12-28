@@ -6,6 +6,7 @@ export interface CarBody {
   group: THREE.Group;
   /** Shared by the tail lights: its emissive intensity is the brake light. */
   brakeLight: THREE.MeshStandardMaterial;
+  paint: THREE.MeshPhysicalMaterial;
 }
 
 export interface CarWheel {
@@ -34,6 +35,8 @@ export interface CarParts {
   /** Front left, front right, rear left, rear right. */
   wheels: CarWheel[];
   brakeLight: THREE.MeshStandardMaterial;
+  /** This car's alone: its colour can be changed. */
+  paint: THREE.MeshPhysicalMaterial;
 }
 
 const TYRE_WIDTH = 0.26;
@@ -198,7 +201,7 @@ export function createCarBody(tuning: VehicleTuning, paintColor = 0xb0121b): Car
   group.traverse((part) => {
     part.castShadow = true;
   });
-  return { group, brakeLight };
+  return { group, brakeLight, paint };
 }
 
 /** A tyre on a six-spoke alloy. The spokes are what makes wheel spin visible. */
@@ -247,5 +250,5 @@ export function createGeneratedCar(tuning: VehicleTuning, paintColor?: number): 
     const minLength = tuning.suspension.restLength - ARCH_CLEARANCE;
     return { mount: wheel, spinner, anchor: { x: mount.x, z: mount.z }, lift: 0, minLength };
   });
-  return { group, body: body.group, wheels, brakeLight: body.brakeLight };
+  return { group, body: body.group, wheels, brakeLight: body.brakeLight, paint: body.paint };
 }
