@@ -6,6 +6,7 @@ import { TRACKS, trackEntry, type TrackId } from "../track/catalogue";
 import { paceOf, type Pace } from "../track/pace";
 import { buildRacingLine, type RacingLinePoint } from "../track/racingLine";
 import { buildTrack, type Track } from "../track/track";
+import type { CreditsScreen } from "./creditsScreen";
 import { createMenuRows } from "./menuRows";
 import { createTrackCard, type TrackCard } from "./trackCard";
 
@@ -56,9 +57,16 @@ interface PlacedCard extends TrackCard {
 /**
  * The screen where the player chooses what to play, and on which track: only the options of the
  * selected mode are shown. Closing it with Escape goes on with what there was. `loaded` is the
- * track of this page, or null on a level that is not a track.
+ * track of this page, or null on a level that is not a track. `credits` opens over it, and takes the
+ * gamepad while it is there.
  */
-export function createModeMenu(document: Document, settings: Settings, loaded: LoadedTrack | null, events: ModeMenuEvents): ModeMenu {
+export function createModeMenu(
+  document: Document,
+  settings: Settings,
+  loaded: LoadedTrack | null,
+  credits: CreditsScreen,
+  events: ModeMenuEvents,
+): ModeMenu {
   const { online } = events;
   const block = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] => {
     const element = document.createElement(tag);
@@ -116,6 +124,8 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
   const qualifyingRow = block("label", "option", block("span", "", "Qualifying"), qualifying);
 
   const start = Object.assign(document.createElement("button"), { type: "submit", textContent: "Start" });
+  const showCredits = Object.assign(block("button", "about", "Credits"), { type: "button" });
+  showCredits.addEventListener("click", () => credits.show());
   const hints = block(
     "p",
     "hints",
@@ -127,7 +137,7 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
     "",
     block("header", "", title, modes),
     block("div", "stage", hero, tracks),
-    block("footer", "", block("div", "options", opponentsRow, qualifyingRow), hints, start),
+    block("footer", "", block("div", "options", opponentsRow, qualifyingRow), block("div", "aside", hints, showCredits), start),
   );
   dialog.append(form);
   document.body.append(dialog);
@@ -165,9 +175,10 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
   });
   dialog.addEventListener("close", () => events.closed());
 
-  const rows = createMenuRows(document, [modes, tracks, opponentsRow, qualifyingRow, start]);
+  const rows = createMenuRows(document, [modes, tracks, opponentsRow, qualifyingRow, start, showCredits]);
   const obey = (command: MenuCommand): void => {
-    if (command === "confirm") form.requestSubmit();
+    if (command === "confirm" && document.activeElement === showCredits) credits.show();
+    else if (command === "confirm") form.requestSubmit();
     else if (command === "back") dialog.close();
     else if (command === "up" || command === "down") rows.move(command === "up" ? -1 : 1);
     else rows.change(command === "left" ? -1 : 1);
@@ -210,7 +221,8 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
 
       for (const command of menuPad.read(pad)) {
         dialog.classList.add("by-pad");
-        obey(command);
+        if (credits.open) credits.obey(command);
+        else obey(command);
         // Started or left: what else was pressed is no longer for this screen.
         if (!dialog.open) return;
       }
