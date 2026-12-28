@@ -1,6 +1,7 @@
 import type { VehiclePose } from "../vehicle/vehicle";
 import engineWorkletUrl from "./engineWorklet?worker&url";
 import { createRandom } from "./random";
+import type { StartCue } from "./startCue";
 
 /** Knobs of the synthesised car sound. The debug panel edits this object live. */
 export interface SoundSettings {
@@ -23,6 +24,8 @@ export interface EngineSound {
   unlock(): void;
   /** Follows the car's state. Does nothing until `unlock` has succeeded. */
   update(pose: VehiclePose, redlineRpm: number): void;
+  /** Beeps for the starting lights. Does nothing while the sound is off. */
+  playStart(cue: StartCue): void;
   /** Silences everything until the next `unlock`. Use when the page is hidden. */
   pause(): void;
 }
@@ -130,6 +133,31 @@ function playThump({ context, master }: Voices, impact: number): void {
   oscillator.stop(now + 0.3);
 }
 
+/** The beeps of the start, Hz and seconds: the last one an octave up and held. */
+const START_BEEPS: Record<StartCue, { frequency: number; seconds: number }> = {
+  light: { frequency: 440, seconds: 0.16 },
+  go: { frequency: 880, seconds: 0.6 },
+};
+const BEEP_LEVEL = 0.4;
+
+function playBeep({ context, master }: Voices, cue: StartCue): void {
+  const { frequency, seconds } = START_BEEPS[cue];
+  const now = context.currentTime;
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  // A triangle has just enough overtones to be heard over the engines.
+  oscillator.type = "triangle";
+  oscillator.frequency.value = frequency;
+  // Short slopes at both ends, or the beep would click.
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(BEEP_LEVEL, now + 0.008);
+  gain.gain.setValueAtTime(BEEP_LEVEL, now + seconds * 0.6);
+  gain.gain.linearRampToValueAtTime(0, now + seconds);
+  oscillator.connect(gain).connect(master);
+  oscillator.start(now);
+  oscillator.stop(now + seconds);
+}
+
 /**
  * Synthesised car sound: an engine that follows the rev counter and the throttle, tyre squeal from
  * sliding, a hiss for boost and a thump on landings. No samples, so nothing to download or license.
@@ -195,6 +223,9 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
 
       if (seenLandings !== null && pose.landings !== seenLandings) playThump(voices, pose.landingImpact);
       seenLandings = pose.landings;
+    },
+    playStart(cue) {
+      if (voices?.context.state === "running") playBeep(voices, cue);
     },
     pause() {
       wanted = false;

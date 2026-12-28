@@ -21,6 +21,7 @@ import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
 import { createSettingsMenu } from "./render/settingsMenu";
 import { createStartLights } from "./render/startLights";
+import { createStartCues } from "./audio/startCue";
 import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
 import { DEFAULT_TRACK, type TrackId } from "./track/catalogue";
 import { createChaseCamera } from "./render/chaseCamera";
@@ -299,6 +300,7 @@ async function start(): Promise<void> {
     modeMenu.show();
   };
   const startLights = createStartLights(document);
+  const startCueOf = createStartCues();
   const raceHud = createRaceHud(document, {
     again() {
       setPaused(false);
@@ -473,6 +475,9 @@ async function start(): Promise<void> {
     });
     opponents.update(drawnOpponents, alpha);
     startLights.update(session);
+    // Whoever has given up qualifying hears no start: the grid is on screen.
+    const startCue = startCueOf(session?.race.cars[session.player]?.finished === null ? session.race : null);
+    if (startCue && !halted()) sound.playStart(startCue);
     raceHud.update(qualifying ? null : session);
     qualifyingHud.update(qualifying ? session : null, qualifying ?? []);
     const raceCar = session?.race.cars[session.player];
