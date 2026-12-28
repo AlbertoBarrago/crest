@@ -1,3 +1,4 @@
+import type { PadScreen } from "../core/menuPad";
 import {
   CAMERA_VIEWS,
   GRAPHICS_QUALITIES,
@@ -6,10 +7,11 @@ import {
   type CameraView,
   type Settings,
 } from "../settings/settings";
+import { createMenuRows } from "./menuRows";
 
-export interface SettingsMenu {
-  /** True while the menu is on screen: the game is paused under it. */
-  readonly open: boolean;
+export interface SettingsMenu extends PadScreen {
+  /** Opens the menu, as Escape does. */
+  show(): void;
   /** Closes the menu, as Resume does. Does nothing when it is not open. */
   close(): void;
 }
@@ -196,11 +198,7 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   document.body.append(dialog);
 
   dialog.addEventListener("close", () => events.closed());
-  document.addEventListener("keydown", (event) => {
-    // While a dialog is open, this one or another, it handles Escape itself, by closing.
-    // A key still held is the end of what it did last, such as leaving a replay.
-    if (event.code !== "Escape" || event.repeat || document.querySelector("dialog[open]")) return;
-    event.preventDefault();
+  const show = (): void => {
     // The camera also changes from the keyboard, with the menu closed.
     camera.value = settings.camera;
     const allowed = events.allowed();
@@ -210,14 +208,29 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     dialog.showModal();
     resume.focus();
     events.opened();
+  };
+  document.addEventListener("keydown", (event) => {
+    // While a dialog is open, this one or another, it handles Escape itself, by closing.
+    // A key still held is the end of what it did last, such as leaving a replay.
+    if (event.code !== "Escape" || event.repeat || document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    show();
   });
+  const rows = createMenuRows(document, [...dialog.querySelectorAll<HTMLElement>(".setting"), actions]);
 
   return {
     get open() {
       return dialog.open;
     },
+    show,
     close() {
       dialog.close();
+    },
+    obey(command) {
+      if (command === "back" || command === "options") dialog.close();
+      else if (command === "confirm") rows.press();
+      else if (command === "up" || command === "down") rows.move(command === "up" ? -1 : 1);
+      else rows.change(command === "left" ? -1 : 1);
     },
   };
 }

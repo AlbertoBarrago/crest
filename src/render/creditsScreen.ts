@@ -1,14 +1,11 @@
-import type { MenuCommand } from "../core/menuPad";
+import type { PadScreen } from "../core/menuPad";
 import { CREATOR, CREDITS, LICENCES_FILE, SOURCE, SOURCE_LICENCE } from "../credits";
 
-export interface CreditsScreen {
-  readonly open: boolean;
+export interface CreditsScreen extends PadScreen {
   /** Goes over whatever is on screen, which is there again once it closes. */
   show(): void;
   /** Does nothing when it is not open. */
   close(): void;
-  /** From a gamepad: there is only to scroll and to leave. */
-  obey(command: MenuCommand): void;
 }
 
 /** How far one press scrolls, pixels. */
@@ -70,6 +67,7 @@ export function createCreditsScreen(document: Document): CreditsScreen {
       dialog.scrollTop = 0;
     },
     close: () => dialog.close(),
+    // There is only to scroll and to leave.
     obey(command) {
       if (command === "confirm" || command === "back") dialog.close();
       else if (command === "up" || command === "down") dialog.scrollBy({ top: command === "up" ? -SCROLL_STEP : SCROLL_STEP });

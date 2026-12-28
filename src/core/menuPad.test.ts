@@ -10,9 +10,10 @@ const REST = pad([0, 0]);
 const held = (state: GamepadLike, ...before: MenuCommand[]): MenuCommand[] => [...heldCommands(state, new Set(before))];
 
 describe("heldCommands", () => {
-  it("maps the bottom button to confirm, the right one to back and the d-pad to the four ways", () => {
+  it("maps the bottom button to confirm, the right one to back, Start to the options and the d-pad to the four ways", () => {
     expect(held(pad([0, 0], 0))).toEqual(["confirm"]);
     expect(held(pad([0, 0], 1))).toEqual(["back"]);
+    expect(held(pad([0, 0], 9))).toEqual(["options"]);
     expect([12, 13, 14, 15].flatMap((button) => held(pad([0, 0], button)))).toEqual(["up", "down", "left", "right"]);
   });
 
@@ -45,10 +46,8 @@ describe("createMenuPad", () => {
     expect(menu.read(pad([1, 0]))).toEqual(["right"]);
   });
 
-  it("takes no notice of what was already held when the menu opened", () => {
+  it("takes no notice of what was already held at the first look", () => {
     const menu = createMenuPad();
-    menu.read(REST);
-    menu.reset();
     expect(menu.read(pad([0, 0], 0))).toEqual([]);
     expect(menu.read(pad([0, 0], 0))).toEqual([]);
     menu.read(REST);

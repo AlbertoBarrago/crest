@@ -1,5 +1,4 @@
-import type { GamepadLike } from "../core/input";
-import { createMenuPad, type MenuCommand } from "../core/menuPad";
+import type { MenuCommand, PadScreen } from "../core/menuPad";
 import { loadBestLap } from "../race/bestLapStore";
 import { DIFFICULTIES, type Difficulty, type GameMode, type Settings } from "../settings/settings";
 import { TRACKS, trackEntry, type TrackId } from "../track/catalogue";
@@ -10,14 +9,12 @@ import type { CreditsScreen } from "./creditsScreen";
 import { createMenuRows } from "./menuRows";
 import { createTrackCard, type TrackCard } from "./trackCard";
 
-export interface ModeMenu {
-  /** True while the menu is on screen: the game is paused under it. */
-  readonly open: boolean;
+export interface ModeMenu extends PadScreen {
   show(): void;
   /** Does nothing when it is not open. */
   close(): void;
   /** Call every frame while it is open. `seconds` is the time of its animations, which may stand still. */
-  update(seconds: number, pad: GamepadLike | null): void;
+  update(seconds: number): void;
 }
 
 export interface ModeMenuEvents {
@@ -57,8 +54,7 @@ interface PlacedCard extends TrackCard {
 /**
  * The screen where the player chooses what to play, and on which track: only the options of the
  * selected mode are shown. Closing it with Escape goes on with what there was. `loaded` is the
- * track of this page, or null on a level that is not a track. `credits` opens over it, and takes the
- * gamepad while it is there.
+ * track of this page, or null on a level that is not a track. `credits` opens over it.
  */
 export function createModeMenu(
   document: Document,
@@ -181,23 +177,21 @@ export function createModeMenu(
     else if (command === "confirm") form.requestSubmit();
     else if (command === "back") dialog.close();
     else if (command === "up" || command === "down") rows.move(command === "up" ? -1 : 1);
-    else rows.change(command === "left" ? -1 : 1);
+    else if (command === "left" || command === "right") rows.change(command === "left" ? -1 : 1);
   };
   dialog.addEventListener("keydown", (event) => {
-    dialog.classList.remove("by-pad");
     const command = ARROWS[event.key];
     if (!command || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
     obey(command);
   });
-  dialog.addEventListener("pointerdown", () => dialog.classList.remove("by-pad"));
 
-  const menuPad = createMenuPad();
   let updates = 0;
   return {
     get open() {
       return dialog.open;
     },
+    obey,
     close: () => dialog.close(),
     show() {
       if (cards.length === 0) cards = createCards();
@@ -206,26 +200,17 @@ export function createModeMenu(
       for (const { difficulty, control } of difficultyRadios) control.checked = difficulty === settings.difficulty;
       qualifying.checked = settings.qualifying;
       for (const { choice, control } of modeRadios) control.checked = choice === settings.mode;
-      menuPad.reset();
       updates = 0;
       dialog.showModal();
       refresh();
       modeRadios.find(({ control }) => control.checked)?.control.focus();
     },
-    update(seconds, pad) {
+    update(seconds) {
       updates += 1;
       // A racing line takes tens of milliseconds: one at a time, once the screen has been seen.
       const waiting = updates > 2 ? cards.find(({ pace }) => !pace) : undefined;
       if (waiting) waiting.pace = paceOf(buildRacingLine(waiting.track));
       for (const card of cards) if (card.pace) card.update(card.pace, seconds);
-
-      for (const command of menuPad.read(pad)) {
-        dialog.classList.add("by-pad");
-        if (credits.open) credits.obey(command);
-        else obey(command);
-        // Started or left: what else was pressed is no longer for this screen.
-        if (!dialog.open) return;
-      }
     },
   };
 }

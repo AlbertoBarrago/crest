@@ -1,4 +1,5 @@
 import { FIXED_STEP_SECONDS } from "../core/loop";
+import type { PadScreen } from "../core/menuPad";
 import { nextCameraView, shortcutFromKey } from "../core/shortcuts";
 import { formatLapTime } from "../race/lapTimer";
 import { planShots, shotAt, type Framing, type Shot } from "../replay/director";
@@ -22,8 +23,7 @@ export interface ReplayFrame {
   view: { framing: Framing; shotSeconds: number } | CameraView;
 }
 
-export interface ReplayScreen {
-  readonly open: boolean;
+export interface ReplayScreen extends PadScreen {
   /** The replay stands still, and must be silent. */
   readonly paused: boolean;
   /** Plays a recording from its highlight, filmed around the car at index `car`. */
@@ -66,9 +66,14 @@ export function createReplayScreen(document: Document, track: Track, boards: rea
   position.setAttribute("aria-label", "Position in the replay");
   position.addEventListener("input", () => seek(position.valueAsNumber));
   const clock = document.createElement("span");
-  const help = Object.assign(document.createElement("small"), {
-    textContent: "Space: pause · ← →: 5 seconds · S: slow motion · C: camera · Esc: exit",
-  });
+  const help = document.createElement("small");
+  help.append(
+    Object.assign(document.createElement("span"), {
+      className: "for-keys",
+      textContent: "Space: pause · ← →: 5 seconds · S: slow motion · C: camera · Esc: exit",
+    }),
+    Object.assign(document.createElement("span"), { className: "for-pad", textContent: "A: pause · ← →: 5 seconds · ↑: camera · ↓: slow motion · B: exit" }),
+  );
   const controls = document.createElement("div");
   controls.append(play, slow, camera, position, clock, exit, help);
   screen.append(controls);
@@ -132,11 +137,15 @@ export function createReplayScreen(document: Document, track: Track, boards: rea
     events.closed();
   };
 
+  const skip = (seconds: number): void => {
+    if (playback) seek(playback.seconds + seconds);
+  };
+
   /** Returns whether the key was one of the replay's. */
   const handleKey = (event: KeyboardEvent): boolean => {
     if (event.metaKey || event.ctrlKey || event.altKey || !playback) return false;
     if (event.code === "ArrowLeft" || event.code === "ArrowRight") {
-      seek(playback.seconds + (event.code === "ArrowLeft" ? -SEEK_SECONDS : SEEK_SECONDS));
+      skip(event.code === "ArrowLeft" ? -SEEK_SECONDS : SEEK_SECONDS);
       return true;
     }
     const shortcut = shortcutFromKey(event);
@@ -183,6 +192,13 @@ export function createReplayScreen(document: Document, track: Track, boards: rea
       play.focus();
     },
     close,
+    obey(command) {
+      if (command === "confirm") togglePause();
+      else if (command === "back") close();
+      else if (command === "left" || command === "right") skip(command === "left" ? -SEEK_SECONDS : SEEK_SECONDS);
+      else if (command === "up") nextView();
+      else if (command === "down") toggleSlow();
+    },
     advance(frameSeconds) {
       if (!playback) return null;
       const wasPaused = playback.paused;

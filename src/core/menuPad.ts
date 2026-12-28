@@ -1,12 +1,20 @@
 import type { GamepadLike } from "./input";
 
 /** What a gamepad can ask of a menu. */
-export type MenuCommand = "up" | "down" | "left" | "right" | "confirm" | "back";
+export type MenuCommand = "up" | "down" | "left" | "right" | "confirm" | "back" | "options";
+
+/** Something on screen that a gamepad can move about. */
+export interface PadScreen {
+  readonly open: boolean;
+  /** Does what the command means here, if anything. */
+  obey(command: MenuCommand): void;
+}
 
 /** Standard gamepad mapping indices (https://w3c.github.io/gamepad/#remapping). */
 const BUTTONS: readonly [MenuCommand, number][] = [
   ["confirm", 0],
   ["back", 1],
+  ["options", 9],
   ["up", 12],
   ["down", 13],
   ["left", 14],
@@ -33,28 +41,25 @@ export function heldCommands(pad: GamepadLike, before: ReadonlySet<MenuCommand>)
 }
 
 export interface MenuPad {
-  /** The commands given since the last look: each press counts once, however long it lasts. */
+  /**
+   * The commands given since the last look: each press counts once, however long it lasts. Call at
+   * every frame, menus or not: what was already held when one opens was pressed for something else.
+   */
   read(pad: GamepadLike | null): MenuCommand[];
-  /** What is held at the next look was pressed for something else. Call when the menu opens. */
-  reset(): void;
 }
 
 export function createMenuPad(): MenuPad {
   let held: ReadonlySet<MenuCommand> = new Set();
-  let opening = true;
+  let first = true;
   return {
     read(pad) {
       const before = held;
       held = pad ? heldCommands(pad, before) : new Set();
-      if (opening) {
-        opening = false;
+      if (first) {
+        first = false;
         return [];
       }
       return [...held].filter((command) => !before.has(command));
-    },
-    reset() {
-      held = new Set();
-      opening = true;
     },
   };
 }

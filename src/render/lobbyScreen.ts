@@ -1,3 +1,4 @@
+import type { PadScreen } from "../core/menuPad";
 import { MAX_NAME_LENGTH, ROOM_CODE, cleanName, createRoomCode, type Player } from "../net/messages";
 import { MIN_PLAYERS } from "../net/room";
 import { createRoomClient, type CloseReason, type RoomClient } from "../net/roomClient";
@@ -5,10 +6,9 @@ import { roomColor } from "../race/onlineSession";
 import { TRACK_IDS, trackEntry, type TrackId } from "../track/catalogue";
 import { loadPlayerName, savePlayerName } from "../settings/playerName";
 import { cssColor } from "./cssColor";
+import { createMenuRows } from "./menuRows";
 
-export interface LobbyScreen {
-  /** True while the lobby is on screen. */
-  readonly open: boolean;
+export interface LobbyScreen extends PadScreen {
   /** The room this player is in, or null. */
   readonly room: RoomClient | null;
   /** Shows the room, or the way into one. */
@@ -236,6 +236,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     event.preventDefault();
     room.leave();
   });
+  const rows = createMenuRows(document, [nameLabel, doorActions, share, insideActions]);
   dialog.addEventListener("close", () => {
     if (!room) events.dismissed();
   });
@@ -248,6 +249,17 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
       return room;
     },
     show: open,
+    obey(command) {
+      if (command === "back") {
+        if (room) room.leave();
+        else dialog.close();
+      } else if (room?.phase === "lobby" && !ready.disabled && !inside.contains(document.activeElement)) {
+        // Just come in: what a player is here to say is that they are ready.
+        ready.focus();
+      } else if (command === "confirm") rows.press();
+      else if (command === "up" || command === "down") rows.move(command === "up" ? -1 : 1);
+      else if (command === "left" || command === "right") rows.change(command === "left" ? -1 : 1);
+    },
     leave() {
       room?.leave();
     },
