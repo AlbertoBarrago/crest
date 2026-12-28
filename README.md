@@ -1,6 +1,6 @@
 # Crest
 
-A 3D racing game that runs in the browser: race five opponents, or go alone against the clock. One circuit with elevation, banked corners and two jumps, a car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
+A 3D racing game that runs in the browser: race five opponents or up to five friends, or go alone against the clock. One circuit with elevation, banked corners and two jumps, a car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
 
 ![The car entering the first corner of the circuit](docs/screenshot.png)
 
@@ -41,6 +41,7 @@ A gamepad works too.
 Things worth knowing on your first laps:
 
 - **Race or time attack**: the game asks at the start, and `Esc` lets you change. A race is three laps from the back of the grid against five opponents, who drive the same car as you. Choose how fast they are: easy, normal or hard.
+- **Race with friends**: pick it at the start, open a room and send the link. Up to six players, no account. The race starts when everyone in the room says they are ready, and it does not stop for anyone: `P` and `Esc` do not pause it.
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
 - **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
@@ -77,11 +78,11 @@ Done so far:
 - A map of the track with every car on it
 - Races: opponents that follow the racing line, overtake and recover, starting lights, standings
 - Cinematic replay of a lap or a race
+- Races with friends, in rooms opened with a link
 - Options menu, saved between visits
 
 Next:
 
-- Multiplayer
 - More audio and effects, menus, more tracks
 
 ## Development
@@ -94,6 +95,17 @@ pnpm build        # typecheck and production build into dist/
 ```
 
 The stack is TypeScript, [Three.js](https://threejs.org) for rendering and [Rapier](https://rapier.rs) for physics, built with Vite.
+
+To play with others on your own machine, run the room server too, in a second terminal. It needs no account:
+
+```sh
+cd server
+pnpm install
+cp .dev.vars.example .dev.vars
+pnpm dev          # rooms on ws://localhost:8787, where the dev server of the game looks for them
+```
+
+The server is a Cloudflare Worker with one Durable Object per room. `pnpm run deploy` in `server/` publishes it (not `pnpm deploy`, which is a command of pnpm itself); its public address goes in `src/net/roomsUrl.ts`, and the sites allowed to use it in `server/wrangler.jsonc`. Publish the server before a game that speaks a newer `PROTOCOL_VERSION`.
 
 How it is put together, in short:
 

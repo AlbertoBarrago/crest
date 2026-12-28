@@ -12,7 +12,10 @@ const NOTICE_TICKS = 3;
  * Tells the cars about to run into each other at speed, so that they collide instead of passing
  * through. Only those and only then: see `Vehicle.expectCrash`. Call before stepping the world.
  */
-export function foreseeCrashes(vehicles: readonly Vehicle[], stepSeconds: number): void {
+export function foreseeCrashes(
+  vehicles: readonly Pick<Vehicle, "previousPose" | "currentPose" | "expectCrash">[],
+  stepSeconds: number,
+): void {
   const travel = vehicles.map(({ previousPose, currentPose }): Vec3 => ({
     x: currentPose.position.x - previousPose.position.x,
     y: 0,

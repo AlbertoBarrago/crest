@@ -6,7 +6,6 @@ import { createCarView, type CarView } from "./carView";
 
 /** An opponent at a moment of the race: live, or from a recording. */
 export interface DrawnOpponent {
-  name: string;
   /** Paint, as 0xrrggbb. */
   color: number;
   previous: VehiclePose;
@@ -22,18 +21,20 @@ export interface OpponentsView {
 /** The other cars of a race: the player's own car in other colours. Built at the first race and kept. */
 export function createOpponentsView(tuning: VehicleTuning, createCar: (paint: number) => CarParts): OpponentsView {
   const object = new THREE.Group();
-  const views = new Map<string, CarView>();
+  /** By colour: no two cars of a race share one, while two players may share a name. */
+  const views = new Map<number, CarView>();
   return {
     object,
     update(opponents, alpha) {
-      object.visible = opponents.length > 0;
-      for (const { name, color, previous, current } of opponents) {
-        let view = views.get(name);
+      for (const { group } of views.values()) group.visible = false;
+      for (const { color, previous, current } of opponents) {
+        let view = views.get(color);
         if (!view) {
           view = createCarView(tuning, createCar(color));
-          views.set(name, view);
+          views.set(color, view);
           object.add(view.group);
         }
+        view.group.visible = true;
         view.update(previous, current, alpha);
       }
     },

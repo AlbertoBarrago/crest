@@ -29,15 +29,22 @@ export interface Race {
   readonly order: readonly number[];
   /** Says that a car has been put on the road at a station, at or behind the one it was at. */
   putBack(car: number, station: number): void;
-  /** Advances the race by one simulation step, given where each car is after it. */
-  step(positions: readonly Vec3[], stepSeconds: number): void;
+  /**
+   * Advances the race by one simulation step, given where each car is after it. A car driven
+   * elsewhere comes with its progress as counted there, in `reported`: what is seen of it here may
+   * have gaps. Such a car only finishes through `finish`, whatever its progress says.
+   */
+  step(positions: readonly Vec3[], stepSeconds: number, reported?: readonly (number | null)[]): void;
+  /** Sets the race time of a car that has crossed the line, when someone else is the judge of it. */
+  finish(car: number, seconds: number): void;
 }
 
 export const START_LIGHTS = 5;
 const LIGHT_SECONDS = 0.6;
 /** From the last light to the start. */
 const HOLD_SECONDS = 0.8;
-const START_SECONDS = START_LIGHTS * LIGHT_SECONDS + HOLD_SECONDS;
+/** From the first light to the start. */
+export const START_SECONDS = START_LIGHTS * LIGHT_SECONDS + HOLD_SECONDS;
 /** Stations searched behind and ahead of a car's last known one. Ahead covers 80 m: over a step at any speed. */
 const SEARCH_BACK = 10;
 const SEARCH_AHEAD = 40;
@@ -91,6 +98,13 @@ export function createRace(track: Track, grid: readonly number[], laps: number):
     car.progress = car.covered + Math.max(-0.5, Math.min(0.5, past / track.spacing));
   };
 
+  const takeReport = (car: (typeof cars)[number], progress: number): void => {
+    car.lost = false;
+    car.covered = Math.round(progress);
+    car.progress = progress;
+    car.station = ((car.covered % count) + count) % count;
+  };
+
   const countLap = (car: (typeof cars)[number]): void => {
     const { times } = car;
     times.last = times.current;
@@ -126,7 +140,7 @@ export function createRace(track: Track, grid: readonly number[], laps: number):
       car.station = station;
       car.lost = false;
     },
-    step(positions, stepSeconds) {
+    step(positions, stepSeconds, reported) {
       const started = sinceLights >= START_SECONDS;
       sinceLights += stepSeconds;
       if (started) seconds += stepSeconds;
@@ -138,11 +152,22 @@ export function createRace(track: Track, grid: readonly number[], laps: number):
           car.times.running = true;
           car.times.current += stepSeconds;
         }
-        follow(car, position);
+        const report = reported?.[index] ?? null;
+        if (report === null) follow(car, position);
+        else takeReport(car, report);
         // It stands still after the flag: two cars that cross the line in the same tick keep their places.
         if (car.finished === null) car.raced = car.progress;
+        const isLastLap = car.times.laps + 1 >= laps;
+        if (report !== null && isLastLap) return;
         if (car.finished === null && car.progress >= (car.times.laps + 1) * count) countLap(car);
       });
+      order = [...order].sort(rank);
+    },
+    finish(index, time) {
+      const car = cars[index];
+      if (!car) throw new Error("No such car in the race");
+      car.finished = time;
+      car.times.running = false;
       order = [...order].sort(rank);
     },
   };

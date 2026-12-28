@@ -19,6 +19,8 @@ export interface SettingsMenuEvents {
   changed(settings: Settings): void;
   opened(): void;
   closed(): void;
+  /** What makes sense at this moment. Asked every time the menu opens. */
+  allowed(): { restart: boolean; replay: boolean };
   /** The player asked to go back to the start line. */
   restart(): void;
   /** The player asked to see again what was just driven. The menu has already closed. Null where there is no replay. */
@@ -168,8 +170,9 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   });
   actions.append(resume, restart);
   const { replay } = events;
+  let watch: HTMLButtonElement | null = null;
   if (replay) {
-    const watch = Object.assign(document.createElement("button"), { type: "button", textContent: "Watch replay" });
+    watch = Object.assign(document.createElement("button"), { type: "button", textContent: "Watch replay" });
     watch.addEventListener("click", () => {
       dialog.close();
       replay();
@@ -189,6 +192,9 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     event.preventDefault();
     // The camera also changes from the keyboard, with the menu closed.
     camera.value = settings.camera;
+    const allowed = events.allowed();
+    restart.disabled = !allowed.restart;
+    if (watch) watch.disabled = !allowed.replay;
     dialog.showModal();
     resume.focus();
     events.opened();

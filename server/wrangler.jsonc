@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "crest-rooms",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "vars": {
+    // Pages allowed to open a room, separated by spaces. Any port of this machine is allowed in development only.
+    "ALLOWED_ORIGINS": "https://albz.it https://albertobarrago.github.io"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RaceRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RaceRoom"] }],
+  "ratelimits": [
+    // Connections to rooms from one address: each one may wake a room up.
+    { "name": "JOIN_RATE_LIMITER", "namespace_id": "33070101", "simple": { "limit": 30, "period": 60 } }
+  ]
+}

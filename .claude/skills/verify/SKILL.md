@@ -18,6 +18,7 @@ Run the steps in order and stop at the first failure. Fix the code, not the chec
     pnpm typecheck
     pnpm test
     pnpm build
+    pnpm -C server typecheck
 
 ## 2. Run it
 
@@ -61,11 +62,19 @@ Flows for the replay (always):
 19. Controls: press `Space`, then `Space` and `KeyS`, then `ArrowLeft`. Expected: the clock stops, then runs at a quarter of the speed, then goes back 5 s (or to 0).
 20. Exit: press `Escape`. Expected: the replay closes, the options menu does not open, the race is paused where it was, and `KeyP` resumes it.
 
+Flows for the race with friends (always). Run the room server on a free port (`pnpm -C server exec wrangler dev --port <m> --local`, with `server/.dev.vars` copied from the example) and the game with `VITE_ROOMS_URL=ws://localhost:<m>`. Use two browser contexts, with the volume at 0:
+
+21. Room: in A choose `Race with friends`, type a name, open a room. Open its link in B and join. Expected: both list two players with different names, and `?room=` is in both addresses.
+22. Start: both click `I'm ready`. Expected: the lobbies close, `session.online` is true, and `session.race.started` turns true in both within 0.2 s of each other.
+23. On the road: drive both for 10 s. Expected: each car is within 3 m of the same place in A and in B at the same `session.race.seconds`, with no console errors.
+24. Nothing stops it: in A press `KeyP`, then `Escape`. Expected: `session.race.seconds` keeps running, `Restart` and `Watch replay` are disabled.
+25. Leaving: close B. Expected: within 3 s `session.hasLeft` is true in A for that car, which is no longer drawn, and A goes on racing.
+
 Take a screenshot at step 18, one per second for 9 s: the car must be in frame in all of them, from more than one camera.
 
 Take a screenshot at steps 11 (road, kerbs, trees and start gantry visible), 12 (car in the air above the road) and 15 (opponents ahead, position and lap on screen, their markers on the minimap). Take a screenshot at steps 2, 3, 4, 7 (flames at the exhaust), 8 (dust at the wheels) and 9 (brake lights lit) and look at them: the car must be in frame, on the ground or visibly in the air, with shadows.
 
-Flows for the changed area: `CLAUDE.md` lists the milestones; add a flow here when a milestone adds player-visible behaviour (lap timing, multiplayer).
+Flows for the changed area: `CLAUDE.md` lists the milestones; add a flow here when a milestone adds player-visible behaviour (sound, new menus).
 
 Out of scope: judging how the car feels, and the sound (not observable from a headless browser). That is the owner's call after driving it.
 
