@@ -37,6 +37,8 @@ const KERB_PAINT_HEIGHT = 0.01;
 /** Corner radius, metres, where kerbs start to rise, and the one where they reach full height. */
 const KERB_RISE_FROM_RADIUS = 220;
 const KERB_FULL_AT_RADIUS = 90;
+/** Steepest a kerb rises along the road, metres per metre. A hairpin would have it stand up like a step. */
+const KERB_RAMP = 0.0145;
 /** Stations each side over which the turn is measured: long enough to ramp a kerb in and out gently. */
 const BEND_WINDOW = 8;
 
@@ -67,13 +69,30 @@ export function bendAt(track: Track, index: number): number {
   return Math.atan2(Math.sin(turn), Math.cos(turn)) / (2 * BEND_WINDOW * track.spacing);
 }
 
-/** Height of the kerbs' outer edge above the road at station `index`: none on a straight, full in a tight corner. */
-export function kerbRise(track: Track, index: number): number {
+/** How high the turn at station `index` alone would have the kerbs. */
+function kerbRiseOfBend(track: Track, index: number): number {
   const curvature = Math.abs(bendAt(track, index));
   const from = 1 / KERB_RISE_FROM_RADIUS;
   const full = 1 / KERB_FULL_AT_RADIUS;
   const amount = Math.min(1, Math.max(0, (curvature - from) / (full - from)));
   return KERB_HEIGHT * amount * amount * (3 - 2 * amount);
+}
+
+/**
+ * Height of the kerbs' outer edge above the road at station `index`: none on a straight, full in a
+ * tight corner, and a gentle ramp between the two however suddenly the corner begins.
+ */
+export function kerbRise(track: Track, index: number): number {
+  const count = track.stations.length;
+  const step = KERB_RAMP * track.spacing;
+  let rise = kerbRiseOfBend(track, index);
+  // Never higher than a ramp from any lower place nearby gets to by here.
+  for (let away = 1; away * step < rise; away++) {
+    for (const near of [index - away, index + away]) {
+      rise = Math.min(rise, kerbRiseOfBend(track, (near + count) % count) + away * step);
+    }
+  }
+  return rise;
 }
 
 const offset = (origin: Vec3, direction: Vec3, amount: number): Vec3 => ({

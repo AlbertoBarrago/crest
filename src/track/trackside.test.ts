@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { TREE_MARGIN } from "../render/woods";
+import { TRACKS } from "./catalogue";
 import { CIRCUIT } from "./circuit";
 import { bendAt } from "./mesh";
 import { buildTrack, type TrackDefinition } from "./track";
 import { TRACKSIDE_MARGIN, placeTrackside, type TracksidePoint } from "./trackside";
 
-describe("trackside", () => {
-  const track = buildTrack(CIRCUIT);
+describe.each(TRACKS)("trackside of $name", ({ definition }) => {
+  const track = buildTrack(definition);
   const { guardrails, walls, tyres: tyreWalls, boards } = placeTrackside(track);
   const tyres = tyreWalls.flatMap(({ stacks }) => stacks);
   const everything: TracksidePoint[] = [...guardrails, ...walls].flatMap(({ points }) => points).concat(tyres, boards);
@@ -86,7 +87,9 @@ describe("trackside", () => {
       expect(Math.abs(bendAt(track, ahead % track.stations.length))).toBeGreaterThan(1 / 230);
     }
   });
+});
 
+describe("trackside", () => {
   it("keeps the tyres away from the start gantry when the line is in a tight corner", () => {
     // The same circuit, started from the middle of its first corner.
     const definition: TrackDefinition = { ...CIRCUIT, points: [...CIRCUIT.points.slice(4), ...CIRCUIT.points.slice(0, 4)], jumps: [] };

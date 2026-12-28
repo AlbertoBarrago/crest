@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CIRCUIT } from "../track/circuit";
+import { TRACKS } from "../track/catalogue";
 import { buildTrack } from "../track/track";
 import { buildMapOutline, mapHeading, toMap } from "./mapOutline";
 
 const turned = (yaw: number): { x: number; y: number; z: number; w: number } => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
 
-describe("the map of the track", () => {
-  const track = buildTrack(CIRCUIT);
+describe.each(TRACKS)("the map of $name", ({ definition }) => {
+  const track = buildTrack(definition);
   const { viewBox, path, startLine } = buildMapOutline(track);
 
   it("holds the whole lap, with room around it", () => {

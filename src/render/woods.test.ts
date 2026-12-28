@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CIRCUIT } from "../track/circuit";
+import { TRACKS } from "../track/catalogue";
 import { shoulderWidth } from "../track/mesh";
 import { buildTrack } from "../track/track";
 import { TREE_MARGIN, placeTrees } from "./woods";
 
-describe("woods", () => {
-  const track = buildTrack(CIRCUIT);
+describe.each(TRACKS)("woods of $name", ({ definition }) => {
+  const track = buildTrack(definition);
   const trees = placeTrees(track);
 
   it("stay off the road and its banks, everywhere on the lap", () => {

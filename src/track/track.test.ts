@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../physics/math";
-import { CIRCUIT } from "./circuit";
-import { KERB_WIDTH, buildTrackMesh, kerbRise, type MeshData } from "./mesh";
+import { TRACKS } from "./catalogue";
+import { KERB_WIDTH, bendAt, buildTrackMesh, kerbRise, shoulderLine, type MeshData } from "./mesh";
 import { buildTrack, type TrackDefinition } from "./track";
 
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -133,8 +133,8 @@ describe("buildTrackMesh", () => {
   });
 });
 
-describe("the circuit", () => {
-  const track = buildTrack(CIRCUIT);
+describe.each(TRACKS)("the track $name", ({ definition }) => {
+  const track = buildTrack(definition);
   const count = track.stations.length;
 
   it("is a lap of between one and two and a half kilometres", () => {
@@ -183,10 +183,46 @@ describe("the circuit", () => {
     expect(track.stations[0]?.forward.z).toBeGreaterThan(0.9998);
     expect(Math.abs(track.stations[3]?.position.x ?? 1)).toBeLessThan(0.05);
   });
+
+  it("is straight from the back of the grid to the end of the start's walls", () => {
+    for (let metres = -50; metres <= 60; metres += track.spacing) {
+      const station = track.stations[(Math.round(metres / track.spacing) + count) % count];
+      expect(Math.abs(station?.position.x ?? 9), `${metres.toFixed(0)} m`).toBeLessThan(1);
+      expect(station?.forward.z, `${metres.toFixed(0)} m`).toBeGreaterThan(0.99);
+    }
+  });
+
+  it("climbs no more than 15 m: beyond that its banks are walls of earth", () => {
+    const heights = track.stations.map(({ position }) => position.y);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(15);
+  });
+
+  it("has no bank that covers another stretch of road", () => {
+    for (const station of track.stations) {
+      for (const side of [1, -1] as const) {
+        const { edge, foot } = shoulderLine(track, station, side);
+        for (const share of [0.25, 0.5, 0.75, 1]) {
+          const [x, z] = [edge.x + (foot.x - edge.x) * share, edge.z + (foot.z - edge.z) * share];
+          const nearest = Math.min(...track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z)));
+          expect(nearest, `beside ${station.distance.toFixed(0)} m`).toBeGreaterThan(track.width / 2 - 0.1);
+        }
+      }
+    }
+  });
+
+  it("has a straight to land every jump on", () => {
+    for (const { point, offset, runUp, fall } of definition.jumps) {
+      const foot = (track.pointDistances[point] ?? 0) + offset;
+      for (let metres = 0; metres < runUp + fall; metres += track.spacing) {
+        const index = Math.round((foot + metres) / track.spacing) % count;
+        expect(Math.abs(bendAt(track, index)), `${(foot + metres).toFixed(0)} m`).toBeLessThan(1 / 400);
+      }
+    }
+  });
 });
 
-describe("kerbs", () => {
-  const track = buildTrack(CIRCUIT);
+describe.each(TRACKS)("kerbs of $name", ({ definition }) => {
+  const track = buildTrack(definition);
   const rises = track.stations.map((_, index) => kerbRise(track, index));
 
   it("lie flat on the start straight and stand up in the corners", () => {
@@ -210,7 +246,7 @@ describe("kerbs", () => {
     const { kerbs, road } = buildTrackMesh(track);
     const roadHeight = road.positions[1] ?? 0;
     const station = track.stations[0];
-    if (!station) throw new Error("The circuit has no stations");
+    if (!station) throw new Error("The track has no stations");
 
     // The first rows of the left and of the right kerb, at the first station.
     const vertexCount = kerbs.positions.length / 3;

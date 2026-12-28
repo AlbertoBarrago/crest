@@ -1,6 +1,6 @@
 import { ARENA_BOXES, type ArenaBox } from "../physics/arena";
 import type { Vec3 } from "../physics/math";
-import { CIRCUIT } from "../track/circuit";
+import { DEFAULT_TRACK, trackEntry, type TrackId } from "../track/catalogue";
 import { buildTrack, type Track } from "../track/track";
 import { NO_TRACKSIDE, placeTrackside, type Trackside } from "../track/trackside";
 
@@ -36,12 +36,12 @@ export const ARENA_LEVEL: Level = {
   spawn: { x: 0, y: SPAWN_DROP, z: 0 },
 };
 
-/** Builds the circuit level. The start line is the track's first station, which heads +Z. */
-export function createCircuitLevel(): Level {
-  const track = buildTrack(CIRCUIT);
+/** Builds the level of a track of the catalogue. The start line is the track's first station, which heads +Z. */
+export function createTrackLevel(id: TrackId): Level {
+  const track = buildTrack(trackEntry(id).definition);
   const start = track.stations[0]?.position ?? { x: 0, y: 0, z: 0 };
   return {
-    name: "circuit",
+    name: id,
     // Far larger than the lap, so its edge is always beyond the fog from anywhere on the track.
     ground: { halfSize: 1500, surface: "grass" },
     boxes: [],
@@ -50,3 +50,6 @@ export function createCircuitLevel(): Level {
     spawn: { x: start.x, y: start.y + SPAWN_DROP, z: start.z },
   };
 }
+
+/** The level most tests drive on, and every race with friends. */
+export const createCircuitLevel = (): Level => createTrackLevel(DEFAULT_TRACK);
