@@ -1,20 +1,19 @@
 import type { VehiclePose } from "../vehicle/vehicle";
+import engineWorkletUrl from "./engineWorklet?worker&url";
+import { createRandom } from "./random";
 
 /** Knobs of the synthesised car sound. The debug panel edits this object live. */
 export interface SoundSettings {
   /** Overall level, 0..1. */
   volume: number;
-  /** Multiplier on the engine note: below 1 sounds like a bigger, lazier engine. */
+  /** Multipliers on the engine as tuned: its note, its rasp, its brightness and its air noise. */
   pitch: number;
-  /** How hard the engine tone is driven into distortion at full throttle: the rasp. */
   drive: number;
-  /** How far the tone opens up with throttle and revs: the bark. */
   brightness: number;
-  /** Level of the pulsing air noise under throttle: intake and exhaust breath. */
   breath: number;
 }
 
-export const DEFAULT_SOUND: SoundSettings = { volume: 0.5, pitch: 1, drive: 1, brightness: 0.8, breath: 0.6 };
+export const DEFAULT_SOUND: SoundSettings = { volume: 0.5, pitch: 1, drive: 1, brightness: 1, breath: 1 };
 
 export interface EngineSound {
   /**
@@ -30,75 +29,20 @@ export interface EngineSound {
 
 /** Seconds for a parameter to move most of the way to its target: hides the 60 Hz stepping. */
 const GLIDE = 0.05;
-/**
- * Cylinders of the imaginary engine. A four-stroke fires each cylinder once every two turns, so
- * the note sits at this harmonic of the two-turn cycle. Six keeps the idle audible on small
- * speakers (50 Hz) and the redline below a whine (390 Hz).
- */
-const CYLINDERS = 6;
-/** Harmonics of the two-turn cycle in the engine wave. Enough to keep an idle from sounding hollow. */
-const HARMONICS = 72;
-/**
- * Fixed resonances of the exhaust and body, Hz. They do not move with the revs, and that is what
- * makes a rising engine note sound like an engine and not like a synthesiser sweep: the source
- * slides through a filter that stays put.
- */
-const RESONANCES = [
-  { frequency: 95, q: 1.6, level: 1 },
-  { frequency: 230, q: 2.2, level: 0.85 },
-  { frequency: 510, q: 2.6, level: 0.7 },
-  { frequency: 1350, q: 2.2, level: 0.6 },
-  { frequency: 2700, q: 2.4, level: 0.4 },
-] as const;
-/** Share of the unfiltered engine wave mixed in with the resonances. */
-const DRY_LEVEL = 0.25;
+/** The same for the rev counter, which already sweeps, and for the throttle, which a gear change cuts. */
+const ENGINE_GLIDE = 0.02;
+const SHIFT_GLIDE = 0.01;
+/** Seconds the engine is heard off the throttle on an upshift, and on a downshift with a blip of it. */
+const UPSHIFT_CUT = 0.11;
+const UPSHIFT_LOAD = 0.2;
+const DOWNSHIFT_BLIP = 0.14;
+const BLIP_LOAD = 0.35;
 
 /** m/s of sideways slide where the tyres start to squeal, and where they are at full volume. */
 const SQUEAL_FROM = 3;
 const SQUEAL_FULL = 10;
 /** m/s of landing speed that gives a full-volume thump. */
 const THUMP_FULL = 9;
-
-/** Fixed-seed generator: the sound is the same on every run. */
-function createRandom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-}
-
-/**
- * One two-turn cycle of the engine as a harmonic series. The firing harmonics carry the note;
- * the half and third orders between them, with scattered phases, are the unevenness between
- * cylinders that gives an engine its growl. A plain sawtooth has none of that.
- */
-function createEngineWave(context: BaseAudioContext): PeriodicWave {
-  const random = createRandom(0x51f15e);
-  const real = new Float32Array(HARMONICS + 1);
-  const imaginary = new Float32Array(HARMONICS + 1);
-  for (let harmonic = 1; harmonic <= HARMONICS; harmonic++) {
-    const order = harmonic / CYLINDERS;
-    const weight = harmonic % CYLINDERS === 0 ? 1 : harmonic % (CYLINDERS / 2) === 0 ? 0.5 : 0.2;
-    // Below the firing note only a faint rumble; above it the series rolls off gently.
-    const amplitude = order < 1 ? weight * 0.5 : weight / order ** 0.55;
-    const phase = random() * Math.PI * 2;
-    real[harmonic] = amplitude * Math.cos(phase);
-    imaginary[harmonic] = amplitude * Math.sin(phase);
-  }
-  return context.createPeriodicWave(real, imaginary);
-}
-
-/** Soft clipping curve: adds the rasp of an engine under load without hard digital edges. */
-function createDriveCurve(): Float32Array<ArrayBuffer> {
-  const samples = 1024;
-  const curve = new Float32Array(samples);
-  for (let index = 0; index < samples; index++) {
-    const x = (index / (samples - 1)) * 2 - 1;
-    curve[index] = Math.tanh(x * 2.5);
-  }
-  return curve;
-}
 
 function createNoiseBuffer(context: BaseAudioContext): AudioBuffer {
   const random = createRandom(0x9e3779b9);
@@ -111,24 +55,26 @@ function createNoiseBuffer(context: BaseAudioContext): AudioBuffer {
 interface Voices {
   context: AudioContext;
   master: GainNode;
-  /** The engine wave, at the two-turn cycle frequency. */
-  engine: OscillatorNode;
-  /** Level into the distortion: more throttle, more rasp. */
-  engineDrive: GainNode;
-  engineTone: BiquadFilterNode;
-  engineGain: GainNode;
-  /** Sine at the firing frequency that chops the air noise into pulses. */
-  pulse: OscillatorNode;
-  breathTone: BiquadFilterNode;
-  breathGain: GainNode;
+  /** Null until its code has reached the audio thread, or for good if the browser refuses it. */
+  engine: AudioWorkletNode | null;
   squealGain: GainNode;
   boostGain: GainNode;
 }
 
+/** Adds the engine once the audio thread has its code. The other sounds do not wait for it. */
+async function addEngine(voices: Voices): Promise<void> {
+  const { context, master } = voices;
+  await context.audioWorklet.addModule(engineWorkletUrl);
+  const engine = new AudioWorkletNode(context, "crest-engine", { numberOfInputs: 0, outputChannelCount: [1] });
+  // After an error the node stays silent for good: say so, or nothing would tell why.
+  engine.onprocessorerror = () => console.warn("The engine sound stopped after an error on the audio thread");
+  engine.connect(master);
+  voices.engine = engine;
+}
+
 /**
  * Builds the whole graph once:
- *   engine wave -> drive -> soft clip -> fixed resonances (+ dry) -> low-pass -> engine gain
- *   noise -> band-pass -> pulsed by the firing frequency -> breath gain
+ *   engine worklet
  *   noise -> band-pass ~1.4 kHz -> squeal gain
  *   noise -> high-pass -> boost gain
  * all into one master gain.
@@ -143,51 +89,9 @@ function createVoices(): Voices {
   limiter.ratio.value = 8;
   master.connect(limiter).connect(context.destination);
 
-  const engine = context.createOscillator();
-  engine.setPeriodicWave(createEngineWave(context));
-  const engineDrive = context.createGain();
-  const clip = context.createWaveShaper();
-  clip.curve = createDriveCurve();
-  clip.oversample = "2x";
-  const engineTone = context.createBiquadFilter();
-  engineTone.type = "lowpass";
-  engineTone.Q.value = 0.7;
-  const engineGain = context.createGain();
-  engineGain.gain.value = 0;
-
-  engine.connect(engineDrive).connect(clip);
-  const dry = context.createGain();
-  dry.gain.value = DRY_LEVEL;
-  clip.connect(dry).connect(engineTone);
-  for (const { frequency, q, level } of RESONANCES) {
-    const resonance = context.createBiquadFilter();
-    resonance.type = "bandpass";
-    resonance.frequency.value = frequency;
-    resonance.Q.value = q;
-    const resonanceLevel = context.createGain();
-    resonanceLevel.gain.value = level;
-    clip.connect(resonance).connect(resonanceLevel).connect(engineTone);
-  }
-  engineTone.connect(engineGain).connect(master);
-
   const noise = context.createBufferSource();
   noise.buffer = createNoiseBuffer(context);
   noise.loop = true;
-
-  const breathTone = context.createBiquadFilter();
-  breathTone.type = "bandpass";
-  breathTone.Q.value = 0.8;
-  const breathPulse = context.createGain();
-  // The gain swings between 0 and 1 at the firing rate, so the noise comes in one puff per firing.
-  // Centred on zero it would swing negative, and inverted noise sounds the same: two puffs.
-  breathPulse.gain.value = 0.5;
-  const pulse = context.createOscillator();
-  const pulseDepth = context.createGain();
-  pulseDepth.gain.value = 0.5;
-  pulse.connect(pulseDepth).connect(breathPulse.gain);
-  const breathGain = context.createGain();
-  breathGain.gain.value = 0;
-  noise.connect(breathTone).connect(breathPulse).connect(breathGain).connect(master);
 
   const squealTone = context.createBiquadFilter();
   squealTone.type = "bandpass";
@@ -204,22 +108,12 @@ function createVoices(): Voices {
   boostGain.gain.value = 0;
   noise.connect(boostTone).connect(boostGain).connect(master);
 
-  engine.start();
-  pulse.start();
   noise.start();
-  return {
-    context,
-    master,
-    engine,
-    engineDrive,
-    engineTone,
-    engineGain,
-    pulse,
-    breathTone,
-    breathGain,
-    squealGain,
-    boostGain,
-  };
+  const voices: Voices = { context, master, engine: null, squealGain, boostGain };
+  // Not fatal: the game is playable without the engine note. It also ends here outside a secure
+  // context, for example on a plain http address of the local network, where there are no worklets.
+  addEngine(voices).catch((error: unknown) => console.warn("The engine sound could not start", error));
+  return voices;
 }
 
 /** Short low sine dropping in pitch: the body hitting its bump stops. */
@@ -237,7 +131,7 @@ function playThump({ context, master }: Voices, impact: number): void {
 }
 
 /**
- * Synthesised car sound: a six-cylinder engine note from the rev counter, tyre squeal from
+ * Synthesised car sound: an engine that follows the rev counter and the throttle, tyre squeal from
  * sliding, a hiss for boost and a thump on landings. No samples, so nothing to download or license.
  */
 export function createEngineSound(settings: SoundSettings): EngineSound {
@@ -245,6 +139,31 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
   /** What the caller last asked for. Suspend and resume are asynchronous and can overlap. */
   let wanted = false;
   let seenLandings: number | null = null;
+  let seenGear = 0;
+  /** The load heard during a gear change, and the context time at which the change is over. */
+  let shiftLoad = 0;
+  let shiftEnds = 0;
+
+  const updateEngine = (engine: AudioWorkletNode, pose: VehiclePose, redlineRpm: number, now: number): void => {
+    if (pose.gear !== seenGear) {
+      // One forward gear at a time: reverse, a reset or a jump in the replay is not a gear change to hear.
+      if (seenGear > 0 && Math.abs(pose.gear - seenGear) === 1) {
+        const upshift = pose.gear > seenGear;
+        shiftLoad = upshift ? UPSHIFT_LOAD : BLIP_LOAD;
+        shiftEnds = now + (upshift ? UPSHIFT_CUT : DOWNSHIFT_BLIP);
+      }
+      seenGear = pose.gear;
+    }
+    const set = (name: string, value: number, glide: number): void => {
+      engine.parameters.get(name)?.setTargetAtTime(value, now, glide);
+    };
+    set("rpm", pose.rpm * settings.pitch, ENGINE_GLIDE);
+    set("revs", Math.min(1, pose.rpm / redlineRpm), ENGINE_GLIDE);
+    set("load", now < shiftEnds ? shiftLoad : pose.throttle, SHIFT_GLIDE);
+    set("drive", settings.drive, GLIDE);
+    set("brightness", settings.brightness, GLIDE);
+    set("breath", settings.breath, GLIDE);
+  };
 
   return {
     unlock() {
@@ -261,27 +180,14 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
     },
     update(pose, redlineRpm) {
       if (!voices || voices.context.state !== "running") return;
-      const { context, master, engine, engineDrive, engineTone, engineGain, pulse, breathTone, breathGain } = voices;
+      const { context, master, engine } = voices;
       const now = context.currentTime;
       const set = (param: AudioParam, value: number): void => {
         param.setTargetAtTime(value, now, GLIDE);
       };
 
-      const revs = Math.min(1, pose.rpm / redlineRpm);
-      const load = pose.throttle;
-      // One cycle of the wave is two turns of the crank.
-      const cycleHz = (pose.rpm / 120) * settings.pitch;
       set(master.gain, settings.volume);
-      set(engine.frequency, cycleHz);
-      set(pulse.frequency, cycleHz * CYLINDERS);
-
-      // Off the throttle the engine is quiet, dull and clean; under load it is loud, bright and raspy.
-      set(engineDrive.gain, 0.25 + settings.drive * (0.3 + load * 1.2));
-      set(engineTone.frequency, 450 + settings.brightness * (revs * 2200 + load * 3800));
-      set(engineGain.gain, 0.16 + revs * 0.14 + load * 0.5);
-
-      set(breathTone.frequency, 500 + revs * 1500);
-      set(breathGain.gain, settings.breath * load * (0.25 + revs * 0.55));
+      if (engine) updateEngine(engine, pose, redlineRpm, now);
 
       const squeal = (pose.slip - SQUEAL_FROM) / (SQUEAL_FULL - SQUEAL_FROM);
       set(voices.squealGain.gain, Math.min(1, Math.max(0, squeal)) * 0.45);
