@@ -656,7 +656,15 @@ async function start(): Promise<void> {
     }
     requestAnimationFrame(frame);
   };
-  requestAnimationFrame(frame);
+  requestAnimationFrame((time) => {
+    try {
+      frame(time);
+      // Only now is there a picture: the first one takes a while, with everything on its way to the graphics card.
+      requireElement("#loading").remove();
+    } catch (error: unknown) {
+      showFailure(error);
+    }
+  });
 
   if (import.meta.env.DEV) {
     window.__crest = {
@@ -672,8 +680,12 @@ async function start(): Promise<void> {
   }
 }
 
-start().catch((error: unknown) => {
+function showFailure(error: unknown): void {
   console.error(error);
   const message = error instanceof Error ? error.message : String(error);
-  document.body.insertAdjacentText("beforeend", `Crest failed to start: ${message}`);
-});
+  const loading = document.querySelector("#loading");
+  loading?.classList.add("failed");
+  loading?.querySelector("span")?.replaceChildren(`Crest could not start: ${message}`);
+}
+
+start().catch(showFailure);
