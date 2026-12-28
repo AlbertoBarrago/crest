@@ -4,6 +4,7 @@ import { createRoomClient, type CloseReason, type RoomClient } from "../net/room
 import { roomColor } from "../race/onlineSession";
 import { TRACK_IDS, trackEntry, type TrackId } from "../track/catalogue";
 import { loadPlayerName, savePlayerName } from "../settings/playerName";
+import { cssColor } from "./cssColor";
 
 export interface LobbyScreen {
   /** True while the lobby is on screen. */
@@ -148,7 +149,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
     list.replaceChildren(
       ...players.map((player) => {
         const swatch = make("i");
-        swatch.style.background = `#${roomColor(player.car, player.car === mine).toString(16).padStart(6, "0")}`;
+        swatch.style.background = cssColor(roomColor(player.car));
         const row = make("li");
         row.append(
           swatch,

@@ -8,6 +8,8 @@ export interface CarView {
   readonly group: THREE.Group;
   /** Draws the car `alpha` of the way from the previous simulation tick to the current one. */
   update(previous: VehiclePose, current: VehiclePose, alpha: number): void;
+  /** Changes the colour of the bodywork, as 0xrrggbb. */
+  setPaint(color: number): void;
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -39,6 +41,7 @@ export function createCarView(tuning: VehicleTuning, parts: CarParts): CarView {
 
   return {
     group,
+    setPaint: (color) => void parts.paint.color.set(color),
     update(previous, current, alpha) {
       group.position.set(
         lerp(previous.position.x, current.position.x, alpha),

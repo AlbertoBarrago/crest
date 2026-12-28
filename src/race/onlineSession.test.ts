@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
 import { ARENA_LEVEL, createCircuitLevel } from "../level/level";
+import { MAX_PLAYERS } from "../net/messages";
 import { createTestRoom } from "../net/testRoom";
 import type { RoomClient } from "../net/roomClient";
 import { rotateVector, type Vec3 } from "../physics/math";
@@ -10,7 +11,7 @@ import { createRemoteVehicle } from "../vehicle/remoteVehicle";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
 import { createDriver, surveyRoad } from "./driver";
-import { createOnlineSession } from "./onlineSession";
+import { createOnlineSession, roomColor } from "./onlineSession";
 import type { RaceSession, RacingCar } from "./raceSession";
 
 const STEP = FIXED_STEP_SECONDS;
@@ -63,6 +64,21 @@ function meet(paces: number[]) {
 }
 
 describe("a race between machines", () => {
+  it(
+    "shows each car in the same colour to everyone, its driver included",
+    () => {
+      const { machines } = meet([0.9, 0.9, 0.9]);
+      const colors = machines.map(({ session }) => session!.racers.map(({ color }) => color));
+      for (const seen of colors) expect(seen).toEqual([0, 1, 2].map(roomColor));
+    },
+    TIMEOUT_MS,
+  );
+
+  it("has a colour for every place in a room, no two alike", () => {
+    const colors = Array.from({ length: MAX_PLAYERS }, (_, car) => roomColor(car));
+    expect(new Set(colors).size).toBe(MAX_PLAYERS);
+  });
+
   it(
     "is the same race for all, from the lights to the standings",
     () => {

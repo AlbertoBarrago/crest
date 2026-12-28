@@ -14,9 +14,9 @@ import { createPlacing } from "./placing";
 import { START_SECONDS, createRace } from "./race";
 import { COOL_DOWN_PACE, FALLEN, PLAYER_COLOR, RACE_LAPS, type RaceSession, type Racer, type RacingCar } from "./raceSession";
 
-/** Paint of each car of a room, as the others see it. None is the red everyone sees their own car in. */
-const ROOM_COLORS = [0x1f5fbf, 0xe0a100, 0x1c8c4e, 0xd8dde2, 0x7a35b0, 0x17a2a2] as const;
-export const roomColor = (car: number, mine: boolean): number => (mine ? PLAYER_COLOR : (ROOM_COLORS[car] ?? 0x808080));
+/** Paint of each car of a room, the same on every screen: players talk about each other by colour. */
+const ROOM_COLORS = [PLAYER_COLOR, 0x1f5fbf, 0xe0a100, 0x1c8c4e, 0xd8dde2, 0x7a35b0] as const;
+export const roomColor = (car: number): number => ROOM_COLORS[car] ?? 0x808080;
 
 /** A car not heard of for this long can be driven through, and then is not there at all, seconds. */
 const GHOST_SECONDS = 0.6;
@@ -61,7 +61,7 @@ export function createOnlineSession(
   start(player);
   const racers = line.map(({ car, name }, index): Racer<RacingCar> => ({
     name,
-    color: roomColor(car, index === player),
+    color: roomColor(car),
     vehicle: remotes[index] ?? playerCar,
   }));
 

@@ -7,7 +7,7 @@ import { buildMapOutline, mapHeading } from "./mapOutline";
 export interface MapCar {
   kind: "player" | "ghost" | "opponent";
   pose: VehiclePose;
-  /** CSS colour, for the kinds that have none of their own. */
+  /** CSS colour, in place of the one its kind has in index.html, if any. */
   color?: string;
 }
 

@@ -39,7 +39,7 @@ function requireNode(root: THREE.Object3D, name: string): THREE.Object3D {
  * the wheelbases match, turned so that its front axle is ahead of its rear one, and placed so
  * that its wheels sit where the simulated ones rest.
  */
-export async function loadCarModel(tuning: VehicleTuning): Promise<(paint?: number) => CarParts> {
+export async function loadCarModel(tuning: VehicleTuning): Promise<(color?: number) => CarParts> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const { scene: model } = await loader.loadAsync(MODEL_URL);
   requireNode(model, BAKED_SHADOW_NODE).removeFromParent();
@@ -76,9 +76,9 @@ export async function loadCarModel(tuning: VehicleTuning): Promise<(paint?: numb
   }
   restyle(template);
 
-  return (paint) => {
+  return (color = PLAYER_COLOR) => {
     const car = template.clone(true);
-    if (paint !== undefined) repaint(car, paint);
+    const paint = repaint(car, color);
     car.updateMatrixWorld(true);
     const body = new THREE.Group();
     const root = new THREE.Group().add(body);
@@ -100,7 +100,7 @@ export async function loadCarModel(tuning: VehicleTuning): Promise<(paint?: numb
     });
     body.add(car);
 
-    return { group: root, body, wheels, brakeLight: createBrakeLight(car) };
+    return { group: root, body, wheels, brakeLight: createBrakeLight(car), paint };
   };
 }
 
@@ -112,7 +112,6 @@ function restyle(car: THREE.Object3D): void {
     const material: unknown = part.material;
     if (!(material instanceof THREE.MeshPhysicalMaterial)) return;
     if (material.name === PAINT_MATERIAL) {
-      material.color.set(PLAYER_COLOR);
       material.metalness = 0.55;
       material.roughness = 0.4;
       material.clearcoat = 1;
@@ -128,8 +127,8 @@ function restyle(car: THREE.Object3D): void {
   });
 }
 
-/** Gives one car a paint of its own. The others keep the shared material. */
-function repaint(car: THREE.Object3D, paint: number): void {
+/** Gives a car a paint of its own, so that its colour is not that of the others. */
+function repaint(car: THREE.Object3D, color: number): THREE.MeshPhysicalMaterial {
   let own: THREE.MeshPhysicalMaterial | null = null;
   car.traverse((part) => {
     if (!(part instanceof THREE.Mesh)) return;
@@ -137,10 +136,12 @@ function repaint(car: THREE.Object3D, paint: number): void {
     if (!(material instanceof THREE.MeshPhysicalMaterial) || material.name !== PAINT_MATERIAL) return;
     if (!own) {
       own = material.clone();
-      own.color.set(paint);
+      own.color.set(color);
     }
     part.material = own;
   });
+  if (!own) throw new Error(`The car model has no "${PAINT_MATERIAL}" material`);
+  return own;
 }
 
 /**
