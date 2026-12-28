@@ -1,4 +1,5 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
+import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
 import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
@@ -45,6 +46,7 @@ import { createOpponentsView } from "./render/opponentsView";
 import { createQualifyingHud } from "./render/qualifyingHud";
 import { createRaceHud } from "./render/raceHud";
 import { createReplayCamera } from "./render/replayCamera";
+import { createTitleScreen } from "./render/titleScreen";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
 import { createShowcaseCamera } from "./render/showcaseCamera";
@@ -94,6 +96,8 @@ function requireElement<T extends Element>(selector: string): T {
   return element;
 }
 
+const title = createTitleScreen(document);
+
 async function start(): Promise<void> {
   const canvas = requireElement<HTMLCanvasElement>("#app");
 
@@ -135,6 +139,7 @@ async function start(): Promise<void> {
   const soundSettings = structuredClone(DEFAULT_SOUND);
   const sound = createEngineSound(soundSettings);
   const otherCars = createOtherCars();
+  const music = createMenuMusic();
   // Not for players: it changes how the car drives, in races with others too.
   if (import.meta.env.DEV) createTuningPanel(tuning, soundSettings);
 
@@ -337,6 +342,10 @@ async function start(): Promise<void> {
         }
       : null,
     leaderboard: leaderboard ? (track) => leaderboard.show(track) : null,
+    musicSwitched() {
+      saveSettings(settings);
+      syncMusic();
+    },
   });
   const lobby = request.level !== ARENA && ROOMS_URL
     ? createLobbyScreen(document, ROOMS_URL, request.level, {
@@ -403,9 +412,15 @@ async function start(): Promise<void> {
   // Not while the game stands still, or the engine would drone on at its last note.
   const halted = (): boolean => {
     if (replay?.open) return replay.paused;
-    return lobby?.open || (!isLive() && (menu.open || modeMenu.open || paused));
+    return title.open || lobby?.open || (!isLive() && (menu.open || modeMenu.open || paused));
+  };
+  /** The music belongs to the screens before a race: one with others goes on under the start screen. */
+  const syncMusic = (): void => {
+    const playing = (title.open || lobby?.open || (modeMenu.open && !isLive())) && !document.hidden;
+    music.setLevel(playing ? settings.volume * settings.music : 0);
   };
   const unlockSound = (): void => {
+    music.unlock();
     if (!halted()) sound.unlock();
   };
 
@@ -436,6 +451,7 @@ async function start(): Promise<void> {
   window.addEventListener("pointerdown", unlockSound);
   // A hidden tab stops rendering but not audio: without this the engine drones on at its last note.
   document.addEventListener("visibilitychange", () => {
+    syncMusic();
     if (document.hidden) sound.pause();
     else unlockSound();
   });
@@ -453,7 +469,7 @@ async function start(): Promise<void> {
   /** The options open over these as over the road. */
   const underOptions: readonly PadScreen[] = [qualifyingHud.panel, raceHud.panel, pauseScreen];
   /** What a gamepad can be moving about, from the one in front. */
-  const padScreens: readonly (PadScreen | null)[] = [credits, leaderboard, menu, modeMenu, lobby, replay, ...underOptions];
+  const padScreens: readonly (PadScreen | null)[] = [title, credits, leaderboard, menu, modeMenu, lobby, replay, ...underOptions];
   const obeyPad = (): void => {
     for (const command of menuPad.read(input.gamepad())) {
       const front = padScreens.find((screen) => screen?.open);
@@ -486,7 +502,11 @@ async function start(): Promise<void> {
   if (lobby && (invitedRoom() || requested === "online")) {
     forgetStart();
     lobby.show();
-  } else if (level.track && (requested === null || requested === "online")) modeMenu.show();
+  } else if (level.track && (requested === null || requested === "online")) {
+    // Without music there is nothing to wait for.
+    if (settings.volume * settings.music > 0) title.askFirst({ touched: unlockSound, enter: () => modeMenu.show() });
+    else modeMenu.show();
+  }
 
   const stepper = createFixedStepper(FIXED_STEP_SECONDS, (stepSeconds) => {
     // Sampled first: the gamepad's reset button is only seen while reading.
@@ -535,6 +555,7 @@ async function start(): Promise<void> {
     // At every refresh, or a quick tap would fall between two pictures. Before the simulation runs in
     // this same frame: the press that closes a menu is not for the car.
     obeyPad();
+    syncMusic();
     const drivingRate = settings.frameRate === "60" ? 60 : Infinity;
     if (!pacer.isDue(time, halted() || modeMenu.open ? RESTING_FRAME_RATE : drivingRate)) {
       requestAnimationFrame(frame);
@@ -660,7 +681,7 @@ async function start(): Promise<void> {
     try {
       frame(time);
       // Only now is there a picture: the first one takes a while, with everything on its way to the graphics card.
-      requireElement("#loading").remove();
+      title.loaded();
     } catch (error: unknown) {
       showFailure(error);
     }
@@ -683,9 +704,7 @@ async function start(): Promise<void> {
 function showFailure(error: unknown): void {
   console.error(error);
   const message = error instanceof Error ? error.message : String(error);
-  const loading = document.querySelector("#loading");
-  loading?.classList.add("failed");
-  loading?.querySelector("span")?.replaceChildren(`Crest could not start: ${message}`);
+  title.fail(message);
 }
 
 start().catch(showFailure);

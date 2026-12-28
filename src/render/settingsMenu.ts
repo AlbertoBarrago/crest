@@ -110,11 +110,20 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     settings.ghost = ghost.checked;
     change();
   });
-  const volume = Object.assign(document.createElement("input"), { type: "range", min: "0", max: "1", step: "0.05" });
-  volume.value = settings.volume.toString();
-  volume.addEventListener("input", () => {
-    settings.volume = volume.valueAsNumber;
-    change();
+  const slider = (value: number, slide: (value: number) => void): HTMLInputElement => {
+    const control = Object.assign(document.createElement("input"), { type: "range", min: "0", max: "1", step: "0.05" });
+    control.value = value.toString();
+    control.addEventListener("input", () => {
+      slide(control.valueAsNumber);
+      change();
+    });
+    return control;
+  };
+  const volume = slider(settings.volume, (value) => {
+    settings.volume = value;
+  });
+  const music = slider(settings.music, (value) => {
+    settings.music = value;
   });
 
   const game = document.createElement("fieldset");
@@ -131,6 +140,7 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     ),
     row(document, "Ghost of your best lap", ghost),
     row(document, "Volume", volume),
+    row(document, "Music in the menus", music),
     row(
       document,
       "Graphics",
@@ -223,6 +233,8 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   const show = (): void => {
     // The camera also changes from the keyboard, with the menu closed.
     camera.value = settings.camera;
+    // The start screen switches the music on and off.
+    music.value = settings.music.toString();
     const allowed = events.allowed();
     restart.disabled = !allowed.restart;
     skip.hidden = !allowed.skipQualifying;

@@ -51,8 +51,21 @@
         background: #58b7ff;
         animation: loading 1.1s ease-in-out infinite alternate;
       }
-      #loading.failed i {
+      #loading.failed i,
+      #loading.ready i {
         display: none;
+      }
+      #loading.ready {
+        cursor: pointer;
+      }
+      #loading.ready span {
+        font-size: 18px;
+        animation: waiting 0.9s ease-in-out infinite alternate;
+      }
+      @keyframes waiting {
+        to {
+          opacity: 0.35;
+        }
       }
       @keyframes loading {
         to {
@@ -60,7 +73,8 @@
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        #loading i::before {
+        #loading i::before,
+        #loading.ready span {
           animation: none;
         }
       }

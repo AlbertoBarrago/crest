@@ -15,6 +15,7 @@ describe("parseSettings", () => {
       racingLine: "braking",
       ghost: false,
       volume: 0.2,
+      music: 0.4,
       graphics: "low",
       frameRate: "display",
       camera: "onboard",
