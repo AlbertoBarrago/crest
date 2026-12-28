@@ -193,7 +193,7 @@ export class EngineSynth {
     const rpmStep = (targetRpm - this.rpm) / output.length;
 
     const blockSeconds = output.length / sampleRate;
-    const heard = (pedal: number): number => pedal + (1 - pedal) * V12.engineBraking * revs;
+    const heard = (pedal: number): number => pedal + (1 - pedal) * V12.engineBraking * revs * revs;
     const loadBefore = this.load;
     this.load += (controls.load - this.load) * (1 - Math.exp(-blockSeconds / LOAD_GLIDE));
     const loadStep = (this.load - loadBefore) / output.length;
