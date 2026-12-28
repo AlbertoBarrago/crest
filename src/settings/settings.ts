@@ -19,7 +19,7 @@ export interface Settings {
   difficulty: Difficulty;
   /** Whether a race against the opponents begins with a qualifying for the places on its grid. */
   qualifying: boolean;
-  /** The track chosen last. The page may be on another one: its address wins, and friends race on the default. */
+  /** The track chosen last. The page may be on another one: its address wins. */
   track: TrackId;
   racingLine: RacingLineMode;
   ghost: boolean;

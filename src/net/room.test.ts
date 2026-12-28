@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { PROTOCOL_VERSION } from "./messages";
 import { createRoom } from "./room";
 import type { RoomClient } from "./roomClient";
 import { drivingPose } from "./testPose";
@@ -21,6 +22,31 @@ describe("a room", () => {
       expect(phase).toBe("lobby");
       expect(players.map(({ name }) => name)).toEqual([0, 1, 2, 3, 4, 5].map((index) => `Player ${index}`));
     }
+  });
+
+  it("is on the track of whoever opened it, and sends there anyone who comes from another", () => {
+    const place = createTestRoom();
+    const elsewhere = vi.fn();
+    const host = place.join("Host", {}, "galewind");
+    place.advance(0.5);
+    const lost = place.join("Lost", { elsewhere }, "circuit");
+    const friend = place.join("Friend", {}, "galewind");
+    place.advance(0.5);
+    expect(lost.closeReason).toBe("elsewhere");
+    expect(elsewhere).toHaveBeenCalledExactlyOnceWith("galewind");
+    expect(friend.phase).toBe("lobby");
+    expect(host.players.map(({ name }) => name)).toEqual(["Host", "Friend"]);
+  });
+
+  it("belongs to the next who opens it once everyone has left", () => {
+    const place = createTestRoom();
+    const first = place.join("First", {}, "galewind");
+    place.advance(0.5);
+    first.leave();
+    place.advance(0.5);
+    const next = place.join("Next", {}, "thornknot");
+    place.advance(0.5);
+    expect(next.phase).toBe("lobby");
   });
 
   it("refuses a seventh, and gives a freed place to the next", () => {
@@ -111,7 +137,7 @@ describe("a room", () => {
     allReady(clients);
     place.advance(100);
     clients[0]!.finish(clients[0]!.now() - (place.room.startAt ?? 0));
-    place.advance(110);
+    place.advance(170);
     expect(clients[0]!.racing).toBe(true);
     place.advance(15);
     expect(clients[0]!.racing).toBe(false);
@@ -172,7 +198,7 @@ describe("a room", () => {
     expect(sent.at(-1)).toContain("version");
     room.receive("rude", JSON.stringify({ kind: "ping", sent: 1 }), 1);
     room.receive("odd", new ArrayBuffer(3), 1);
-    room.receive("flood", JSON.stringify({ kind: "hello", version: 1, name: "Flood" }), 1);
+    room.receive("flood", JSON.stringify({ kind: "hello", version: PROTOCOL_VERSION, name: "Flood", track: "circuit" }), 1);
     expect(room.seats.size).toBe(1);
     for (let count = 0; count < 1000; count++) room.receive("flood", "?", 1.5);
     expect(room.seats.size).toBe(0);
@@ -181,7 +207,7 @@ describe("a room", () => {
 
   it("carries on from what a previous life of it left", () => {
     const sent: string[] = [];
-    const seats = [0, 1].map((car) => [car, { car, name: `P${car}`, ready: true, finished: null }] as const);
+    const seats = [0, 1].map((car) => [car, { car, name: `P${car}`, ready: true, finished: null, track: "circuit" }] as const);
     const room = createRoom<number>({ send: (_, message) => sent.push(String(message)), close: () => undefined }, { seats, startAt: 50 });
     room.receive(0, JSON.stringify({ kind: "finish", seconds: 100 }), 150);
     expect(JSON.parse(sent.at(-1) ?? "")).toEqual({ kind: "finish", car: 0, seconds: 100 });

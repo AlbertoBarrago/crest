@@ -12,7 +12,7 @@ export interface Connection {
 }
 
 export type RoomPhase = "connecting" | "lobby" | "closed";
-export type CloseReason = RefusalReason | "lost" | "left";
+export type CloseReason = RefusalReason | "elsewhere" | "lost" | "left";
 
 /** One player's end of a room. */
 export interface RoomClient {
@@ -47,6 +47,8 @@ export interface RoomClientEvents {
   changed(): void;
   /** A race starts for these players, this one included, at this room time. */
   started(players: readonly Player[], at: number): void;
+  /** The room is on another track: it has been left, to be entered again from there. */
+  elsewhere(track: string): void;
 }
 
 /** On entering and before a race the clock is set with a few pings close together, then kept with one now and then, seconds. */
@@ -54,8 +56,17 @@ const BURST = 6;
 const BURST_INTERVAL = 0.15;
 const RACE_INTERVAL = 2;
 
-/** @param localNow The machine's own clock, seconds. It must never go back. */
-export function createRoomClient(connection: Connection, name: string, localNow: () => number, events: RoomClientEvents): RoomClient {
+/**
+ * @param track The id of the track this player has loaded.
+ * @param localNow The machine's own clock, seconds. It must never go back.
+ */
+export function createRoomClient(
+  connection: Connection,
+  name: string,
+  track: string,
+  localNow: () => number,
+  events: RoomClientEvents,
+): RoomClient {
   const clock = createRoomClock();
   let phase: RoomPhase = "connecting";
   let closeReason: CloseReason | null = null;
@@ -124,7 +135,7 @@ export function createRoomClient(connection: Connection, name: string, localNow:
       nextPing = local + (burst > 0 ? BURST_INTERVAL : RACE_INTERVAL);
       send({ kind: "ping", sent: local });
     },
-    opened: () => send({ kind: "hello", version: PROTOCOL_VERSION, name }),
+    opened: () => send({ kind: "hello", version: PROTOCOL_VERSION, name, track }),
     lost: () => close("lost"),
     received(data) {
       if (phase === "closed") return;
@@ -139,6 +150,10 @@ export function createRoomClient(connection: Connection, name: string, localNow:
           break;
         case "refused":
           close(message.reason);
+          return;
+        case "elsewhere":
+          close("elsewhere");
+          events.elsewhere(message.track);
           return;
         case "players":
           if (racing && !message.racing) endedAt = localNow();

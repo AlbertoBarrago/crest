@@ -22,16 +22,16 @@ const START_PARAMETER = "mode";
 const STARTS: readonly Start[] = [...GAME_MODES, "qualifying", "online"];
 
 /**
- * Reads the query of the page's address. `?level=` wins over the track chosen last. Friends must
- * all be on the same track, the default one: an invitation wins over both.
+ * Reads the query of the page's address. `?level=` wins over the track chosen last. An invitation
+ * names the track of its room; an old one that does not is for the default track.
  */
 export function readAddress(query: string, chosenLast: TrackId, invited: boolean): Request {
   const parameters = new URLSearchParams(query);
   const start = STARTS.find((option) => option === parameters.get(START_PARAMETER)) ?? null;
-  if (invited || start === "online") return { level: DEFAULT_TRACK, start };
   const level = parameters.get(LEVEL_PARAMETER);
-  if (level === null) return { level: chosenLast, start };
-  return { level: level === ARENA ? ARENA : (TRACK_IDS.find((id) => id === level) ?? DEFAULT_TRACK), start };
+  if (level === null) return { level: invited ? DEFAULT_TRACK : chosenLast, start };
+  // Nobody races on the arena: there is no way into a room there.
+  return { level: level === ARENA && !invited && start !== "online" ? ARENA : (TRACK_IDS.find((id) => id === level) ?? DEFAULT_TRACK), start };
 }
 
 /** The query that opens a track and starts straight away. Nothing of the old address is kept, least of all a room. */
@@ -48,8 +48,8 @@ export function withoutStart(query: string): string {
 }
 
 /**
- * The same query, naming the level that was loaded if it named another: one that an invitation won
- * over, or that does not exist. Left there, it would come back once the room is behind.
+ * The same query, naming the level that was loaded if it named another: one that does not exist, or
+ * the arena with an invitation. Left there, it would come back once the room is behind.
  */
 export function withLoadedLevel(query: string, loaded: Request["level"]): string {
   const parameters = new URLSearchParams(query);

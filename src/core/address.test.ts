@@ -14,10 +14,16 @@ describe("the page's address", () => {
     }
   });
 
-  it("puts everyone who races with friends on the default track", () => {
+  it("puts everyone who races with friends on the track of the invitation", () => {
     expect(readAddress("?room=ABC", "thornknot", true).level).toBe("circuit");
-    expect(readAddress("?level=galewind&mode=race&room=ABC", "thornknot", true).level).toBe("circuit");
-    expect(readAddress("?mode=online", "thornknot", false)).toEqual({ level: "circuit", start: "online" });
+    expect(readAddress("?level=galewind&room=ABC", "thornknot", true).level).toBe("galewind");
+    expect(readAddress("?level=galewind&mode=online", "thornknot", false)).toEqual({ level: "galewind", start: "online" });
+    expect(readAddress("?mode=online", "thornknot", false)).toEqual({ level: "thornknot", start: "online" });
+  });
+
+  it("never opens the arena for a race with friends", () => {
+    expect(readAddress("?level=arena&room=ABC", "thornknot", true).level).toBe("circuit");
+    expect(readAddress("?level=arena&mode=online", "thornknot", false).level).toBe("circuit");
   });
 
   it("starts only with something that can be started", () => {
@@ -32,7 +38,7 @@ describe("the page's address", () => {
   });
 
   it("never names a level other than the loaded one", () => {
-    const query = "?level=galewind&mode=race&room=ABC";
+    const query = "?level=arena&mode=race&room=ABC";
     const { level } = readAddress(query, "thornknot", true);
     expect(withLoadedLevel(query, level)).toBe("?level=circuit&mode=race&room=ABC");
     expect(withLoadedLevel("?level=nowhere", readAddress("?level=nowhere", "thornknot", false).level)).toBe("?level=circuit");

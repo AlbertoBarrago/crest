@@ -21,7 +21,7 @@ export const TRACKS = [
 
 export type TrackId = (typeof TRACKS)[number]["id"];
 
-/** The track of a first visit, and the one every race with friends is on. */
+/** The track of a first visit. */
 export const DEFAULT_TRACK = "circuit" satisfies TrackId;
 
 export const TRACK_IDS: readonly TrackId[] = TRACKS.map(({ id }) => id);

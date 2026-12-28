@@ -2,6 +2,7 @@ import { MAX_NAME_LENGTH, ROOM_CODE, cleanName, createRoomCode, type Player } fr
 import { MIN_PLAYERS } from "../net/room";
 import { createRoomClient, type CloseReason, type RoomClient } from "../net/roomClient";
 import { roomColor } from "../race/onlineSession";
+import { TRACK_IDS, trackEntry, type TrackId } from "../track/catalogue";
 import { loadPlayerName, savePlayerName } from "../settings/playerName";
 
 export interface LobbyScreen {
@@ -27,10 +28,12 @@ export interface LobbyEvents {
 }
 
 const ROOM_PARAMETER = "room";
+const LEVEL_PARAMETER = "level";
 const REASONS: Record<CloseReason, string> = {
   version: "The game has been updated: reload the page.",
   full: "This room is full.",
   racing: "They are racing right now. Try again when they are back.",
+  elsewhere: "This room is on another track: opening it…",
   lost: "The connection to the room was lost.",
   left: "",
 };
@@ -41,14 +44,18 @@ export function invitedRoom(): string | null {
   return code !== null && ROOM_CODE.test(code) ? code : null;
 }
 
-const roomLink = (code: string): string => {
+const roomLink = (code: string, track: TrackId): string => {
   const url = new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set(LEVEL_PARAMETER, track);
   url.searchParams.set(ROOM_PARAMETER, code);
   return url.href;
 };
 
-/** Where friends meet before a race: a name, a link to share, who is in and who is ready. */
-export function createLobbyScreen(document: Document, roomsUrl: string, events: LobbyEvents): LobbyScreen {
+/**
+ * Where friends meet before a race: a name, a link to share, who is in and who is ready. A room
+ * opened here is on `track`, the one of this page.
+ */
+export function createLobbyScreen(document: Document, roomsUrl: string, track: TrackId, events: LobbyEvents): LobbyScreen {
   const make = <K extends keyof HTMLElementTagNameMap>(tag: K, properties: Partial<HTMLElementTagNameMap[K]> = {}): HTMLElementTagNameMap[K] =>
     Object.assign(document.createElement(tag), properties);
   const button = (text: string, act: () => void): HTMLButtonElement => {
@@ -59,7 +66,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
 
   const dialog = make("dialog", { id: "lobby" });
   dialog.setAttribute("aria-labelledby", "lobby-title");
-  const title = make("h2", { id: "lobby-title", textContent: "Multiplayer" });
+  const title = make("h2", { id: "lobby-title", textContent: `Multiplayer on ${trackEntry(track).name}` });
   const status = make("p");
   status.setAttribute("role", "status");
 
@@ -115,8 +122,10 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
 
   const setAddress = (inRoom: boolean): void => {
     const url = new URL(window.location.href);
-    if (inRoom && code) url.searchParams.set(ROOM_PARAMETER, code);
-    else url.searchParams.delete(ROOM_PARAMETER);
+    if (inRoom && code) {
+      url.searchParams.set(LEVEL_PARAMETER, track);
+      url.searchParams.set(ROOM_PARAMETER, code);
+    } else url.searchParams.delete(ROOM_PARAMETER);
     window.history.replaceState(null, "", url);
   };
 
@@ -162,7 +171,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
 
   const connect = (): void => {
     code ??= createRoomCode((bytes) => crypto.getRandomValues(bytes));
-    link.value = roomLink(code);
+    link.value = roomLink(code, track);
     copy.textContent = "Copy link";
     trouble = "";
     const socket = new WebSocket(`${roomsUrl}/room/${code}`);
@@ -174,6 +183,7 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
         close: () => socket.close(),
       },
       cleanName(name.value) ?? "Player",
+      track,
       () => performance.now() / 1000,
       {
         changed() {
@@ -193,6 +203,15 @@ export function createLobbyScreen(document: Document, roomsUrl: string, events: 
         started(players, at) {
           dialog.close();
           events.started(client, players, at);
+        },
+        elsewhere(id) {
+          const other = TRACK_IDS.find((known) => known === id);
+          if (other && code) window.location.assign(roomLink(code, other));
+          else {
+            // A track of a newer game.
+            trouble = REASONS.version;
+            refresh();
+          }
         },
       },
     );
