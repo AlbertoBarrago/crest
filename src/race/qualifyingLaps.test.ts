@@ -6,14 +6,15 @@ import { initPhysics } from "../physics/world";
 import { DIFFICULTIES } from "../settings/settings";
 import { TRACKS } from "../track/catalogue";
 import { createDriver, surveyRoad } from "./driver";
-import { QUALIFYING_LAPS, estimateLap } from "./qualifying";
+import { OPPONENT_LAPS } from "./opponentLaps";
+import { QUALIFYING_LAPS } from "./qualifying";
 import { PLAYER, opponentsAt } from "./raceSession";
 import { START_SECONDS } from "./race";
 import { TIMEOUT_MS, TIME_LIMIT_SECONDS, lineUp } from "./testRace";
 
 beforeAll(initPhysics);
 
-/** How far an estimated lap may be from the real one, as a share of it. */
+/** How far a lap in the table may be from the real one, as a share of it. */
 const TOLERANCE = 0.03;
 
 describe.each(TRACKS)("qualifying on $name", { timeout: TIMEOUT_MS }, ({ id }) => {
@@ -24,7 +25,8 @@ describe.each(TRACKS)("qualifying on $name", { timeout: TIMEOUT_MS }, ({ id }) =
   // The two ends of the field: the others are between them.
   it.each(DIFFICULTIES)("gives %s opponents the times they would really set", (difficulty) => {
     const field = opponentsAt(difficulty);
-    for (const opponent of [field[0]!, field.at(-1)!]) {
+    for (const index of [0, field.length - 1]) {
+      const opponent = field[index]!;
       const { session, tick } = lineUp(difficulty, id, [PLAYER], QUALIFYING_LAPS);
       const [car, racer] = [session.race.cars[0]!, session.racers[0]!];
       const driver = createDriver(road, opponent);
@@ -36,8 +38,8 @@ describe.each(TRACKS)("qualifying on $name", { timeout: TIMEOUT_MS }, ({ id }) =
       // The best of the two is the flying one.
       expect(car.times.best).toBe(car.times.last);
       const real = car.times.best ?? Number.NaN;
-      const estimate = estimateLap(road, opponent.pace);
-      expect(Math.abs(estimate / real - 1), `${opponent.name}: ${estimate} for ${real}`).toBeLessThan(TOLERANCE);
+      const written = OPPONENT_LAPS[id][difficulty][index]!;
+      expect(Math.abs(written / real - 1), `${opponent.name}: ${written} for ${real}`).toBeLessThan(TOLERANCE);
     }
   });
 });

@@ -51,6 +51,12 @@ describe("engine synth", () => {
     expect(treble(open)).toBeGreaterThan(treble(closed) * 1.5);
   });
 
+  it("is still an engine at work when the car turns it with the throttle shut, and quiet at idle", () => {
+    const coasting = power(steady(6500, 0));
+    expect(coasting).toBeGreaterThan(power(steady(6500, 1)) * 0.1);
+    expect(coasting).toBeGreaterThan(power(steady(1000, 0)) * 2);
+  });
+
   it("never repeats a cycle exactly, yet keeps its note", () => {
     const rpm = 4500;
     const cycle = Math.round((SAMPLE_RATE * 120) / (rpm * V12.revScale));

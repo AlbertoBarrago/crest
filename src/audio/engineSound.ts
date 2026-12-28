@@ -36,7 +36,7 @@ const SHIFT_GLIDE = 0.01;
 const UPSHIFT_CUT = 0.11;
 const UPSHIFT_LOAD = 0.2;
 const DOWNSHIFT_BLIP = 0.14;
-const BLIP_LOAD = 0.35;
+const BLIP_LOAD = 0.8;
 
 /** m/s of sideways slide where the tyres start to squeal, and where they are at full volume. */
 const SQUEAL_FROM = 3;

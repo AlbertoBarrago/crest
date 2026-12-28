@@ -91,6 +91,34 @@ describe("stepEngine", () => {
     expect(result.state.gear).toBe(0);
   });
 
+  it("goes down through the gears one at a time while coasting, with the revs up at each", () => {
+    const seconds = (from: number, to: number) => (from - to) / 3;
+    let result = settleAt(engine.topSpeed * 0.6);
+    const shifts: { gear: number; before: number; peak: number; tick: number }[] = [];
+    for (let tick = 0; tick < seconds(engine.topSpeed * 0.6, 0) / FIXED_STEP_SECONDS; tick++) {
+      const before = result.state;
+      result = step(before, engine.topSpeed * 0.6 - 3 * tick * FIXED_STEP_SECONDS, 0);
+      expect(result.state.rpm).toBeLessThanOrEqual(engine.redlineRpm);
+      if (result.state.gear !== before.gear) {
+        shifts.push({ gear: result.state.gear, before: before.rpm, peak: 0, tick });
+      }
+      const last = shifts.at(-1);
+      if (last) last.peak = Math.max(last.peak, result.state.rpm);
+    }
+    expect(shifts.map(({ gear }) => gear)).toEqual([2, 1, 0]);
+    for (const { before, peak } of shifts) expect(peak).toBeGreaterThan(before + 1000);
+    // The first one soon after the lift, not when the revs are nearly gone.
+    expect(shifts[0]!.tick * FIXED_STEP_SECONDS).toBeLessThan(5);
+  });
+
+  it("keeps the gear through a brief lift", () => {
+    const speed = (engine.gearRatios[2] ?? 0) * engine.topSpeed * 0.8;
+    let result = settleAt(engine.topSpeed * 0.6);
+    const { gear } = result.state;
+    for (let tick = 0; tick < 10; tick++) result = step(result.state, speed, 0);
+    expect(result.state.gear).toBe(gear);
+  });
+
   it("does not hunt between two gears at a steady speed", () => {
     const speed = (engine.gearRatios[1] ?? 0) * engine.topSpeed * 0.8;
     let result = settleAt(speed);

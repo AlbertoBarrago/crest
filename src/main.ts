@@ -13,7 +13,7 @@ import { createLapTimer, type LapTimer } from "./race/lapTimer";
 import { createOnlineSession } from "./race/onlineSession";
 import { surveyRoad } from "./race/driver";
 import { QUALIFYING_LAPS, rankQualifiers, setTimes, type Qualifier } from "./race/qualifying";
-import { PLAYER, createRaceSession, opponentsAt, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
+import { PLAYER, createRaceSession, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
 import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
 import { loadCarModel } from "./render/carModel";
@@ -165,12 +165,12 @@ async function start(): Promise<void> {
   };
   /** Starts what the settings say. */
   const startOver = (): void => {
-    if (settings.mode !== "race" || !road) {
+    if (settings.mode !== "race" || !road || request.level === ARENA) {
       startSession(null);
     } else if (settings.qualifying && !grid) {
       startSession(
         () => createRaceSession(world, road, vehicle, [PLAYER], QUALIFYING_LAPS),
-        setTimes(road, opponentsAt(settings.difficulty), Math.random),
+        setTimes(request.level, settings.difficulty, Math.random),
       );
     } else {
       const entrants = grid ?? unqualifiedGrid(settings.difficulty);

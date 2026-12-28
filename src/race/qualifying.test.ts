@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { createTrackLevel } from "../level/level";
 import { DIFFICULTIES } from "../settings/settings";
 import { TRACKS } from "../track/catalogue";
-import { surveyRoad } from "./driver";
-import { estimateLap, rankQualifiers, setTimes, type Qualifier } from "./qualifying";
+import { OPPONENT_LAPS } from "./opponentLaps";
+import { rankQualifiers, setTimes, type Qualifier } from "./qualifying";
 import { PLAYER, opponentsAt } from "./raceSession";
 
 const opponents = opponentsAt("normal");
-const { track } = createTrackLevel("circuit");
-if (!track) throw new Error("The level has no track");
-const road = surveyRoad(track);
 
 describe("the times of the opponents", () => {
   it("are their usual lap, give or take a little", () => {
-    const usual = opponents.map(({ pace }) => estimateLap(road, pace));
-    const times = (random: () => number): number[] => setTimes(road, opponents, random).map(({ time }) => time ?? Number.NaN);
+    const usual = OPPONENT_LAPS.circuit.normal;
+    const times = (random: () => number): number[] => setTimes("circuit", "normal", random).map(({ time }) => time ?? Number.NaN);
     expect(times(() => 0.5)).toEqual(usual);
     for (const [index, seconds] of usual.entries()) {
       expect(times(() => 0)[index]).toBeCloseTo(seconds * 0.985, 6);
@@ -24,16 +20,15 @@ describe("the times of the opponents", () => {
 
   it("can put two drivers of nearly the same pace the other way round, not the first and the last", () => {
     const draws = [1, 0, 0.5, 0.5, 0];
-    const order = rankQualifiers(setTimes(road, opponents, () => draws.shift() ?? 0.5), null).map(({ entrant }) => entrant.name);
+    const order = rankQualifiers(setTimes("circuit", "normal", () => draws.shift() ?? 0.5), null).map(({ entrant }) => entrant.name);
     expect(order.indexOf("Moro")).toBeLessThan(order.indexOf("Vega"));
     expect(order.indexOf("Vega")).toBeLessThan(order.indexOf("Falco"));
   });
 
   it.each(TRACKS)("are shorter the faster the opponent, on $name", ({ id }) => {
-    const level = createTrackLevel(id);
-    const survey = surveyRoad(level.track!);
     for (const difficulty of DIFFICULTIES) {
-      const laps = opponentsAt(difficulty).map(({ pace }) => estimateLap(survey, pace));
+      const laps = OPPONENT_LAPS[id][difficulty];
+      expect(laps).toHaveLength(opponentsAt(difficulty).length);
       expect(laps).toEqual([...laps].sort((a, b) => a - b));
     }
   });

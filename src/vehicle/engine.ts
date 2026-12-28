@@ -7,6 +7,8 @@ export interface EngineState {
   rpm: number;
   /** Seconds left in the current upshift, during which no power reaches the wheels. */
   shiftRemaining: number;
+  /** Seconds since the throttle was shut, or since the last downshift after that. */
+  coastSeconds: number;
 }
 
 export interface EngineStep {
@@ -23,6 +25,13 @@ const MIN_TORQUE = 0.45;
 const SHIFT_UP_AT = 0.96;
 const SHIFT_DOWN_AT = 0.6;
 /**
+ * With the throttle shut the gearbox goes down as soon as the lower gear can take the speed, so that
+ * the engine is heard and felt holding the car back. The wait keeps a brief lift from changing gear,
+ * and one downshift apart from the next.
+ */
+const COAST_DOWN_AT = 0.9;
+const COAST_SECONDS = 0.3;
+/**
  * rpm per second the rev counter can climb and fall. The engine speed implied by the road and the
  * clutch jumps instantly at a launch or a gear change; a real engine has inertia, and without it
  * the rev bar and the engine note would step instead of sweep.
@@ -34,6 +43,7 @@ export const createEngineState = (tuning: VehicleTuning["engine"]): EngineState 
   gear: 0,
   rpm: tuning.idleRpm,
   shiftRemaining: 0,
+  coastSeconds: 0,
 });
 
 /** Torque multiplier in [MIN_TORQUE, 1] for an engine speed given as a fraction of redline. */
@@ -63,12 +73,15 @@ export function stepEngine(
 
   let gear = Math.min(previous.gear, lastGear);
   let shiftRemaining = Math.max(0, previous.shiftRemaining - stepSeconds);
+  let coastSeconds = throttle > 0 ? 0 : previous.coastSeconds + stepSeconds;
+  const shiftDownAt = coastSeconds >= COAST_SECONDS ? COAST_DOWN_AT : SHIFT_DOWN_AT;
   if (shiftRemaining === 0) {
     if (gear < lastGear && speed >= gearTopSpeed(gear) * SHIFT_UP_AT) {
       gear += 1;
       shiftRemaining = shiftSeconds;
-    } else if (gear > 0 && speed < gearTopSpeed(gear - 1) * SHIFT_DOWN_AT) {
+    } else if (gear > 0 && speed < gearTopSpeed(gear - 1) * shiftDownAt) {
       gear -= 1;
+      coastSeconds = 0;
     }
   }
 
@@ -86,5 +99,5 @@ export function stepEngine(
 
   const change = targetRpm - previous.rpm;
   const rpm = previous.rpm + Math.max(-REV_DOWN_RATE * stepSeconds, Math.min(REV_UP_RATE * stepSeconds, change));
-  return { state: { gear, rpm, shiftRemaining }, force };
+  return { state: { gear, rpm, shiftRemaining, coastSeconds }, force };
 }
