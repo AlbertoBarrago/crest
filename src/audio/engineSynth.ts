@@ -193,12 +193,13 @@ export class EngineSynth {
     const rpmStep = (targetRpm - this.rpm) / output.length;
 
     const blockSeconds = output.length / sampleRate;
+    const heard = (pedal: number): number => pedal + (1 - pedal) * V12.engineBraking * revs * revs;
     const loadBefore = this.load;
     this.load += (controls.load - this.load) * (1 - Math.exp(-blockSeconds / LOAD_GLIDE));
     const loadStep = (this.load - loadBefore) / output.length;
-    const { load } = this;
+    const load = heard(this.load);
     this.fuel +=
-      (load > 0.3 ? 1 - this.fuel : -this.fuel) * (1 - Math.exp(-blockSeconds / (load > 0.3 ? CHARGE_SECONDS : OVERRUN_SECONDS)));
+      (this.load > 0.3 ? 1 - this.fuel : -this.fuel) * (1 - Math.exp(-blockSeconds / (this.load > 0.3 ? CHARGE_SECONDS : OVERRUN_SECONDS)));
 
     const sharpness = onePole(byLoad(V12.pulse, load) * (0.8 + 0.4 * revs), sampleRate);
     const breath = byLoad(V12.breath, load) * controls.breath * 6;
@@ -208,8 +209,9 @@ export class EngineSynth {
 
     for (let index = 0; index < output.length; index++) {
       this.rpm += rpmStep;
-      const sampleLoad = loadBefore + loadStep * (index + 1);
-      this.advance(this.rpm / 120 / sampleRate, revs, sampleLoad);
+      const pedal = loadBefore + loadStep * (index + 1);
+      const sampleLoad = heard(pedal);
+      this.advance(this.rpm / 120 / sampleRate, revs, sampleLoad, pedal);
 
       const noise = this.random() * 2 - 1;
       this.turbulence += (noise - this.turbulence) * breathCorner;
@@ -230,7 +232,7 @@ export class EngineSynth {
   }
 
   /** Moves the crank by one sample and lights the cylinder that comes due. */
-  private advance(cycleStep: number, revs: number, load: number): void {
+  private advance(cycleStep: number, revs: number, load: number, pedal: number): void {
     const { firings, irregularity } = V12;
     if (cycleStep <= 0) return;
     this.phase += cycleStep;
@@ -242,7 +244,7 @@ export class EngineSynth {
       // A lazy, nearly closed engine burns unevenly; a loaded one settles down.
       const unsettled = 1.6 - 0.8 * load;
       const spread = irregularity.strength * unsettled;
-      const popping = this.random() < (V12.overrunPops * this.fuel * (1 - load) * revs) / rate;
+      const popping = this.random() < (V12.overrunPops * this.fuel * (1 - pedal) * revs) / rate;
       const burn = popping ? 1.6 + this.random() : (0.45 + 0.55 * load) * (1 + spread * (this.random() * 2 - 1));
       // Pulses that come faster add up: grow slower than the rate, so that the revs do not drown the idle.
       const area = (this.sampleRate / REFERENCE_RATE) * Math.sqrt(REFERENCE_RATE / Math.max(rate, 20));

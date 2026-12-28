@@ -78,6 +78,11 @@ export const V12 = {
   /** Cut-off of the final low-pass, Hz, at idle. It opens by up to `revsBrightness` Hz at the redline. */
   brightness: { closed: 1300, open: 4500 },
   revsBrightness: 2600,
+  /**
+   * How much an engine turned by the car with the throttle shut sounds like one under load, at the
+   * redline: without it, lifting off sounds like neutral. It fades with the square of the revs, to nothing at idle.
+   */
+  engineBraking: 0.43,
   /** Bangs per second just after the throttle shuts at high revs. */
   overrunPops: 5,
   /** Output level. */
