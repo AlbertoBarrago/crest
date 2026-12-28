@@ -3,6 +3,8 @@ import { DEFAULT_TRACK, TRACK_IDS, type TrackId } from "../track/catalogue";
 /** How much of the racing line is painted on the road. */
 export type RacingLineMode = "off" | "braking" | "full";
 export type GraphicsQuality = "high" | "low";
+/** Pictures a second while driving: sixty, or as many as the display shows. */
+export type FrameRate = "60" | "display";
 /** Where the player sees the race from: behind the car, behind and higher up, or on board. */
 export type CameraView = "chase" | "high" | "onboard";
 /** How fast the front wheels follow the keys or the stick. */
@@ -26,6 +28,7 @@ export interface Settings {
   /** 0 to 1. */
   volume: number;
   graphics: GraphicsQuality;
+  frameRate: FrameRate;
   camera: CameraView;
   steering: SteeringResponse;
 }
@@ -39,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ghost: true,
   volume: 0.5,
   graphics: "high",
+  frameRate: "60",
   camera: "chase",
   steering: "normal",
 };
@@ -47,6 +51,7 @@ export const GAME_MODES: readonly GameMode[] = ["timeAttack", "race"];
 export const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 export const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "braking", "full"];
 export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["high", "low"];
+export const FRAME_RATES: readonly FrameRate[] = ["60", "display"];
 export const CAMERA_VIEWS: readonly CameraView[] = ["chase", "high", "onboard"];
 export const STEERING_RESPONSES: readonly SteeringResponse[] = ["smooth", "normal", "sharp"];
 
@@ -73,6 +78,7 @@ export function parseSettings(stored: unknown): Settings {
     ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
     volume: typeof volume === "number" && Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_SETTINGS.volume,
     graphics: oneOf(GRAPHICS_QUALITIES, fields.graphics, DEFAULT_SETTINGS.graphics),
+    frameRate: oneOf(FRAME_RATES, fields.frameRate, DEFAULT_SETTINGS.frameRate),
     camera: oneOf(CAMERA_VIEWS, fields.camera, DEFAULT_SETTINGS.camera),
     steering: oneOf(STEERING_RESPONSES, fields.steering, DEFAULT_SETTINGS.steering),
   };

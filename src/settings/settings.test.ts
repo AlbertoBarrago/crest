@@ -16,6 +16,7 @@ describe("parseSettings", () => {
       ghost: false,
       volume: 0.2,
       graphics: "low",
+      frameRate: "display",
       camera: "onboard",
       steering: "sharp",
     };

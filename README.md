@@ -34,7 +34,7 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 | `1` `2` `3` | Camera behind the car, behind and higher up, first person |
 | `V` | Look back, while held. In first person there is also a rear-view mirror |
 | `P` | Pause and resume |
-| `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, steering response, replay |
+| `Esc` | Pause and options: camera, racing line, ghost, volume, graphics, frame rate, steering response, replay |
 
 A gamepad works too, in every menu: `Start` opens the options, the left stick or the d-pad moves about and changes what is chosen, `A` confirms, `B` goes back where there is somewhere to go back to. In a replay `A` pauses, left and right skip 5 seconds, up changes camera, down is slow motion and `B` exits. Only your name takes a keyboard. On the keyboard the arrows move about, `Enter` starts and `Esc` goes back.
 
