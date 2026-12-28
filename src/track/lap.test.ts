@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createCircuitLevel } from "../level/level";
+import { createTrackLevel } from "../level/level";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { createWorld, initPhysics } from "../physics/world";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type VehiclePose } from "../vehicle/vehicle";
-import { CIRCUIT } from "./circuit";
+import { TRACKS } from "./catalogue";
 import type { Track } from "./track";
 
 /** Lateral acceleration the test driver is willing to corner at, m/s^2. Well inside the car's grip. */
@@ -74,16 +74,16 @@ function driveCommand(track: Track, pose: VehiclePose, station: number): DriveIn
 
 beforeAll(initPhysics);
 
-describe("a lap of the circuit", () => {
-  it("can be completed on the road, flying both jumps and landing them upright", () => {
-    const level = createCircuitLevel();
+describe.each(TRACKS)("a lap of $name", ({ id, definition }) => {
+  it("can be completed on the road, flying every jump and landing it upright", () => {
+    const level = createTrackLevel(id);
     const track = level.track;
-    if (!track) throw new Error("The circuit level has no track");
+    if (!track) throw new Error("The level has no track");
     const world = createWorld(level);
     const vehicle = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
 
     const count = track.stations.length;
-    const lips = CIRCUIT.jumps.map((jump) => (track.pointDistances[jump.point] ?? 0) + jump.offset);
+    const lips = definition.jumps.map((jump) => (track.pointDistances[jump.point] ?? 0) + jump.offset);
     const landedAt: number[] = [];
     let landings = 0;
     let station = 0;
@@ -141,7 +141,7 @@ describe("a lap of the circuit", () => {
       const landed = landedAt.some((distance) => distance > lip && distance < lip + LANDING_ZONE);
       expect(landed, `no landing after the jump at ${Math.round(lip)} m: ${JSON.stringify(summary)}`).toBe(true);
     }
-    expect(longestFlight, JSON.stringify(summary)).toBeGreaterThan(0.6);
+    if (lips.length > 0) expect(longestFlight, JSON.stringify(summary)).toBeGreaterThan(0.6);
     // In the air too: a car that flies off the side of the road has left it.
     expect(widestOffRoad + HALF_CAR_WIDTH, JSON.stringify(summary)).toBeLessThan(track.width / 2);
     expect(lowestUprightness, JSON.stringify(summary)).toBeGreaterThan(0.8);

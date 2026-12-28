@@ -1,9 +1,10 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
+import { ARENA, queryFor, readAddress, withLoadedLevel, withoutStart, type Start } from "./core/address";
 import { createInputSource } from "./core/input";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createTuningPanel } from "./debug/tuningPanel";
-import { ARENA_LEVEL, createCircuitLevel, type Level } from "./level/level";
+import { ARENA_LEVEL, createTrackLevel } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, saveBestLap } from "./race/bestLapStore";
@@ -17,7 +18,8 @@ import { loadCarModel } from "./render/carModel";
 import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
 import { createSettingsMenu } from "./render/settingsMenu";
-import { GAME_MODES, STEERING_SPEED, loadSettings, saveSettings, type CameraView, type GameMode } from "./settings/settings";
+import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
+import { DEFAULT_TRACK, type TrackId } from "./track/catalogue";
 import { buildRacingLine } from "./track/racingLine";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
@@ -42,17 +44,22 @@ declare global {
   }
 }
 
-/** The circuit is the game. `?level=arena` opens the flat handling arena used for tuning. */
-function selectLevel(): Level {
-  const requested = new URLSearchParams(window.location.search).get("level");
-  return requested === ARENA_LEVEL.name ? ARENA_LEVEL : createCircuitLevel();
+/**
+ * Another track is another page: the world, the scene and all that is worked out from the track are
+ * built once, at load. Takes the place of this page, whose address says what is no longer wanted.
+ */
+function openTrack(track: TrackId, start: Start): void {
+  window.location.replace(window.location.pathname + queryFor(track, start));
 }
 
-/** `?mode=race` and `?mode=timeAttack` start straight away, without asking what to play. */
-function requestedMode(): GameMode | null {
-  const requested = new URLSearchParams(window.location.search).get("mode");
-  return GAME_MODES.find((mode) => mode === requested) ?? null;
+/** Corrects the page's address in place. */
+function rewriteQuery(rewrite: (query: string) => string): void {
+  const { pathname, search } = window.location;
+  window.history.replaceState(null, "", pathname + rewrite(search));
 }
+
+/** Once the player has chosen what to play, reloading the page must not start what its address said. */
+const forgetStart = (): void => rewriteQuery(withoutStart);
 
 /** A car that leaves the arena ground falls forever: bring it back. */
 const FALL_RESET_HEIGHT = -30;
@@ -77,7 +84,10 @@ async function start(): Promise<void> {
   await initPhysics();
 
   const tuning = structuredClone(DEFAULT_TUNING);
-  const level = selectLevel();
+  const settings = loadSettings();
+  const request = readAddress(window.location.search, settings.track, invitedRoom() !== null);
+  rewriteQuery((query) => withLoadedLevel(query, request.level));
+  const level = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
   const world = createWorld(level);
   const vehicle = createVehicle(world, tuning, level.spawn);
   const input = createInputSource(window);
@@ -116,7 +126,6 @@ async function start(): Promise<void> {
     }
   };
 
-  const settings = loadSettings();
   /** Pushes the player's choices into the parts of the game that read them. */
   const applySettings = (): void => {
     racingLine?.setMode(settings.racingLine);
@@ -207,16 +216,31 @@ async function start(): Promise<void> {
     },
     changeMode: () => modeMenu.show(),
   });
-  const modeMenu = createModeMenu(document, settings, {
+  const modeMenu = createModeMenu(document, settings, request.level === ARENA ? null : request.level, {
     chosen() {
       saveSettings(settings);
       lobby?.leave();
+      if (settings.track !== level.name) {
+        openTrack(settings.track, settings.mode);
+        return;
+      }
+      forgetStart();
       restartRequested = true;
     },
     closed: () => unlockSound(),
-    online: level.track && ROOMS_URL ? () => lobby?.show() : null,
+    online: level.track && ROOMS_URL
+      ? () => {
+          if (!lobby) {
+            openTrack(DEFAULT_TRACK, "online");
+            return;
+          }
+          forgetStart();
+          lobby.show();
+        }
+      : null,
   });
-  const lobby = level.track && ROOMS_URL
+  // Rooms do not say which track they race on: there is a way into one only from the default track.
+  const lobby = level.name === DEFAULT_TRACK && ROOMS_URL
     ? createLobbyScreen(document, ROOMS_URL, {
         started(room, players, at) {
           const { track } = level;
@@ -302,12 +326,14 @@ async function start(): Promise<void> {
     else unlockSound();
   });
 
-  const mode = requestedMode();
-  if (mode) settings.mode = mode;
+  const { start: requested } = request;
+  if (requested !== null && requested !== "online") settings.mode = requested;
   startOver();
   // The arena is for tuning the handling: there is nothing to choose there.
-  if (lobby && invitedRoom()) lobby.show();
-  else if (level.track && !mode) modeMenu.show();
+  if (lobby && (invitedRoom() || requested === "online")) {
+    forgetStart();
+    lobby.show();
+  } else if (level.track && (requested === null || requested === "online")) modeMenu.show();
 
   const stepper = createFixedStepper(FIXED_STEP_SECONDS, (stepSeconds) => {
     // Sampled first: the gamepad's reset button is only seen while reading.

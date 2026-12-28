@@ -2,17 +2,18 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createCircuitLevel } from "../level/level";
+import { createTrackLevel } from "../level/level";
 import { rotateVector } from "../physics/math";
 import { createWorld, initPhysics } from "../physics/world";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
+import { TRACKS, type TrackId } from "./catalogue";
 import { kerbRise } from "./mesh";
 import { NO_TRACKSIDE } from "./trackside";
 
 const UP = { x: 0, y: 1, z: 0 };
 const RIDE_HEIGHT = 0.62;
-/** Above every part of the circuit, metres. */
+/** Above every part of every track, metres. */
 const SKY_HEIGHT = 60;
 const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 
@@ -30,11 +31,11 @@ interface Crossing {
 beforeAll(initPhysics);
 
 /** Sends the car over raised kerbs all around the lap and lists the crossings that rolled it over. */
-function findRollovers(crossings: Crossing[]): string[] {
+function findRollovers(id: TrackId, crossings: Crossing[]): string[] {
   // Without the barriers: they stand where these cars cross, and this is about the kerbs alone.
-  const level = { ...createCircuitLevel(), trackside: NO_TRACKSIDE };
+  const level = { ...createTrackLevel(id), trackside: NO_TRACKSIDE };
   const { track } = level;
-  if (!track) throw new Error("The circuit has no track");
+  if (!track) throw new Error("The level has no track");
   const world = createWorld(level);
   // Rays only find colliders that a step has indexed.
   world.step();
@@ -43,7 +44,7 @@ function findRollovers(crossings: Crossing[]): string[] {
 
   const rollovers: string[] = [];
   for (const station of stations) {
-    if (!station) throw new Error("The circuit has no raised kerbs");
+    if (!station) throw new Error("The track has no raised kerbs");
     for (const side of [1, -1]) {
       for (const { heading, angle, slide, speed } of crossings) {
         const offset = side * (track.width / 2 + (heading === "out" ? -4 : 3.5));
@@ -83,18 +84,18 @@ function findRollovers(crossings: Crossing[]): string[] {
 
 const SPEEDS = [15, 25, 35, 45];
 
-describe("raised kerbs", () => {
+describe.each(TRACKS)("raised kerbs of $name", ({ id }) => {
   it("do not roll the car over when it slides off the road across them", () => {
     const crossings = SPEEDS.flatMap((speed) =>
       [20, 40].map((angle) => ({ heading: "out" as const, angle, slide: 60, speed })),
     );
-    expect(findRollovers(crossings)).toEqual([]);
+    expect(findRollovers(id, crossings)).toEqual([]);
   });
 
   it("do not roll the car over when it comes back from the grass", () => {
     const crossings = SPEEDS.flatMap((speed) =>
       [8, 20].map((angle) => ({ heading: "in" as const, angle, slide: 0, speed })),
     );
-    expect(findRollovers(crossings)).toEqual([]);
+    expect(findRollovers(id, crossings)).toEqual([]);
   });
 });

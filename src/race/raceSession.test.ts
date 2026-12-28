@@ -1,74 +1,14 @@
-import type RAPIER from "@dimforge/rapier3d-compat";
 import { beforeAll, describe, expect, it } from "vitest";
-import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
-import { FIXED_STEP_SECONDS } from "../core/loop";
+import { NEUTRAL_INPUT } from "../core/input";
 import { createCircuitLevel } from "../level/level";
 import { rotateVector } from "../physics/math";
-import { createWorld, initPhysics } from "../physics/world";
-import type { Difficulty } from "../settings/settings";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
-import { createVehicle } from "../vehicle/vehicle";
-import { offsetAt } from "./driver";
-import { createRaceSession, type RaceSession } from "./raceSession";
-
-/** Whole races of six cars: seconds of work on a busy machine. */
-const TIMEOUT_MS = 60_000;
-const TIME_LIMIT_SECONDS = 200;
+import { initPhysics } from "../physics/world";
+import { TIMEOUT_MS, TIME_LIMIT_SECONDS, lineUp, race } from "./testRace";
 
 beforeAll(initPhysics);
 
-interface Paddock {
-  world: RAPIER.World;
-  session: RaceSession;
-  tick(input?: DriveInput): boolean;
-}
-
-function lineUp(difficulty: Difficulty = "normal"): Paddock {
-  const level = createCircuitLevel();
-  if (!level.track) throw new Error("The circuit has no track");
-  const world = createWorld(level);
-  const player = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
-  const session = createRaceSession(world, level.track, player, difficulty);
-  return {
-    world,
-    session,
-    tick(input = NEUTRAL_INPUT) {
-      session.applyInput(input, FIXED_STEP_SECONDS);
-      world.step();
-      return session.afterStep(FIXED_STEP_SECONDS);
-    },
-  };
-}
-
 const { track } = createCircuitLevel();
 if (!track) throw new Error("The circuit has no track");
-
-/** Races until every opponent has finished. The player stays where the grid put it. */
-function race(difficulty: Difficulty) {
-  const { session, tick } = lineUp(difficulty);
-  const opponents = session.racers.slice(0, session.player);
-  let offRoadSeconds = 0;
-  let rolledSeconds = 0;
-  let teleports = 0;
-  let previous = opponents.map(({ vehicle }) => vehicle.currentPose.position);
-  while (
-    session.race.seconds < TIME_LIMIT_SECONDS &&
-    opponents.some((_, index) => session.race.cars[index]?.finished === null)
-  ) {
-    tick();
-    previous = opponents.map(({ vehicle }, index) => {
-      const { position, rotation } = vehicle.currentPose;
-      const before = previous[index] ?? position;
-      if (Math.hypot(position.x - before.x, position.z - before.z) > 3) teleports++;
-      const station = session.race.cars[index]?.station ?? 0;
-      if (Math.abs(offsetAt(track!, station, position)) > track!.width / 2 + 1) offRoadSeconds += FIXED_STEP_SECONDS;
-      if (rotateVector(rotation, { x: 0, y: 1, z: 0 }).y < 0.5) rolledSeconds += FIXED_STEP_SECONDS;
-      return position;
-    });
-  }
-  const finishes = opponents.map((_, index) => session.race.cars[index]?.finished ?? Infinity);
-  return { finishes, offRoadSeconds, rolledSeconds, teleports };
-}
 
 describe("a race", { timeout: TIMEOUT_MS }, () => {
   it("is driven to the flag by every opponent, on the road and on its wheels, at any difficulty", () => {

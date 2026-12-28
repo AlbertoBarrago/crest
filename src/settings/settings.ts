@@ -1,3 +1,5 @@
+import { DEFAULT_TRACK, TRACK_IDS, type TrackId } from "../track/catalogue";
+
 /** How much of the racing line is painted on the road. */
 export type RacingLineMode = "off" | "braking" | "full";
 export type GraphicsQuality = "high" | "low";
@@ -15,6 +17,8 @@ export interface Settings {
   /** What was played last: the one offered first at the start. */
   mode: GameMode;
   difficulty: Difficulty;
+  /** The track chosen last. The page may be on another one: its address wins, and friends race on the default. */
+  track: TrackId;
   racingLine: RacingLineMode;
   ghost: boolean;
   /** 0 to 1. */
@@ -27,6 +31,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   mode: "timeAttack",
   difficulty: "normal",
+  track: DEFAULT_TRACK,
   racingLine: "full",
   ghost: true,
   volume: 0.5,
@@ -59,6 +64,7 @@ export function parseSettings(stored: unknown): Settings {
   return {
     mode: oneOf(GAME_MODES, fields.mode, DEFAULT_SETTINGS.mode),
     difficulty: oneOf(DIFFICULTIES, fields.difficulty, DEFAULT_SETTINGS.difficulty),
+    track: oneOf(TRACK_IDS, fields.track, DEFAULT_SETTINGS.track),
     racingLine: oneOf(RACING_LINE_MODES, fields.racingLine, DEFAULT_SETTINGS.racingLine),
     ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
     volume: typeof volume === "number" && Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_SETTINGS.volume,

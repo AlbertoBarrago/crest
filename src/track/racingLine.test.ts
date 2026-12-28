@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CIRCUIT } from "./circuit";
+import { TRACKS } from "./catalogue";
 import { DEFAULT_RACING_LINE, buildRacingLine } from "./racingLine";
 import { buildTrack, type Track, type TrackDefinition } from "./track";
 
@@ -29,10 +29,23 @@ function tightestRadius(points: { x: number; z: number }[]): number {
   return tightest;
 }
 
-describe.each<[string, Track]>([
+/** The square of the bend added up along a closed path, 1/m: what the racing line makes as small as it can. */
+function totalBend(points: { x: number; z: number }[]): number {
+  return points.reduce((sum, b, index) => {
+    const a = points[(index - 1 + points.length) % points.length];
+    const c = points[(index + 1) % points.length];
+    if (!a || !c) return sum;
+    const turn = Math.atan2(c.x - b.x, c.z - b.z) - Math.atan2(b.x - a.x, b.z - a.z);
+    return sum + Math.atan2(Math.sin(turn), Math.cos(turn)) ** 2 / Math.hypot(b.x - a.x, b.z - a.z);
+  }, 0);
+}
+
+const tracks: [string, Track][] = [
   ["square", buildTrack(SQUARE)],
-  ["circuit", buildTrack(CIRCUIT)],
-])("racing line of the %s", (_name, track) => {
+  ...TRACKS.map(({ name, definition }): [string, Track] => [name, buildTrack(definition)]),
+];
+
+describe.each(tracks)("racing line of the %s", (_name, track) => {
   const line = buildRacingLine(track);
 
   it("has one point per station and stays on the tarmac, clear of the edges", () => {
@@ -41,9 +54,8 @@ describe.each<[string, Track]>([
     for (const point of line) expect(Math.abs(point.offset)).toBeLessThanOrEqual(reach + 1e-9);
   });
 
-  it("opens up the tightest corner of the centre line", () => {
-    const centre = tightestRadius(track.stations.map(({ position }) => position));
-    expect(tightestRadius(line.map(({ position }) => position))).toBeGreaterThan(centre * 1.15);
+  it("bends less than the centre line", () => {
+    expect(totalBend(line.map(({ position }) => position))).toBeLessThan(totalBend(track.stations.map(({ position }) => position)) * 0.9);
   });
 
   it("uses the width of the road, on both sides", () => {
@@ -71,6 +83,16 @@ describe.each<[string, Track]>([
     const braking = line.filter((point) => point.braking).length;
     expect(braking).toBeGreaterThan(0);
     expect(braking).toBeLessThan(line.length / 2);
+  });
+});
+
+// Not true of Thornknot, whose line is tighter than the road at the hairpins: 28.6 m of radius at
+// 502 m, where the centre line never goes under 32 m. The line bends as little as it can over the
+// whole lap, and between two hairpins that turn opposite ways that means keeping to the inside.
+describe.each(tracks.filter(([name]) => name !== "Thornknot"))("racing line of the %s", (_name, track) => {
+  it("opens up the tightest corner of the centre line", () => {
+    const centre = tightestRadius(track.stations.map(({ position }) => position));
+    expect(tightestRadius(buildRacingLine(track).map(({ position }) => position))).toBeGreaterThan(centre * 1.15);
   });
 });
 

@@ -1,10 +1,10 @@
 # Crest
 
-A 3D racing game that runs in the browser: race five opponents or up to five friends, or go alone against the clock. One circuit with elevation, banked corners and two jumps, a car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
+A 3D racing game that runs in the browser: race five opponents or up to five friends, or go alone against the clock. Three tracks with elevation, banked corners and jumps, a car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
 
 ![The car entering the first corner of the circuit](docs/screenshot.png)
 
-Crest is an early, playable work in progress. Track and names are original, and the car is a fictional design, not a real one (see [Credits](#credits)). It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
+Crest is an early, playable work in progress. Tracks and names are original, and the car is a fictional design, not a real one (see [Credits](#credits)). It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
 
 ## Play it
 
@@ -41,7 +41,8 @@ A gamepad works too.
 Things worth knowing on your first laps:
 
 - **Race or time attack**: the game asks at the start, and `Esc` lets you change. A race is three laps from the back of the grid against five opponents, who drive the same car as you. Choose how fast they are: easy, normal or hard.
-- **Race with friends**: pick it at the start, open a room and send the link. Up to six players, no account. The race starts when everyone in the room says they are ready, and it does not stop for anyone: `P` and `Esc` do not pause it.
+- **Three tracks**, chosen at the start and from `Esc`, then `Change mode`: **Evenfall** (1.4 km, banked left-handers over a hill, two jumps), **Galewind** (2.1 km, long straights, fast sweepers, one jump) and **Thornknot** (1.6 km, hairpins up and down a hill). Each keeps its own best time. `?level=galewind` in the address opens one directly.
+- **Race with friends**: always on Evenfall. Pick it at the start, open a room and send the link. Up to six players, no account. The race starts when everyone in the room says they are ready, and it does not stop for anyone: `P` and `Esc` do not pause it.
 - **The clock** starts when you leave the grid. A lap counts only if you stay with the road from line to line: cut across the grass too far and that lap is void.
 - **The racing line** is painted on the road: green where you can stay on the throttle, red where you should brake. It brakes early on purpose. Switch it to braking zones only, or off, in the options.
 - **The ghost** appears after your first counted lap and replays your fastest lap of the session. Your best time is remembered between visits, the ghost is not.
@@ -51,7 +52,7 @@ Things worth knowing on your first laps:
 - **Walls, guardrails and tyres are solid.** Brush them and you slide along; hit them head-on and you stop. Reverse out, or press `R`.
 - **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.
 - **Boost** refills in the air, in a drift and when you land a jump cleanly.
-- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of the circuit. The panel in the top right corner exposes every handling number, live.
+- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of a track. The panel in the top right corner exposes every handling number, live.
 
 ## Tell us how it went
 
@@ -70,7 +71,7 @@ Short and blunt is fine. "The second jump throws me off the road every time" is 
 Done so far:
 
 - Handling: gearbox, boost, throttle-controlled drift, air control, raised kerbs
-- A spline-based circuit of about 1.4 km with elevation, banking and two jumps
+- Three spline-based tracks, from 1.4 to 2.1 km, with elevation, banking and jumps
 - Time attack: lap timer, best lap, ghost car
 - Three camera views, effects and a synthesised engine sound
 - Evening light, a real car model, and a racing line with braking zones
@@ -83,7 +84,7 @@ Done so far:
 
 Next:
 
-- More audio and effects, menus, more tracks
+- More audio and effects, menus
 
 ## Development
 
@@ -111,7 +112,7 @@ How it is put together, in short:
 
 - The simulation runs at a fixed 60 Hz and is independent of rendering. Each tick goes one way: input devices, a `DriveInput`, the vehicle, the physics world, a `VehiclePose`.
 - Everything on screen and in the speakers reads the pose and nothing else, which is what lets the ghost be drawn by the same code as the player's car.
-- Physics and vehicle code never import Three.js, so the tests drive the real car headless, a full lap of the circuit included.
+- Physics and vehicle code never import Three.js, so the tests drive the real car headless, a full lap of every track included.
 - A level is plain data. The colliders and the meshes are built from the same track geometry, so the car drives on what you see. Barriers are the one exception: they stop the car higher up than they look, like a catch fence.
 
 `CLAUDE.md` has the longer version, with the conventions that are easy to get wrong (axes, steering signs, how the drift model works).

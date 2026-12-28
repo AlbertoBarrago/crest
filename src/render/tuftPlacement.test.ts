@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { TRACKS } from "../track/catalogue";
 import { CIRCUIT } from "../track/circuit";
 import { buildTrackMesh } from "../track/mesh";
 import { buildTrack, type Station, type Track } from "../track/track";
@@ -21,8 +22,8 @@ function parallelRoads(apart: number): Track {
   return { ...buildTrack(CIRCUIT), stations, spacing, length: stations.length * spacing };
 }
 
-describe("tufts of grass", () => {
-  const track = buildTrack(CIRCUIT);
+describe.each(TRACKS)("tufts of grass of $name", ({ definition }) => {
+  const track = buildTrack(definition);
   const tufts = placeTufts(track);
 
   it("never grow on the road", () => {
@@ -32,17 +33,6 @@ describe("tufts of grass", () => {
     );
     expect(onRoad).toEqual([]);
     expect(tufts.length).toBeGreaterThan(5000);
-  });
-
-  it("keep off another road running close by", () => {
-    for (const apart of [18, 20, 22]) {
-      const roads = parallelRoads(apart);
-      // Away from the ends, where the made-up track cuts straight across to the other road.
-      const between = placeTufts(roads).filter(({ z }) => z > 4 && z < 112);
-      expect(between.length).toBeGreaterThan(100);
-      const tooClose = between.filter(({ x }) => Math.min(Math.abs(x), Math.abs(x - apart)) < roads.width / 2 + 0.8);
-      expect(tooClose).toEqual([]);
-    }
   });
 
   it("stand on the surface that is drawn, neither floating nor buried", () => {
@@ -59,5 +49,18 @@ describe("tufts of grass", () => {
         return Math.abs(y - (hit?.point.y ?? 0));
       });
     expect(Math.max(...gaps)).toBeLessThan(0.05);
+  });
+});
+
+describe("tufts of grass", () => {
+  it("keep off another road running close by", () => {
+    for (const apart of [18, 20, 22]) {
+      const roads = parallelRoads(apart);
+      // Away from the ends, where the made-up track cuts straight across to the other road.
+      const between = placeTufts(roads).filter(({ z }) => z > 4 && z < 112);
+      expect(between.length).toBeGreaterThan(100);
+      const tooClose = between.filter(({ x }) => Math.min(Math.abs(x), Math.abs(x - apart)) < roads.width / 2 + 0.8);
+      expect(tooClose).toEqual([]);
+    }
   });
 });

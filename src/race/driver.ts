@@ -119,7 +119,9 @@ export function createDriver({ track, line, laneSpeeds }: Road, style: DriverSty
       const reachAhead = PLAN_AHEAD + Math.max(0, pose.speed - other.speed) * PLAN_SECONDS;
       if (ahead < -CAR_LENGTH || ahead > reachAhead) continue;
       const near = Math.ceil(SIGHT / track.spacing);
-      const { index } = nearestStation(track, other.position, here, near, near);
+      const { index, distance } = nearestStation(track, other.position, here, near, near);
+      // On another stretch that runs close by, as across a hairpin: it has no place on this one.
+      if (distance > track.width) continue;
       const lineThere = line[index]?.offset ?? 0;
       const theirs = offsetAt(track, index, other.position) - lineThere;
       if (ahead < CAR_LENGTH) {

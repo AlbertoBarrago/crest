@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createCircuitLevel } from "../level/level";
+import { createCircuitLevel, createTrackLevel } from "../level/level";
 import type { Vec3 } from "../physics/math";
 import type { LapTimes } from "../race/lapTimer";
+import { TRACKS } from "../track/catalogue";
 import { nearestStation } from "../track/nearest";
+import type { Track } from "../track/track";
 import type { VehiclePose } from "../vehicle/vehicle";
 import { MIN_SHOT_TICKS, planShots, shotAt } from "./director";
 import { SLOW_MOTION, createPlayback } from "./playback";
@@ -36,11 +38,11 @@ function poseAt(position: Vec3): VehiclePose {
 const ahead = (z: number): VehiclePose => poseAt({ x: 0, y: 0, z });
 
 /** Where a car is at each tick if it follows the centre line at `speed` for `seconds`. */
-function lapAt(speed: number, seconds: number): Vec3[] {
+function lapAt(speed: number, seconds: number, on: Track = track!): Vec3[] {
   return Array.from({ length: Math.round(seconds / FIXED_STEP_SECONDS) }, (_, tick) => {
-    const along = (tick * FIXED_STEP_SECONDS * speed) / track!.spacing;
-    const from = track!.stations[Math.floor(along) % track!.stations.length]!.position;
-    const to = track!.stations[(Math.floor(along) + 1) % track!.stations.length]!.position;
+    const along = (tick * FIXED_STEP_SECONDS * speed) / on.spacing;
+    const from = on.stations[Math.floor(along) % on.stations.length]!.position;
+    const to = on.stations[(Math.floor(along) + 1) % on.stations.length]!.position;
     const share = along % 1;
     return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, z: from.z + (to.z - from.z) * share };
   });
@@ -121,10 +123,13 @@ describe("playback", () => {
   });
 });
 
-describe("director", () => {
+describe.each(TRACKS)("director on $name", ({ id }) => {
+  const level = createTrackLevel(id);
+  const track = level.track!;
+
   it.each([4, 25, 45, 75])("covers a drive at %i m/s with shots of a watchable length", (speed) => {
-    const path = lapAt(speed, 90);
-    const shots = planShots(track, trackside.boards, path);
+    const path = lapAt(speed, 90, track);
+    const shots = planShots(track, level.trackside.boards, path);
     expect(shots[0]?.from).toBe(0);
     expect(shots.at(-1)?.to).toBe(path.length);
     shots.forEach((shot, index) => {
@@ -136,8 +141,8 @@ describe("director", () => {
   });
 
   it("sets the trackside cameras off the road and within sight of the car", () => {
-    const path = lapAt(45, 90);
-    for (const { from, to, framing } of planShots(track, trackside.boards, path)) {
+    const path = lapAt(45, 90, track);
+    for (const { from, to, framing } of planShots(track, level.trackside.boards, path)) {
       if (framing.kind !== "trackside") continue;
       const nearest = nearestStation(track, framing.position, 0, 0, track.stations.length);
       expect(nearest.distance).toBeGreaterThan(track.width / 2 + 1);
@@ -146,7 +151,9 @@ describe("director", () => {
       }
     }
   });
+});
 
+describe("director", () => {
   it("changes shot when the car is put somewhere else", () => {
     const path = [...lapAt(40, 7), ...lapAt(40, 7)];
     const shots = planShots(track, trackside.boards, path);

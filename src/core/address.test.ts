@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { queryFor, readAddress, withLoadedLevel, withoutStart } from "./address";
+
+describe("the page's address", () => {
+  it("opens the track chosen last when it says nothing", () => {
+    expect(readAddress("", "thornknot", false)).toEqual({ level: "thornknot", start: null });
+  });
+
+  it("wins over the track chosen last, and opens the default for a level it does not know", () => {
+    expect(readAddress("?level=galewind", "thornknot", false).level).toBe("galewind");
+    expect(readAddress("?level=arena", "thornknot", false).level).toBe("arena");
+    for (const unknown of ["nowhere", "", "Galewind"]) {
+      expect(readAddress(`?level=${unknown}`, "thornknot", false).level).toBe("circuit");
+    }
+  });
+
+  it("puts everyone who races with friends on the default track", () => {
+    expect(readAddress("?room=ABC", "thornknot", true).level).toBe("circuit");
+    expect(readAddress("?level=galewind&mode=race&room=ABC", "thornknot", true).level).toBe("circuit");
+    expect(readAddress("?mode=online", "thornknot", false)).toEqual({ level: "circuit", start: "online" });
+  });
+
+  it("starts only with something that can be started", () => {
+    expect(readAddress("?mode=race", "circuit", false).start).toBe("race");
+    expect(readAddress("?mode=chess", "circuit", false).start).toBeNull();
+  });
+
+  it("is read back as it was written", () => {
+    expect(readAddress(queryFor("galewind", "race"), "circuit", false)).toEqual({ level: "galewind", start: "race" });
+    expect(readAddress(queryFor("circuit", "online"), "galewind", false)).toEqual({ level: "circuit", start: "online" });
+  });
+
+  it("never names a level other than the loaded one", () => {
+    const query = "?level=galewind&mode=race&room=ABC";
+    const { level } = readAddress(query, "thornknot", true);
+    expect(withLoadedLevel(query, level)).toBe("?level=circuit&mode=race&room=ABC");
+    expect(withLoadedLevel("?level=nowhere", readAddress("?level=nowhere", "thornknot", false).level)).toBe("?level=circuit");
+    for (const right of ["?level=thornknot&mode=race", "?level=arena"]) {
+      expect(withLoadedLevel(right, readAddress(right, "circuit", false).level)).toBe(right);
+    }
+    // One that names none goes on naming none.
+    expect(withLoadedLevel("?room=ABC", "circuit")).toBe("?room=ABC");
+    expect(withLoadedLevel("", "circuit")).toBe("");
+  });
+
+  it("forgets only what to start with", () => {
+    expect(withoutStart("?level=galewind&mode=race")).toBe("?level=galewind");
+    expect(withoutStart("?mode=race")).toBe("");
+  });
+});

@@ -1,0 +1,55 @@
+import { GAME_MODES, type GameMode } from "../settings/settings";
+import { DEFAULT_TRACK, TRACK_IDS, type TrackId } from "../track/catalogue";
+
+/** The flat place for tuning the handling: a level, but not a track one chooses. */
+export const ARENA = "arena";
+
+/** What to start with, without asking. `online` is the way into a race with friends. */
+export type Start = GameMode | "online";
+
+/** What the page's address asks for. */
+export interface Request {
+  level: TrackId | typeof ARENA;
+  /** Null to ask the player. */
+  start: Start | null;
+}
+
+const LEVEL_PARAMETER = "level";
+const START_PARAMETER = "mode";
+const STARTS: readonly Start[] = [...GAME_MODES, "online"];
+
+/**
+ * Reads the query of the page's address. `?level=` wins over the track chosen last. Friends must
+ * all be on the same track, the default one: an invitation wins over both.
+ */
+export function readAddress(query: string, chosenLast: TrackId, invited: boolean): Request {
+  const parameters = new URLSearchParams(query);
+  const start = STARTS.find((option) => option === parameters.get(START_PARAMETER)) ?? null;
+  if (invited || start === "online") return { level: DEFAULT_TRACK, start };
+  const level = parameters.get(LEVEL_PARAMETER);
+  if (level === null) return { level: chosenLast, start };
+  return { level: level === ARENA ? ARENA : (TRACK_IDS.find((id) => id === level) ?? DEFAULT_TRACK), start };
+}
+
+/** The query that opens a track and starts straight away. Nothing of the old address is kept, least of all a room. */
+export const queryFor = (track: TrackId, start: Start): string =>
+  `?${new URLSearchParams({ [LEVEL_PARAMETER]: track, [START_PARAMETER]: start })}`;
+
+const toQuery = (parameters: URLSearchParams): string => (parameters.size === 0 ? "" : `?${parameters}`);
+
+/** The same query without what to start with: once the player has chosen, a reload must not undo it. */
+export function withoutStart(query: string): string {
+  const parameters = new URLSearchParams(query);
+  parameters.delete(START_PARAMETER);
+  return toQuery(parameters);
+}
+
+/**
+ * The same query, naming the level that was loaded if it named another: one that an invitation won
+ * over, or that does not exist. Left there, it would come back once the room is behind.
+ */
+export function withLoadedLevel(query: string, loaded: Request["level"]): string {
+  const parameters = new URLSearchParams(query);
+  if (parameters.has(LEVEL_PARAMETER)) parameters.set(LEVEL_PARAMETER, loaded);
+  return toQuery(parameters);
+}
