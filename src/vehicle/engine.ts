@@ -56,7 +56,7 @@ function torqueCurve(rpmFraction: number): number {
  * Advances a simulated automatic gearbox by one tick.
  *
  * There is no drivetrain model behind it: engine speed is derived from road speed and the gear,
- * and each gear trades force for speed by its ratio. What it buys over a flat force curve is
+ * and a higher gear trades force for speed, by `gearFalloff`. What it buys over a flat force curve is
  * rhythm: a hard first gear, a power cut on every upshift and a rev counter worth listening to.
  */
 export function stepEngine(
