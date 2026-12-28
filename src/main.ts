@@ -1,6 +1,7 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { ARENA, queryFor, readAddress, withLoadedLevel, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
+import { createFramePacer } from "./core/framePacer";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createMenuPad, type PadScreen } from "./core/menuPad";
@@ -77,6 +78,8 @@ const FALL_RESET_HEIGHT = -30;
  * be minutes: the simulation caps its own catch-up, and effects must not try to fill it either.
  */
 const MAX_FRAME_SECONDS = 0.1;
+/** Pictures a second while nobody drives: in the menus and with the game paused. */
+const RESTING_FRAME_RATE = 30;
 
 /** The recording of a race goes on this long after the player's flag, seconds. */
 const RECORD_AFTER_FLAG = 4;
@@ -460,12 +463,19 @@ async function start(): Promise<void> {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   /** Time of what moves on the mode menu and behind it: the game's own stands still. */
   let menuSeconds = 0;
+  const pacer = createFramePacer();
   const frame = (time: number): void => {
+    // At every refresh, or a quick tap would fall between two pictures. Before the simulation runs in
+    // this same frame: the press that closes a menu is not for the car.
+    obeyPad();
+    const drivingRate = settings.frameRate === "60" ? 60 : Infinity;
+    if (!pacer.isDue(time, halted() || modeMenu.open ? RESTING_FRAME_RATE : drivingRate)) {
+      requestAnimationFrame(frame);
+      return;
+    }
     // Paused, time stands still: the picture is still drawn, so that changes show behind the menu.
     const sinceLastFrame = Math.min((time - lastTime) / 1000, MAX_FRAME_SECONDS);
     lastTime = time;
-    // Before the simulation runs in this same frame: the press that closes a menu is not for the car.
-    obeyPad();
     if (modeMenu.open) {
       if (!reducedMotion.matches) menuSeconds += sinceLastFrame;
       modeMenu.update(menuSeconds);

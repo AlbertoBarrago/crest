@@ -1,6 +1,7 @@
 import type { PadScreen } from "../core/menuPad";
 import {
   CAMERA_VIEWS,
+  FRAME_RATES,
   GRAPHICS_QUALITIES,
   RACING_LINE_MODES,
   STEERING_RESPONSES,
@@ -47,6 +48,8 @@ const LABELS: Record<string, string> = {
   full: "Full line",
   high: "High",
   low: "Low (faster)",
+  "60": "60 per second",
+  display: "As the display",
   smooth: "Smooth",
   normal: "Normal",
   sharp: "Sharp",
@@ -133,6 +136,15 @@ export function createSettingsMenu(document: Document, settings: Settings, event
         settings.graphics = quality;
         change();
       }),
+    ),
+    row(
+      document,
+      "Frame rate",
+      choice(document, FRAME_RATES, settings.frameRate, (rate) => {
+        settings.frameRate = rate;
+        change();
+      }),
+      "On a fast display 60 keeps the computer cooler.",
     ),
   );
   const camera = choice(
