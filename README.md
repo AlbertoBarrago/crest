@@ -105,7 +105,7 @@ cp .dev.vars.example .dev.vars
 pnpm dev          # rooms on ws://localhost:8787, where the dev server of the game looks for them
 ```
 
-The server is a Cloudflare Worker with one Durable Object per room. `pnpm deploy` in `server/` publishes it; its public address goes in `src/net/roomsUrl.ts`, and the sites allowed to use it in `server/wrangler.jsonc`. Publish the server before a game that speaks a newer `PROTOCOL_VERSION`.
+The server is a Cloudflare Worker with one Durable Object per room. `pnpm run deploy` in `server/` publishes it (not `pnpm deploy`, which is a command of pnpm itself); its public address goes in `src/net/roomsUrl.ts`, and the sites allowed to use it in `server/wrangler.jsonc`. Publish the server before a game that speaks a newer `PROTOCOL_VERSION`.
 
 How it is put together, in short:
 
