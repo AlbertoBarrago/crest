@@ -45,7 +45,7 @@ Smoke flows on the handling arena (`?level=arena`, always):
 
 Smoke flows on the circuit (`?mode=timeAttack`, always):
 
-11. Start: load the page, wait 1 s. Expected: no console errors or warnings, `wheelsInContact === 4`, the car on the start line (`position.x` and `position.z` near 0, `position.y` below 1.2).
+11. Start: load the page, wait 1 s. Expected: no console errors or warnings, `wheelsInContact === 4`, the car standing on the grid (`position.x` near 0, `position.z` near -6, `position.y` below 1.2).
 12. Start straight and kicker: hold `KeyW`. Expected: within 9 s the car is airborne with `position.z` above 150, then `currentPose.landings` reaches 1 with `position.x` still within 3 of 0.
 13. Frame rate on the circuit: as step 10. Expected: at least 50.
 
