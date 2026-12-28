@@ -1,6 +1,8 @@
+import { GRID_START } from "../level/level";
 import type { Vec3 } from "../physics/math";
 import type { Track } from "../track/track";
-import type { VehiclePose } from "../vehicle/vehicle";
+import { DEFAULT_TUNING } from "../vehicle/tuning";
+import { rideHeight, type VehiclePose } from "../vehicle/vehicle";
 import type { Road } from "./driver";
 import type { RaceCar } from "./race";
 
@@ -26,12 +28,15 @@ export interface Placing {
   clearStation(index: number, cars: readonly RaceCar[], poses: readonly VehiclePose[]): number;
 }
 
-/** The first car's distance from the line, the gap to each next one, and how far off the centre, metres. */
-const GRID_START = 6;
+/** The gap from each car of the grid to the next one, and how far off the centre they stand, metres. */
 const GRID_GAP = 8;
 const GRID_OFFSET = 3.4;
-/** Dropped from here, a car settles on its springs in a moment. */
-export const DROP = 0.8;
+const GRID_HEIGHT = rideHeight(DEFAULT_TUNING);
+/**
+ * A car put back on the road is dropped from a little higher: it is placed level, and in a banked
+ * corner one side of it would start inside its springs.
+ */
+const DROP_HEIGHT = 0.8;
 /** Room a car needs to be put back on the road, metres, and seconds before the next one gets there. */
 const CLEAR_ROOM = 9;
 const CLEAR_SECONDS = 1.5;
@@ -44,26 +49,26 @@ export function createPlacing(track: Track, road: Road): Placing {
   const wrap = (station: number): number => ((station % count) + count) % count;
   const behind = (slot: number): number => Math.round((GRID_START + slot * GRID_GAP) / track.spacing);
 
-  /** A place on the road at a station, `offset` metres left of the centre line. */
-  const spot = (station: number, offset: number): Spot => {
+  /** A place at a station, `offset` metres left of the centre line and `height` above the road. */
+  const spot = (station: number, offset: number, height: number): Spot => {
     const at = track.stations[wrap(station)];
     if (!at) throw new Error("A race needs a track with stations");
     return {
       position: {
         x: at.position.x + at.left.x * offset,
-        y: at.position.y + at.left.y * offset + DROP,
+        y: at.position.y + at.left.y * offset + height,
         z: at.position.z + at.left.z * offset,
       },
       heading: Math.atan2(at.forward.x, at.forward.z),
     };
   };
-  const onLine = (station: number): Spot => spot(station, road.line[wrap(station)]?.offset ?? 0);
+  const onLine = (station: number): Spot => spot(station, road.line[wrap(station)]?.offset ?? 0, DROP_HEIGHT);
 
   return {
     wrap,
     onLine,
     grid: (cars) => Array.from({ length: cars }, (_, slot) => behind(slot)),
-    gridSpot: (slot) => spot(-behind(slot), slot % 2 === 0 ? GRID_OFFSET : -GRID_OFFSET),
+    gridSpot: (slot) => spot(-behind(slot), slot % 2 === 0 ? GRID_OFFSET : -GRID_OFFSET, GRID_HEIGHT),
     clearStation(index, cars, poses) {
       /** Seconds before another car gets to a station, 0 if one is already there. */
       const secondsAlone = (station: number): number => {

@@ -165,6 +165,10 @@ export function staticSuspensionLength(tuning: VehicleTuning): number {
   return Math.max(restLength - maxTravel, restLength - GRAVITY / (4 * stiffness));
 }
 
+/** Height of the chassis centre above flat ground with the car standing still: put there, it does not drop. */
+export const rideHeight = (tuning: VehicleTuning): number =>
+  tuning.wheels.radius + staticSuspensionLength(tuning) - tuning.wheels.mountHeight;
+
 const moveToward = (current: number, target: number, maxDelta: number): number =>
   current + Math.max(-maxDelta, Math.min(maxDelta, target - current));
 
@@ -227,7 +231,7 @@ function restingPose(tuning: VehicleTuning, position: Vec3): VehiclePose {
     position: { ...position },
     rotation: { ...IDENTITY },
     wheels: Array.from({ length: WHEEL_COUNT }, () => ({
-      suspensionLength: tuning.suspension.restLength,
+      suspensionLength: staticSuspensionLength(tuning),
       steering: 0,
       spin: 0,
       inContact: false,

@@ -82,5 +82,7 @@ export function createWorld(level: Level): RAPIER.World {
     world.createCollider(shape.setFriction(BARRIER_FRICTION).setCollisionGroups(BARRIER_GROUPS));
   }
 
+  // Rays only find colliders that a step has indexed: without it the wheels of the first tick find no road.
+  world.step();
   return world;
 }
