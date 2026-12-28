@@ -27,6 +27,8 @@ export interface Settings {
   ghost: boolean;
   /** 0 to 1. */
   volume: number;
+  /** Of the music of the menus, 0 to 1, under the volume of everything. */
+  music: number;
   graphics: GraphicsQuality;
   frameRate: FrameRate;
   camera: CameraView;
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   racingLine: "full",
   ghost: true,
   volume: 0.5,
+  music: 0.6,
   graphics: "high",
   frameRate: "60",
   camera: "chase",
@@ -61,6 +64,9 @@ export const STEERING_SPEED: Record<SteeringResponse, number> = { smooth: 0.7, n
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
   allowed.find((option) => option === value) ?? fallback;
 
+const level = (value: unknown, fallback: number): number =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback;
+
 /**
  * Settings from whatever was stored. Anything missing, of the wrong type or out of range falls
  * back to its default on its own, so that settings saved by an older version, or edited by hand,
@@ -68,7 +74,6 @@ const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback
  */
 export function parseSettings(stored: unknown): Settings {
   const fields: Record<string, unknown> = typeof stored === "object" && stored !== null ? { ...stored } : {};
-  const volume = fields.volume;
   return {
     mode: oneOf(GAME_MODES, fields.mode, DEFAULT_SETTINGS.mode),
     difficulty: oneOf(DIFFICULTIES, fields.difficulty, DEFAULT_SETTINGS.difficulty),
@@ -76,7 +81,8 @@ export function parseSettings(stored: unknown): Settings {
     track: oneOf(TRACK_IDS, fields.track, DEFAULT_SETTINGS.track),
     racingLine: oneOf(RACING_LINE_MODES, fields.racingLine, DEFAULT_SETTINGS.racingLine),
     ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
-    volume: typeof volume === "number" && Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : DEFAULT_SETTINGS.volume,
+    volume: level(fields.volume, DEFAULT_SETTINGS.volume),
+    music: level(fields.music, DEFAULT_SETTINGS.music),
     graphics: oneOf(GRAPHICS_QUALITIES, fields.graphics, DEFAULT_SETTINGS.graphics),
     frameRate: oneOf(FRAME_RATES, fields.frameRate, DEFAULT_SETTINGS.frameRate),
     camera: oneOf(CAMERA_VIEWS, fields.camera, DEFAULT_SETTINGS.camera),

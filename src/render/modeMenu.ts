@@ -1,6 +1,6 @@
 import type { MenuCommand, PadScreen } from "../core/menuPad";
 import { loadBestLap } from "../race/bestLapStore";
-import { DIFFICULTIES, type Difficulty, type GameMode, type Settings } from "../settings/settings";
+import { DEFAULT_SETTINGS, DIFFICULTIES, type Difficulty, type GameMode, type Settings } from "../settings/settings";
 import { TRACKS, trackEntry, type TrackId } from "../track/catalogue";
 import { paceOf, type Pace } from "../track/pace";
 import { buildRacingLine, type RacingLinePoint } from "../track/racingLine";
@@ -26,6 +26,8 @@ export interface ModeMenuEvents {
   online: ((track: TrackId) => void) | null;
   /** The player asked for the best laps of a track. The menu stays open underneath. Null where there is no leaderboard. */
   leaderboard: ((track: TrackId) => void) | null;
+  /** The player switched the music on or off: `settings` has already been updated. */
+  musicSwitched(): void;
 }
 
 /** The track of this page, already worked out for the race. */
@@ -126,7 +128,16 @@ export function createModeMenu(
   showCredits.addEventListener("click", () => credits.show());
   const showLeaderboard = Object.assign(block("button", "about", "Leaderboard"), { type: "button", hidden: !leaderboard });
   showLeaderboard.addEventListener("click", () => leaderboard?.(picked));
-  const more = block("div", "more", showLeaderboard, showCredits);
+  const music = Object.assign(block("button", "about"), { type: "button" });
+  const nameMusic = (): void => {
+    music.textContent = settings.music > 0 ? "Music: on" : "Music: off";
+  };
+  music.addEventListener("click", () => {
+    settings.music = settings.music > 0 ? 0 : DEFAULT_SETTINGS.music;
+    nameMusic();
+    events.musicSwitched();
+  });
+  const more = block("div", "more", music, showLeaderboard, showCredits);
   const hints = block(
     "p",
     "hints",
@@ -205,6 +216,7 @@ export function createModeMenu(
       for (const { difficulty, control } of difficultyRadios) control.checked = difficulty === settings.difficulty;
       qualifying.checked = settings.qualifying;
       for (const { choice, control } of modeRadios) control.checked = choice === settings.mode;
+      nameMusic();
       updates = 0;
       dialog.showModal();
       refresh();

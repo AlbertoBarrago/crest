@@ -8,7 +8,7 @@ Crest is an early, playable work in progress. Tracks and names are original, and
 
 ## Play it
 
-**[Play Crest in your browser](https://albz.it/crest/)**, on a desktop with a keyboard or a gamepad. Click the page or press a key once to start the sound.
+**[Play Crest in your browser](https://albz.it/crest/)**, on a desktop with a keyboard or a gamepad. Press any key once it has loaded: the music starts there.
 
 To run it locally instead you need [Node.js](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io):
 
@@ -76,6 +76,7 @@ Done so far:
 - Three spline-based tracks, from 1.4 to 2.1 km, with elevation, banking and jumps
 - Time attack: lap timer, best lap, ghost car
 - Three camera views, effects and a synthesised engine sound, yours and that of the cars around you
+- An original big beat track in the menus, played by code too. `Music: on` on the start screen switches it off, and its volume is in the options
 - Evening light, a real car model, and a racing line with braking zones
 - Scenery: hills, woods, grass, and solid guardrails, walls and tyres beside the road
 - A map of the track with every car on it
