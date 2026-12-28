@@ -2,7 +2,7 @@ import type { GamepadLike } from "../core/input";
 import { createMenuPad, type MenuCommand } from "../core/menuPad";
 import { loadBestLap } from "../race/bestLapStore";
 import { DIFFICULTIES, type Difficulty, type GameMode, type Settings } from "../settings/settings";
-import { DEFAULT_TRACK, TRACKS, trackEntry, type TrackId } from "../track/catalogue";
+import { TRACKS, trackEntry, type TrackId } from "../track/catalogue";
 import { paceOf, type Pace } from "../track/pace";
 import { buildRacingLine, type RacingLinePoint } from "../track/racingLine";
 import { buildTrack, type Track } from "../track/track";
@@ -25,7 +25,7 @@ export interface ModeMenuEvents {
   /** The menu went away, with or without a choice. */
   closed(): void;
   /** The player wants to race with others online. The menu has already closed. Null where that cannot be done. */
-  online: (() => void) | null;
+  online: ((track: TrackId) => void) | null;
 }
 
 /** The track of this page, already worked out for the race. */
@@ -103,7 +103,6 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
       tracks.append(card.element);
       return { ...card, id: entry.id, track, pace: known && paceOf(known.line) };
     });
-  /** The track picked for the modes that let one choose, kept while another mode is looked at. */
   let picked: TrackId = settings.track;
 
   const opponents = radioGroup("segments", "Opponents");
@@ -136,21 +135,18 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
   /** Shows what there is to decide for the selected mode, and nothing that would have no effect on it. */
   const refresh = (): void => {
     const choice = chosen();
-    const shown = choice === "online" ? DEFAULT_TRACK : picked;
     for (const { id, element, radio: control } of cards) {
-      element.hidden = choice === "online" && id !== shown;
-      control.disabled = choice === "online";
-      control.checked = id === shown;
-      if (id === shown) element.scrollIntoView({ block: "nearest", inline: "center" });
+      control.checked = id === picked;
+      if (id === picked) element.scrollIntoView({ block: "nearest", inline: "center" });
     }
-    const { name, about } = trackEntry(shown);
+    const { name, about } = trackEntry(picked);
     trackName.textContent = name;
-    aboutTrack.textContent = choice === "online" ? `Always on ${name}` : about;
+    aboutTrack.textContent = about;
     opponentsRow.hidden = choice !== "race";
     qualifyingRow.hidden = choice !== "race";
   };
   form.addEventListener("change", () => {
-    if (chosen() !== "online") picked = cards.find(({ radio: control }) => control.checked)?.id ?? picked;
+    picked = cards.find(({ radio: control }) => control.checked)?.id ?? picked;
     refresh();
   });
   form.addEventListener("submit", (event) => {
@@ -158,7 +154,7 @@ export function createModeMenu(document: Document, settings: Settings, loaded: L
     const choice = chosen();
     dialog.close();
     if (choice === "online") {
-      online?.();
+      online?.(picked);
       return;
     }
     settings.mode = choice;

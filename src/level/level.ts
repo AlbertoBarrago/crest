@@ -54,5 +54,5 @@ export function createTrackLevel(id: TrackId): Level {
   };
 }
 
-/** The level most tests drive on, and every race with friends. */
+/** The level most tests drive on. */
 export const createCircuitLevel = (): Level => createTrackLevel(DEFAULT_TRACK);

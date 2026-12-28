@@ -23,7 +23,7 @@ import { createSettingsMenu } from "./render/settingsMenu";
 import { createStartLights } from "./render/startLights";
 import { createStartCues } from "./audio/startCue";
 import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
-import { DEFAULT_TRACK, type TrackId } from "./track/catalogue";
+import type { TrackId } from "./track/catalogue";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createCarEffects } from "./render/effects";
 import { createGhostView } from "./render/ghostView";
@@ -253,9 +253,9 @@ async function start(): Promise<void> {
     },
     closed: () => unlockSound(),
     online: level.track && ROOMS_URL
-      ? () => {
-          if (!lobby) {
-            openTrack(DEFAULT_TRACK, "online");
+      ? (track) => {
+          if (!lobby || track !== request.level) {
+            openTrack(track, "online");
             return;
           }
           forgetStart();
@@ -263,9 +263,8 @@ async function start(): Promise<void> {
         }
       : null,
   });
-  // Rooms do not say which track they race on: there is a way into one only from the default track.
-  const lobby = level.name === DEFAULT_TRACK && ROOMS_URL
-    ? createLobbyScreen(document, ROOMS_URL, {
+  const lobby = request.level !== ARENA && ROOMS_URL
+    ? createLobbyScreen(document, ROOMS_URL, request.level, {
         started(room, players, at) {
           const { track } = level;
           if (!track) return;

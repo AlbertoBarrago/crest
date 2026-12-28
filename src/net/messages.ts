@@ -5,7 +5,7 @@
  */
 
 /** Goes up with every change that an older game or server would misread. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const MAX_PLAYERS = 6;
 export const MAX_NAME_LENGTH = 16;
 /** Longest message worth reading, characters. A full room's list of players is well under it. */
@@ -15,6 +15,12 @@ const MAX_MESSAGE_LENGTH = 2000;
 const CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 const CODE_LENGTH = 7;
 export const ROOM_CODE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
+
+/**
+ * The id of a track, as far as the server knows: it compares them and nothing else, so that a new
+ * track does not need a new server.
+ */
+const TRACK_ID = /^[a-z0-9-]{1,32}$/;
 
 /** A new room's code, from random bytes: nobody gets into a room by guessing. */
 export function createRoomCode(random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array): string {
@@ -36,8 +42,8 @@ export interface Player {
 }
 
 export type ClientMessage =
-  /** The first message on a connection. */
-  | { kind: "hello"; version: number; name: string }
+  /** The first message on a connection. `track` is the one the player has loaded, or null if it makes no sense. */
+  | { kind: "hello"; version: number; name: string; track: string | null }
   | { kind: "ready"; ready: boolean }
   /** `sent` is the sender's own clock, and comes back as it is. */
   | { kind: "ping"; sent: number }
@@ -51,6 +57,8 @@ export type ServerMessage =
   | { kind: "welcome"; car: number }
   /** The room cannot be entered. The connection closes after it. */
   | { kind: "refused"; reason: RefusalReason }
+  /** The room is on this track, not on the player's. The connection closes after it. */
+  | { kind: "elsewhere"; track: string }
   /** Everyone in the room, whenever anything about them changes, and whether a race is under way. */
   | { kind: "players"; players: Player[]; racing: boolean }
   /**
@@ -63,6 +71,8 @@ export type ServerMessage =
   | { kind: "finish"; car: number; seconds: number };
 
 type Fields = Record<string, unknown>;
+
+const isTrackId = (value: unknown): value is string => typeof value === "string" && TRACK_ID.test(value);
 
 function parseFields(text: string): Fields | null {
   if (text.length > MAX_MESSAGE_LENGTH) return null;
@@ -94,7 +104,9 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "hello": {
       const name = cleanName(fields.name);
       const { version } = fields;
-      return name !== null && typeof version === "number" ? { kind: "hello", version, name } : null;
+      if (name === null || typeof version !== "number") return null;
+      // Older games do not say their track: they still have to be told that they are old.
+      return { kind: "hello", version, name, track: isTrackId(fields.track) ? fields.track : null };
     }
     case "ready":
       return typeof fields.ready === "boolean" ? { kind: "ready", ready: fields.ready } : null;
@@ -131,6 +143,8 @@ export function parseServerMessage(text: string): ServerMessage | null {
       const reason = REFUSAL_REASONS.find((known) => known === fields.reason);
       return reason ? { kind: "refused", reason } : null;
     }
+    case "elsewhere":
+      return isTrackId(fields.track) ? { kind: "elsewhere", track: fields.track } : null;
     case "players": {
       const players = parsePlayers(fields.players);
       return players && typeof fields.racing === "boolean" ? { kind: "players", players, racing: fields.racing } : null;

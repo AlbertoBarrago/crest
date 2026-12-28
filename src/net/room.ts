@@ -13,6 +13,8 @@ import { CAR_BYTE, isPoseMessage } from "./poseFrame";
 export interface Seat extends Player {
   /** Race time at the flag, seconds, or null while still racing. */
   finished: number | null;
+  /** The same for all: the room is on the track of whoever opened it, for as long as anyone is in. */
+  track: string;
 }
 
 /** How the room reaches its players. `Id` stands for a connection, whatever the server makes of it. */
@@ -36,7 +38,7 @@ export const COOL_DOWN = 45;
 /** From everyone being ready to the lights going out: time to load the grid and to see the lights come on. */
 const COUNTDOWN = 6;
 /** Once one has finished the others have this long to do the same, seconds. */
-const LAST_CALL = 120;
+const LAST_CALL = 180;
 /** Nobody drives a race in less than this: who says so would only cut it short for the others, seconds. */
 const SHORTEST_RACE = 60;
 /** A race ends after this long whatever happens, seconds. */
@@ -122,13 +124,19 @@ export function createRoom<Id>(
     return allowed < 0;
   };
 
-  const enter = (from: Id, { version, name }: Extract<ClientMessage, { kind: "hello" }>): void => {
+  const enter = (from: Id, { version, name, track }: Extract<ClientMessage, { kind: "hello" }>): void => {
     if (version !== PROTOCOL_VERSION) return refuse(from, "version");
     if (startAt !== null) return refuse(from, "racing");
     const taken = new Set([...seats.values()].map(({ car }) => car));
     const car = Array.from({ length: MAX_PLAYERS }, (_, index) => index).find((index) => !taken.has(index));
     if (car === undefined) return refuse(from, "full");
-    seats.set(from, { car, name, ready: false, finished: null });
+    if (track === null) return link.close(from);
+    const [first] = seats.values();
+    if (first && first.track !== track) {
+      send(from, { kind: "elsewhere", track: first.track });
+      return link.close(from);
+    }
+    seats.set(from, { car, name, ready: false, finished: null, track });
     send(from, { kind: "welcome", car });
     announce();
   };

@@ -63,7 +63,7 @@ describe("pose codec", () => {
 
 describe("messages", () => {
   it.each<ClientMessage>([
-    { kind: "hello", version: 1, name: "Alberto" },
+    { kind: "hello", version: 1, name: "Alberto", track: "galewind" },
     { kind: "ready", ready: true },
     { kind: "ping", sent: 12.5 },
     { kind: "finish", seconds: 118.25 },
@@ -74,6 +74,7 @@ describe("messages", () => {
   it.each<ServerMessage>([
     { kind: "welcome", car: 5 },
     { kind: "refused", reason: "full" },
+    { kind: "elsewhere", track: "thornknot" },
     { kind: "players", players: [{ car: 0, name: "Ada", ready: true }, { car: 3, name: "Zoë", ready: false }], racing: false },
     { kind: "start", at: 90 },
     { kind: "pong", sent: 12.5, now: 88 },
@@ -103,6 +104,7 @@ describe("messages", () => {
     '{"kind":"welcome","car":6}',
     '{"kind":"welcome","car":1.5}',
     '{"kind":"refused","reason":"because"}',
+    '{"kind":"elsewhere","track":"../nowhere"}',
     '{"kind":"players","players":{}}',
     '{"kind":"players","players":[null]}',
     '{"kind":"players","racing":false,"players":[{"car":0,"name":"A","ready":true},{"car":0,"name":"B","ready":true}]}',
@@ -124,5 +126,13 @@ describe("messages", () => {
     expect(cleanName("🏎️".repeat(20))?.length).toBeLessThanOrEqual(MAX_NAME_LENGTH * 2);
     expect(cleanName("\u200B")).toBeNull();
     expect(cleanName(7)).toBeNull();
+  });
+});
+
+describe("the first message of a player", () => {
+  it("is understood from an older game too, which does not say its track", () => {
+    const old = { kind: "hello", version: 1, name: "Ada" };
+    expect(parseClientMessage(JSON.stringify(old))).toEqual({ ...old, track: null });
+    expect(parseClientMessage(JSON.stringify({ ...old, track: "<b>" }))).toEqual({ ...old, track: null });
   });
 });

@@ -6,7 +6,7 @@ export interface TestRoom {
   readonly room: Room<number>;
   /** Seconds since the beginning of the test. */
   readonly now: number;
-  join(name: string, events?: Partial<RoomClientEvents>): RoomClient;
+  join(name: string, events?: Partial<RoomClientEvents>, track?: string): RoomClient;
   /** Cuts a player's connection without a word. */
   cut(client: RoomClient): void;
   /** Lets time go by, delivering what arrives meanwhile. */
@@ -44,7 +44,7 @@ export function createTestRoom(delay = 0.03): TestRoom {
     get now() {
       return now;
     },
-    join(name, events) {
+    join(name, events, track = "circuit") {
       const id = nextId++;
       const client = createRoomClient(
         {
@@ -55,8 +55,9 @@ export function createTestRoom(delay = 0.03): TestRoom {
           close: () => post(() => room.leave(id, serverNow())),
         },
         name,
+        track,
         () => now,
-        { changed: () => undefined, started: () => undefined, ...events },
+        { changed: () => undefined, started: () => undefined, elsewhere: () => undefined, ...events },
       );
       clients.set(id, client);
       client.opened();
