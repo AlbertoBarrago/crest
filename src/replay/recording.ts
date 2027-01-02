@@ -15,8 +15,8 @@ export interface Recording {
   clear(): void;
 }
 
-/** Ticks kept: four minutes, more than a race takes. Six cars for that long are some tens of megabytes. */
-export const MAX_TICKS = 14_400;
+/** Ticks kept: six minutes, more than a race takes. Six cars for that long are some 120 megabytes. */
+export const MAX_TICKS = 21_600;
 /** The oldest ticks go this many at a time, so that the list is not moved at every step. */
 export const TRIM_TICKS = 600;
 

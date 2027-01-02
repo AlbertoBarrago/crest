@@ -53,7 +53,6 @@ export interface RaceSession<Car extends RacingCar = Vehicle> {
   dispose(): void;
 }
 
-export const RACE_LAPS = 3;
 export const PLAYER_COLOR = 0xa80f18;
 const OPPONENTS = [
   { name: "Vega", color: 0x1f5fbf, pace: 0.05, bias: 0.4 },
@@ -94,13 +93,14 @@ export const unqualifiedGrid = (difficulty: Difficulty): Entrant[] => [...oppone
  * rules. It knows nothing of how any of it is drawn.
  *
  * @param entrants Who races, the first of the grid first. `PLAYER` is one of them, and may be the only one.
+ * @param laps Of the race: those of the track in the catalogue, unless it is qualifying.
  */
 export function createRaceSession(
   world: RAPIER.World,
   road: Road,
   playerCar: Vehicle,
   entrants: readonly Entrant[],
-  laps = RACE_LAPS,
+  laps: number,
 ): RaceSession {
   const { track } = road;
   const placing = createPlacing(track, road);

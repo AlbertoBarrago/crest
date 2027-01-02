@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../physics/math";
-import { TRACKS } from "./catalogue";
+import { TRACKS, type TrackId } from "./catalogue";
 import { KERB_WIDTH, bendAt, buildTrackMesh, kerbRise, shoulderLine, type MeshData } from "./mesh";
 import { buildTrack, type TrackDefinition } from "./track";
 
@@ -133,13 +133,17 @@ describe("buildTrackMesh", () => {
   });
 });
 
-describe.each(TRACKS)("the track $name", ({ definition }) => {
+/** Longest a lap may be, metres, and the tracks that are meant to be longer. */
+const LONGEST_LAP = 2500;
+const LONG_TRACKS: Partial<Record<TrackId, number>> = {};
+
+describe.each(TRACKS)("the track $name", ({ id, definition }) => {
   const track = buildTrack(definition);
   const count = track.stations.length;
 
-  it("is a lap of between one and two and a half kilometres", () => {
+  it("is a lap of a kilometre at least, and no longer than it is meant to be", () => {
     expect(track.length).toBeGreaterThan(1000);
-    expect(track.length).toBeLessThan(2500);
+    expect(track.length).toBeLessThan(LONG_TRACKS[id] ?? LONGEST_LAP);
   });
 
   it("never comes close enough to itself for two stretches of road to overlap", () => {

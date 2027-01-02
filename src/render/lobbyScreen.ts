@@ -68,7 +68,8 @@ export function createLobbyScreen(document: Document, roomsUrl: string, track: T
 
   const dialog = make("dialog", { id: "lobby" });
   dialog.setAttribute("aria-labelledby", "lobby-title");
-  const title = make("h2", { id: "lobby-title", textContent: `Multiplayer on ${trackEntry(track).name}` });
+  const { name: trackName, laps } = trackEntry(track);
+  const title = make("h2", { id: "lobby-title", textContent: `Multiplayer on ${trackName}, ${laps} laps` });
   const status = make("p");
   status.setAttribute("role", "status");
 

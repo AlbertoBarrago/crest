@@ -28,7 +28,7 @@ import { createSettingsMenu } from "./render/settingsMenu";
 import { createStartLights } from "./render/startLights";
 import { createStartCues } from "./audio/startCue";
 import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
-import type { TrackId } from "./track/catalogue";
+import { trackEntry, type TrackId } from "./track/catalogue";
 import { createChaseCamera } from "./render/chaseCamera";
 import { createEffectsFactory, PLAYER_EFFECTS } from "./render/effects";
 import { RIVAL_COLOR, createGhostView, type GhostView } from "./render/ghostView";
@@ -198,7 +198,8 @@ async function start(): Promise<void> {
       );
     } else {
       const entrants = grid ?? unqualifiedGrid(settings.difficulty);
-      startSession(() => createRaceSession(world, road, vehicle, entrants));
+      const { laps } = trackEntry(request.level);
+      startSession(() => createRaceSession(world, road, vehicle, entrants, laps));
     }
   };
   /** In a race with others nothing stops the game: they would go on without this player. */
@@ -354,7 +355,8 @@ async function start(): Promise<void> {
     ? createLobbyScreen(document, ROOMS_URL, request.level, {
         started(room, players, at) {
           const { track } = level;
-          if (!track) return;
+          if (!track || request.level === ARENA) return;
+          const { laps } = trackEntry(request.level);
           // Whatever this player was looking at, the others are on the grid.
           replay?.close();
           credits.close();
@@ -365,7 +367,7 @@ async function start(): Promise<void> {
           restartRequested = false;
           input.consumeReset();
           grid = null;
-          startSession(() => createOnlineSession(world, track, vehicle, room, players, at));
+          startSession(() => createOnlineSession(world, track, vehicle, room, players, at, laps));
           unlockSound();
         },
         left(reason) {
