@@ -6,7 +6,7 @@ import { POSE_BYTES } from "./poseFrame";
 
 /**
  * A lap as it travels to the leaderboard and back, and as it is kept in the browser: the poses of
- * `poseCodec.ts` one after another, twenty a second. Less than a hundred kilobytes for the longest track.
+ * `poseCodec.ts` one after another, twenty a second. Some hundred and fifty kilobytes for the longest track.
  */
 
 /** One tick in three is sent: the car is drawn in between. */
