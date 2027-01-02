@@ -43,6 +43,32 @@ interface CrashOptions {
   ticks?: number;
 }
 
+/** From how high the rays that look for the ground set off, metres: above any track. */
+const SKY_HEIGHT = 60;
+/** How far from a place its height is checked, metres: much wider than the slit between two triangles. */
+const BESIDE = 0.001;
+/** And how much higher the ground beside it has to be for the ray to have slipped through, metres: more than any slope or step makes. */
+const SLIPPED = 0.05;
+/** Where it is checked, radians: three directions, none of them along an axis, as the edges of a mesh often are. */
+const AROUND = [0.5, 0.5 + (2 * Math.PI) / 3, 0.5 + (4 * Math.PI) / 3];
+
+/**
+ * Height of what a car put down at this place stands on. A ray that falls within a few millionths of a
+ * metre of the edge between two triangles can slip through the mesh and land on the flat ground
+ * underneath: the car would then drive under the road and the bank, and under the barrier too. So
+ * where the ground all around is higher than the ray says, the ground around it is right.
+ */
+export function standingHeight(world: RAPIER.World, x: number, z: number): number {
+  const heightAt = (atX: number, atZ: number): number => {
+    const hit = world.castRay(new RAPIER.Ray({ x: atX, y: SKY_HEIGHT, z: atZ }, { x: 0, y: -1, z: 0 }), SKY_HEIGHT * 2, true);
+    if (!hit) throw new Error("Nothing to stand on here");
+    return SKY_HEIGHT - hit.timeOfImpact;
+  };
+  const here = heightAt(x, z);
+  const around = Math.min(...AROUND.map((angle) => heightAt(x + Math.cos(angle) * BESIDE, z + Math.sin(angle) * BESIDE)));
+  return around > here + SLIPPED ? around : here;
+}
+
 /**
  * Sends a car into every barrier of a kind, at every speed and angle given: at three places along it,
  * from the road, or into its beginning, driving along the line it stands on.
@@ -68,9 +94,7 @@ export function crash(kind: "guardrails" | "walls" | "tyres", speeds: number[], 
           const [across, back] = where === "beginning" ? [0.6, 14] : [where === "road" ? ON_THE_ROAD : out, 0];
           const x = target.x + target.toRoad.x * across - Math.sin(target.heading) * back;
           const z = target.z + target.toRoad.z * across - Math.cos(target.heading) * back;
-          const hit = world.castRay(new RAPIER.Ray({ x, y: 60, z }, { x: 0, y: -1, z: 0 }), 120, true);
-          if (!hit) throw new Error("Nothing to stand on beside the barrier");
-          const car = createVehicle(world, DEFAULT_TUNING, { x, y: 60 - hit.timeOfImpact + RIDE_HEIGHT, z });
+          const car = createVehicle(world, DEFAULT_TUNING, { x, y: standingHeight(world, x, z) + RIDE_HEIGHT, z });
           const bodies: RAPIER.RigidBody[] = [];
           world.forEachRigidBody((body) => bodies.push(body));
           const [body] = bodies;
