@@ -10,7 +10,7 @@ import { foreseeCrashes } from "./crashes";
 import { createDriver, type Road } from "./driver";
 import { createPlacing } from "./placing";
 import { START_SECONDS, createRace } from "./race";
-import { COOL_DOWN_PACE, FALLEN, PLAYER_COLOR, RACE_LAPS, type RaceSession, type Racer, type RacingCar } from "./raceSession";
+import { COOL_DOWN_PACE, FALLEN, PLAYER_COLOR, type RaceSession, type Racer, type RacingCar } from "./raceSession";
 
 /** Paint of each car of a room, the same on every screen: players talk about each other by colour. */
 const ROOM_COLORS = [PLAYER_COLOR, 0x1f5fbf, 0xe0a100, 0x1c8c4e, 0xd8dde2, 0x7a35b0] as const;
@@ -32,6 +32,7 @@ export type RaceRoom = Pick<RoomClient, "car" | "players" | "racing" | "now" | "
  *
  * @param players Who races, in any order: the grid is by car, the same for everyone.
  * @param startAt When the lights go out, on the room's clock.
+ * @param laps Those of the track in the catalogue: the same for everyone, so nobody has to be told.
  */
 export function createOnlineSession(
   world: RAPIER.World,
@@ -40,6 +41,7 @@ export function createOnlineSession(
   room: RaceRoom,
   players: readonly Player[],
   startAt: number,
+  laps: number,
 ): RaceSession<RacingCar> {
   const { track } = road;
   const placing = createPlacing(track, road);
@@ -63,7 +65,7 @@ export function createOnlineSession(
     vehicle: remotes[index] ?? playerCar,
   }));
 
-  const race = createRace(track, placing.grid(line.length), RACE_LAPS);
+  const race = createRace(track, placing.grid(line.length), laps);
   const driver = createDriver(road, { pace: COOL_DOWN_PACE, bias: 0 });
   driver.reset(race.cars[player]?.station ?? 0);
   const nextTick = createTickClock();

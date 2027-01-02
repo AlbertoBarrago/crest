@@ -12,14 +12,16 @@ export interface CatalogueEntry {
   about: string;
   /** What everybody drives on it. Changing it makes the laps driven so far unfair to compare. */
   car: CarId;
+  /** Laps of a race on it, against the opponents or online: fewer on a long one. */
+  laps: number;
   definition: TrackDefinition;
 }
 
 /** Every track there is to drive, in the order they are offered. */
 export const TRACKS = [
-  { id: "circuit", name: "Evenfall", about: "Banked left-handers over a hill, and two jumps", car: "emberline", definition: CIRCUIT },
-  { id: "galewind", name: "Galewind", about: "Long straights, fast sweepers, one jump and a chicane", car: "emberline", definition: GALEWIND },
-  { id: "thornknot", name: "Thornknot", about: "Hairpins both ways, up and down the side of a hill", car: "emberline", definition: THORNKNOT },
+  { id: "circuit", name: "Evenfall", about: "Banked left-handers over a hill, and two jumps", car: "emberline", laps: 3, definition: CIRCUIT },
+  { id: "galewind", name: "Galewind", about: "Long straights, fast sweepers, one jump and a chicane", car: "emberline", laps: 3, definition: GALEWIND },
+  { id: "thornknot", name: "Thornknot", about: "Hairpins both ways, up and down the side of a hill", car: "emberline", laps: 3, definition: THORNKNOT },
 ] as const satisfies readonly CatalogueEntry[];
 
 export type TrackId = (typeof TRACKS)[number]["id"];

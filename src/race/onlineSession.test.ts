@@ -7,6 +7,7 @@ import { createTestRoom } from "../net/testRoom";
 import type { RoomClient } from "../net/roomClient";
 import { rotateVector, type Vec3 } from "../physics/math";
 import { createWorld, initPhysics } from "../physics/world";
+import { DEFAULT_TRACK, trackEntry } from "../track/catalogue";
 import { createRemoteVehicle } from "../vehicle/remoteVehicle";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
@@ -22,7 +23,7 @@ beforeAll(initPhysics);
 const apart = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** Machines with a world each, racing in one room over a connection with 40 ms each way. */
-function meet(paces: number[]) {
+function meet(paces: number[], laps: number = trackEntry(DEFAULT_TRACK).laps) {
   const place = createTestRoom(0.02);
   const { track, car: type } = createCircuitLevel();
   if (!track) throw new Error("The circuit has no track");
@@ -35,7 +36,7 @@ function meet(paces: number[]) {
     const machine: { client: RoomClient; session: RaceSession<RacingCar> | null; tick(): void } = {
       client: place.join(`Driver ${index}`, {
         started(players, at) {
-          machine.session = createOnlineSession(world, road, car, machine.client, players, at);
+          machine.session = createOnlineSession(world, road, car, machine.client, players, at, laps);
           driver.reset(machine.session.race.cars[machine.session.player]?.station ?? 0);
         },
       }),
@@ -116,6 +117,24 @@ describe("a race between machines", () => {
       expect(sessions[0]!.race.order).toEqual(sessions[1]!.race.order);
       const [winner, second] = sessions[0]!.race.order;
       expect(times[0]![winner!]).toBeLessThan(times[0]![second!]!);
+      expect(machines[0]!.client.racing).toBe(false);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
+    "ends after the laps of its track, for everyone",
+    () => {
+      const { machines, run } = meet([0.85, 0.9], 2);
+      const sessions = machines.map(({ session }) => session!);
+      run(150, () => sessions.every(({ race }) => race.cars.every(({ finished }) => finished !== null)));
+      for (const { race, player } of sessions) {
+        expect(race.laps).toBe(2);
+        expect(race.cars[player]!.times.laps).toBe(2);
+      }
+      const [here, there] = sessions.map(({ race }) => race.cars.map(({ finished }) => finished));
+      expect(here).not.toContain(null);
+      expect(here).toEqual(there);
       expect(machines[0]!.client.racing).toBe(false);
     },
     TIMEOUT_MS,

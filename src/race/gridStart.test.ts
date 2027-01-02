@@ -39,14 +39,14 @@ describe.each([ARENA_LEVEL, ...TRACKS.map(({ id }) => createTrackLevel(id))])("t
   });
 });
 
-describe.each(TRACKS)("the grid of $name", ({ id }) => {
+describe.each(TRACKS)("the grid of $name", ({ id, laps }) => {
   const level = createTrackLevel(id);
   const { track } = level;
   if (!track) throw new Error("The level has no track");
 
   it("has every car of a race already standing on its wheels", () => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"));
+    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"), laps);
     const start = session.racers.map((racer) => racer.vehicle.currentPose);
     const furthest = start.map(() => 0);
     for (let tick = 0; tick < TICKS; tick++) {
@@ -64,7 +64,7 @@ describe.each(TRACKS)("the grid of $name", ({ id }) => {
   /** The player's poses at the lights with this much throttle, and the first one after they go out. */
   const waitAtLights = (throttle: number) => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"));
+    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"), laps);
     const waiting: VehiclePose[] = [];
     for (let tick = 0; tick < 1200; tick++) {
       const { started } = session.race;

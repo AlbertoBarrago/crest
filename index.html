@@ -480,7 +480,9 @@
       }
       #mode .tracks {
         display: grid;
-        grid-template-columns: repeat(3, minmax(250px, 1fr));
+        /* One row, however many tracks: a few share the width, more scroll with the next one in sight. */
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(max(250px, 24vw), 1fr);
         gap: var(--gap);
         overflow: auto hidden;
         /* Room for the outline of the focus, which the scrolling would cut. */
@@ -673,7 +675,7 @@
           text-align: center;
         }
         #mode .tracks {
-          grid-template-columns: repeat(3, 82%);
+          grid-auto-columns: 82%;
           scroll-snap-type: x proximity;
         }
         #mode .track {
@@ -699,7 +701,7 @@
           padding: 4px 0;
         }
         #mode .tracks {
-          grid-template-columns: repeat(3, minmax(186px, 1fr));
+          grid-auto-columns: minmax(216px, 1fr);
         }
         #mode .track-map {
           height: min(30vh, 120px);

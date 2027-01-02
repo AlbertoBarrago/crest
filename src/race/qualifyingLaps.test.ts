@@ -10,7 +10,7 @@ import { OPPONENT_LAPS } from "./opponentLaps";
 import { QUALIFYING_LAPS } from "./qualifying";
 import { PLAYER, opponentsAt } from "./raceSession";
 import { START_SECONDS } from "./race";
-import { TIMEOUT_MS, TIME_LIMIT_SECONDS, lineUp } from "./testRace";
+import { TIMEOUT_MS, lineUp, timeLimit } from "./testRace";
 
 beforeAll(initPhysics);
 
@@ -31,7 +31,7 @@ describe.each(TRACKS)("qualifying on $name", { timeout: TIMEOUT_MS }, ({ id }) =
       const [car, racer] = [session.race.cars[0]!, session.racers[0]!];
       const driver = createDriver(road, opponent);
       driver.reset(car.station);
-      while (car.finished === null && session.race.seconds < TIME_LIMIT_SECONDS) {
+      while (car.finished === null && session.race.seconds < timeLimit(track, QUALIFYING_LAPS)) {
         tick(driver.drive(racer.vehicle.currentPose, [], FIXED_STEP_SECONDS));
       }
       expect(car.times.laps).toBe(2);

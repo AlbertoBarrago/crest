@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { initPhysics } from "../physics/world";
 import { TRACKS, type CatalogueEntry } from "../track/catalogue";
 import { CARS, CAR_IDS } from "../vehicle/cars";
-import { TIMEOUT_MS, TIME_LIMIT_SECONDS, lineUp, race } from "./testRace";
+import { TIMEOUT_MS, lineUp, race } from "./testRace";
 
 beforeAll(initPhysics);
 
@@ -13,7 +13,7 @@ describe.each(CAR_IDS.filter((car) => car !== "emberline"))("a race in the %s", 
     const [normal = 0, hard = 0] = (["normal", "hard"] as const).map((difficulty) => {
       const result = race(difficulty, id, car);
       const summary = `${difficulty}: ${JSON.stringify(result)}`;
-      expect(Math.max(...result.finishes), summary).toBeLessThan(TIME_LIMIT_SECONDS);
+      expect(Math.max(...result.finishes), summary).toBeLessThan(result.limit);
       expect(result.rolledSeconds, summary).toBe(0);
       expect(result.teleports, summary).toBe(0);
       expect(result.offRoadSeconds, summary).toBeLessThan(5);

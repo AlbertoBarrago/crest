@@ -23,11 +23,23 @@ export interface TrackJump {
   fall: number;
 }
 
+/** Woods that follow the road, for a track that runs through a forest. */
+export interface RoadsideWoods {
+  /** How much of the roadside is under trees: 1 leaves no clearing, less opens some. */
+  cover: number;
+  /** How deep the wood is, metres from the first place where a tree may stand. Beyond it trees are few. */
+  depth: number;
+  /** How many of the trees are firs, from 0 to 1, more or less: they come in patches. */
+  firs: number;
+}
+
 export interface TrackDefinition {
   points: TrackPoint[];
   /** Road width, metres. */
   width: number;
   jumps: TrackJump[];
+  /** Without it, woods and meadows come as they fall, with no regard for the road. */
+  woods?: RoadsideWoods;
 }
 
 /** Cross-section frame of the road at one place along the centre line. */
@@ -55,6 +67,7 @@ export interface Track {
   stations: Station[];
   /** Distance along the track of each control point, for placing features by hand. */
   pointDistances: number[];
+  woods: RoadsideWoods | null;
 }
 
 /** Target gap between stations. Small enough to resolve the lip of a jump and tight corners. */
@@ -188,5 +201,5 @@ export function buildTrack(definition: TrackDefinition): Track {
     return { distance: index * spacing, position, forward, left, up: cross(forward, left) };
   });
 
-  return { width: definition.width, length: lapLength, spacing, stations, pointDistances };
+  return { width: definition.width, length: lapLength, spacing, stations, pointDistances, woods: definition.woods ?? null };
 }

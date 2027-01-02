@@ -10,7 +10,9 @@ import type { Track } from "./track";
 
 /** Lateral acceleration the test driver is willing to corner at, m/s^2. Well inside the car's grip. */
 const CORNERING_ACCEL = 9;
+/** Seconds for a lap, and the average speed, m/s, that earns a longer one more than that. */
 const TIME_LIMIT_SECONDS = 150;
+const SLOWEST_AVERAGE = 20;
 /** Half the car's width over the wheels, metres: the centre must stay this far inside the edge. */
 const HALF_CAR_WIDTH = 1;
 /** A jump counts as landed if the car touches down within this distance past its lip, metres. */
@@ -73,7 +75,10 @@ function driveCommand(track: Track, pose: VehiclePose, station: number): DriveIn
 
 beforeAll(initPhysics);
 
-describe.each(TRACKS)("a lap of $name", ({ id, definition }) => {
+/** Minutes of driving on a long track: seconds of work on a busy machine. */
+const TIMEOUT_MS = 30_000;
+
+describe.each(TRACKS)("a lap of $name", { timeout: TIMEOUT_MS }, ({ id, definition }) => {
   it("can be completed on the road, flying every jump and landing it upright", () => {
     const level = createTrackLevel(id);
     const track = level.track;
@@ -82,6 +87,7 @@ describe.each(TRACKS)("a lap of $name", ({ id, definition }) => {
     const vehicle = createVehicle(world, structuredClone(level.car.tuning), level.spawn);
 
     const count = track.stations.length;
+    const timeLimit = Math.max(TIME_LIMIT_SECONDS, track.length / SLOWEST_AVERAGE);
     const lips = definition.jumps.map((jump) => (track.pointDistances[jump.point] ?? 0) + jump.offset);
     const landedAt: number[] = [];
     let landings = 0;
@@ -94,7 +100,7 @@ describe.each(TRACKS)("a lap of $name", ({ id, definition }) => {
     let topSpeed = 0;
     let seconds = 0;
 
-    while (stationsCovered < count && seconds < TIME_LIMIT_SECONDS) {
+    while (stationsCovered < count && seconds < timeLimit) {
       const pose = vehicle.currentPose;
       vehicle.applyInput(driveCommand(track, pose, station), FIXED_STEP_SECONDS);
       world.step();
@@ -135,7 +141,7 @@ describe.each(TRACKS)("a lap of $name", ({ id, definition }) => {
     };
     // Reported on failure, so a broken lap says how it went wrong.
     expect(stationsCovered, JSON.stringify(summary)).toBeGreaterThanOrEqual(count);
-    expect(seconds, JSON.stringify(summary)).toBeLessThan(TIME_LIMIT_SECONDS);
+    expect(seconds, JSON.stringify(summary)).toBeLessThan(timeLimit);
     for (const lip of lips) {
       const landed = landedAt.some((distance) => distance > lip && distance < lip + LANDING_ZONE);
       expect(landed, `no landing after the jump at ${Math.round(lip)} m: ${JSON.stringify(summary)}`).toBe(true);

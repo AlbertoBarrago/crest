@@ -1,6 +1,7 @@
 import { shoulderWidth } from "../track/mesh";
-import type { Track } from "../track/track";
+import type { RoadsideWoods, Track } from "../track/track";
 import { hash, planeNoise } from "./noise";
+import { TREE_BOX, type TreeSpecies } from "./treeBox";
 import type { TreePlacement } from "./trees";
 
 /** One tree at most per square of this side, metres. */
@@ -17,12 +18,25 @@ const WOOD_FROM = 0.5;
 const LONE_TREES = 0.035;
 /** Size of a stretch of wood of one species, metres. */
 const SPECIES_SCALE = 110;
+/** Noise above which a stretch is of firs, on a track that does not say how many it wants. */
+const FIRS_FROM = 0.42;
+/** Share of the squares with a tree in a wood that follows the road. */
+const ROADSIDE_SHARE = 0.92;
+/** The smallest tree worth drawing, as a share of a middling one. */
+const SMALLEST = 0.5;
+/** Size of a clearing in it, metres. */
+const CLEARING_SCALE = 90;
+/** From the edge of the road to where its crowns may begin: the signs and the cameras of the replay are nearer, metres. */
+export const CROWN_MARGIN = 5;
 
 /**
  * Chooses where the trees stand: woods with clearings between them and a few lone trees, on the
- * flat ground around the track. They are visual only: the car drives through them.
+ * flat ground around the track. On a track with `woods` of its own they follow the road instead,
+ * close on both sides, and the ground away from it is left nearly bare: trees nobody sees cost as
+ * much as the others. They are visual only: the car drives through them.
  */
 export function placeTrees(track: Track): TreePlacement[] {
+  const { woods } = track;
   // How far from each point of the centre line the ground is taken, on its left and on its right.
   const road = track.stations.map((station) => ({
     x: station.position.x,
@@ -31,17 +45,26 @@ export function placeTrees(track: Track): TreePlacement[] {
     clearLeft: track.width / 2 + shoulderWidth(track, station, 1) + TREE_MARGIN,
     clearRight: track.width / 2 + shoulderWidth(track, station, -1) + TREE_MARGIN,
   }));
-  const isPlantable = (x: number, z: number): boolean => {
+  /** How far a place is from the road and from the first place for a tree, or null if none may stand there. */
+  const survey = (x: number, z: number): { nearest: number; behind: number } | null => {
     let nearest = Infinity;
+    let behind = Infinity;
     for (const point of road) {
       const [dx, dz] = [x - point.x, z - point.z];
-      const distance = Math.hypot(dx, dz);
+      // Not `Math.hypot`, which is several times slower: this runs tens of millions of times.
+      const distance = Math.sqrt(dx * dx + dz * dz);
       const onLeft = dx * point.left.x + dz * point.left.z > 0;
-      if (distance < (onLeft ? point.clearLeft : point.clearRight)) return false;
+      const clear = onLeft ? point.clearLeft : point.clearRight;
+      if (distance < clear) return null;
       nearest = Math.min(nearest, distance);
+      behind = Math.min(behind, distance - clear);
     }
-    return nearest < REACH;
+    return nearest < REACH ? { nearest, behind } : null;
   };
+  /** Share of the squares around a place that hold a tree, in a wood that follows the road. */
+  const roadsideShare = (x: number, z: number, behind: number, { cover, depth }: RoadsideWoods): number =>
+    behind < depth && planeNoise(x / CLEARING_SCALE, z / CLEARING_SCALE, 5) > 1 - cover ? ROADSIDE_SHARE : LONE_TREES;
+  const firsFrom = woods ? 1 - woods.firs : FIRS_FROM;
 
   const xs = road.map(({ x }) => x);
   const zs = road.map(({ z }) => z);
@@ -56,17 +79,21 @@ export function placeTrees(track: Track): TreePlacement[] {
       const z = (row + 0.1 + hash(seed + 0.5) * 0.8) * CELL;
       const wood = planeNoise(x / WOOD_SCALE, z / WOOD_SCALE, 3);
       // Thick in the middle of a wood, thinning out towards its edge.
-      const share = wood > WOOD_FROM ? Math.min(0.85, 0.3 + (wood - WOOD_FROM) * 4) : LONE_TREES;
-      if (hash(seed + 0.9) > share || !isPlantable(x, z)) continue;
+      const openShare = wood > WOOD_FROM ? Math.min(0.85, 0.3 + (wood - WOOD_FROM) * 4) : LONE_TREES;
+      const chance = hash(seed + 0.9);
+      if (chance > (woods ? ROADSIDE_SHARE : openShare)) continue;
+      const place = survey(x, z);
+      if (!place || (woods && chance > roadsideShare(x, z, place.behind, woods))) continue;
       const firs = planeNoise(x / SPECIES_SCALE, z / SPECIES_SCALE, 11);
-      trees.push({
-        // Woods are mostly of one kind, with some of the other mixed in.
-        species: firs + (hash(seed + 0.3) - 0.5) * 0.45 > 0.42 ? "fir" : "broadleaf",
-        x,
-        z,
-        size: 0.75 + hash(seed + 0.7) * 0.75,
-        seed,
-      });
+      // Woods are mostly of one kind, with some of the other mixed in.
+      const species: TreeSpecies = firs + (hash(seed + 0.3) - 0.5) * 0.45 > firsFrom ? "fir" : "broadleaf";
+      let size = 0.75 + hash(seed + 0.7) * 0.75;
+      if (woods) {
+        // The nearest trees to a low road are smaller, and those with no room at all are left out.
+        size = Math.min(size, (place.nearest - track.width / 2 - CROWN_MARGIN) / (TREE_BOX[species].width / 2));
+        if (size < SMALLEST) continue;
+      }
+      trees.push({ species, x, z, size, seed });
     }
   }
   return trees;

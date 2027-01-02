@@ -5,7 +5,8 @@ import { createTrackLevel, withCar, type Level } from "../level/level";
 import { rotateVector } from "../physics/math";
 import { createWorld } from "../physics/world";
 import type { Difficulty } from "../settings/settings";
-import { DEFAULT_TRACK, type TrackId } from "../track/catalogue";
+import { DEFAULT_TRACK, trackEntry, type TrackId } from "../track/catalogue";
+import type { Track } from "../track/track";
 import { CARS, type CarId } from "../vehicle/cars";
 import { createVehicle } from "../vehicle/vehicle";
 import { offsetAt, surveyRoad } from "./driver";
@@ -14,6 +15,9 @@ import { createRaceSession, unqualifiedGrid, type Entrant, type RaceSession } fr
 /** Whole races of six cars: seconds of work on a busy machine. */
 export const TIMEOUT_MS = 60_000;
 export const TIME_LIMIT_SECONDS = 200;
+/** The average speed of the slowest field, m/s: a race too long for the limit at this speed has longer. */
+const SLOWEST_AVERAGE = 32;
+export const timeLimit = (track: Track, laps: number): number => Math.max(TIME_LIMIT_SECONDS, (track.length * laps) / SLOWEST_AVERAGE);
 
 export interface Paddock {
   world: RAPIER.World;
@@ -29,7 +33,7 @@ export function lineUp(
   difficulty: Difficulty = "normal",
   id: TrackId = DEFAULT_TRACK,
   grid: readonly Entrant[] = unqualifiedGrid(difficulty),
-  laps?: number,
+  laps: number = trackEntry(id).laps,
   car?: CarId,
 ): Paddock {
   const level = levelWith(id, car);
@@ -54,12 +58,13 @@ export function race(difficulty: Difficulty, id: TrackId = DEFAULT_TRACK, car?: 
   if (!track) throw new Error("The level has no track");
   const { session, tick } = lineUp(difficulty, id, undefined, undefined, car);
   const opponents = session.racers.slice(0, session.player);
+  const limit = timeLimit(track, session.race.laps);
   let offRoadSeconds = 0;
   let rolledSeconds = 0;
   let teleports = 0;
   let previous = opponents.map(({ vehicle }) => vehicle.currentPose.position);
   while (
-    session.race.seconds < TIME_LIMIT_SECONDS &&
+    session.race.seconds < limit &&
     opponents.some((_, index) => session.race.cars[index]?.finished === null)
   ) {
     tick();
@@ -75,5 +80,5 @@ export function race(difficulty: Difficulty, id: TrackId = DEFAULT_TRACK, car?: 
   }
   const finishes = opponents.map((_, index) => session.race.cars[index]?.finished ?? Infinity);
   const bestLaps = opponents.map((_, index) => session.race.cars[index]?.times.best ?? Infinity);
-  return { finishes, bestLaps, offRoadSeconds, rolledSeconds, teleports };
+  return { limit, finishes, bestLaps, offRoadSeconds, rolledSeconds, teleports };
 }
