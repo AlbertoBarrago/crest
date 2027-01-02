@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { hash } from "./noise";
-
-export type TreeSpecies = "fir" | "broadleaf";
+import { TREE_BOX, type TreeSpecies } from "./treeBox";
 
 export interface TreePlacement {
   species: TreeSpecies;
@@ -45,12 +44,6 @@ const LEAF_CUTOUT = 0.4;
 const PICTURE_CUTOUT = 0.35;
 /** Pixels across the picture of a distant tree. */
 const PICTURE_SIZE = 512;
-
-/** Metres, of a tree of size 1. The pictures are framed by these, so a crown must stay inside them. */
-const TREE_BOX: Record<TreeSpecies, { width: number; height: number }> = {
-  fir: { width: 7, height: 12 },
-  broadleaf: { width: 9, height: 9.5 },
-};
 
 /**
  * Whether a tree at this offset from the viewer is drawn in full: when it is near, or when its
