@@ -37,6 +37,8 @@ export interface CarParts {
   brakeLight: THREE.MeshStandardMaterial;
   /** This car's alone: its colour can be changed. */
   paint: THREE.MeshPhysicalMaterial;
+  /** Gives the car the race number that goes with a paint, if it wears one. */
+  wearNumber?(paint: number): void;
 }
 
 const TYRE_WIDTH = 0.26;

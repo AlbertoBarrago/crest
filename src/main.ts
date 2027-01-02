@@ -21,7 +21,7 @@ import { QUALIFYING_LAPS, rankQualifiers, setTimes, type Qualifier } from "./rac
 import { PLAYER, PLAYER_COLOR, createRaceSession, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
 import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
-import { loadCarModel } from "./render/carModel";
+import { CAR_LOOKS } from "./render/carLook";
 import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
 import { createSettingsMenu } from "./render/settingsMenu";
@@ -113,7 +113,7 @@ async function start(): Promise<void> {
   const input = createInputSource(window);
 
   const view = createLevelView(canvas, level);
-  const createCar = await loadCarModel(tuning).catch((error: unknown) => {
+  const createCar = await CAR_LOOKS[level.car.id](tuning).catch((error: unknown) => {
     // The game is playable without the model: say what went wrong and draw the generated car.
     console.error("Car model not loaded, using the generated car", error);
     return (paint?: number) => createGeneratedCar(tuning, paint);
