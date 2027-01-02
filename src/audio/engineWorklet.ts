@@ -1,9 +1,15 @@
 import { EngineSynth } from "./engineSynth";
+import type { EngineNote } from "./engineTuning";
 
 // The audio thread's own globals: TypeScript's DOM library does not declare them.
 declare const sampleRate: number;
 declare class AudioWorkletProcessor {}
-declare function registerProcessor(name: string, processor: new () => AudioWorkletProcessor): void;
+declare function registerProcessor(name: string, processor: new (options: { processorOptions: EngineOptions }) => AudioWorkletProcessor): void;
+
+/** What the node that plays an engine is made with. */
+export interface EngineOptions {
+  note: EngineNote;
+}
 
 /**
  * Highest value of each parameter; the lowest is 0. Wider than what the game and the debug panel
@@ -21,7 +27,12 @@ class EngineProcessor extends AudioWorkletProcessor {
     automationRate: "k-rate",
   }));
 
-  private readonly synth = new EngineSynth(sampleRate);
+  private readonly synth: EngineSynth;
+
+  constructor({ processorOptions }: { processorOptions: EngineOptions }) {
+    super();
+    this.synth = new EngineSynth(sampleRate, processorOptions.note);
+  }
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][], parameters: Record<string, Float32Array>): boolean {
     const output = outputs[0]?.[0];

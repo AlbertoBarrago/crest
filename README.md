@@ -1,10 +1,10 @@
 # Crest
 
-A 3D racing game that runs in the browser: race five opponents or up to five friends, or go alone against the clock. Three tracks with elevation, banked corners and jumps, a car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
+A 3D racing game that runs in the browser: race five opponents or up to five friends, or go alone against the clock. Four tracks with elevation, banked corners and jumps, three kinds of car you can drift on the throttle, a boost tank you refill by flying and sliding, and a ghost of your best lap to chase.
 
 ![The car entering the first corner of the circuit](docs/screenshot.png)
 
-Crest is an early, playable work in progress. Tracks and names are original, and the car is a fictional design, not a real one (see [Credits](#credits)). It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
+Crest is an early, playable work in progress. Tracks and names are original, and the cars are fictional designs, not real ones (see [Credits](#credits)). It is built in the open, and the most useful thing you can do right now is drive it and say how it felt.
 
 ## Play it
 
@@ -42,7 +42,8 @@ Things worth knowing on your first laps:
 
 - **Race or time attack**: the game asks at the start, and `Esc` lets you change. A race is three laps against five opponents, who drive the same car as you. Choose how fast they are: easy, normal or hard.
 - **Qualifying** decides the grid of a race: one lap from the starting lights and a flying one, alone on the track, and the better one counts against the times of the others. Skip it at any moment from `Esc`: the time you have stands, and without one you start last. Switch it off beside the opponents' level, when you choose Race, to start from the back at once.
-- **Three tracks**, chosen on the start screen, which shows the map, the hills and your best lap of each, and which `Esc`, then `Change mode`, brings back: **Evenfall** (1.4 km, banked left-handers over a hill, two jumps), **Galewind** (2.1 km, long straights, fast sweepers, one jump) and **Thornknot** (1.6 km, hairpins up and down a hill). Each keeps its own best time. `?level=galewind` in the address opens one directly.
+- **Four tracks**, chosen on the start screen, which shows the map, the hills and your best lap of each, and which `Esc`, then `Change mode`, brings back: **Evenfall** (1.4 km, banked left-handers over a hill, two jumps), **Galewind** (2.1 km, long straights, fast sweepers, one jump), **Thornknot** (1.6 km, hairpins up and down a hill) and **Swiftholt** (3.5 km, flat out through a park, three chicanes to brake for). Each keeps its own best time. `?level=galewind` in the address opens one directly.
+- **The track decides the car**, the same for everyone on it, and the start screen says which: the **Emberline**, a V12 supercar at home anywhere, the **Skylance**, a long-tailed V10 prototype made for long straights, and the **Grimwald GT**, a V8 racer with the grip and the springs for crests and bumps. Swiftholt is driven in the Skylance, the other three tracks in the Emberline.
 - **The leaderboard** has the fifty best laps of every track. Open it from the start screen or the options, pick a lap and race against its ghost; the address of the page then takes a friend to the same challenge. Your own lap is sent only if you ask, with the name you choose, and you can remove it. There are no accounts: made-up times are refused, but somebody determined can still cheat.
 - **Multiplayer**, on the track chosen by whoever opens the room. Pick it at the start, open a room and send the link: it brings the others to the same track. Between races whoever has been in the longest can take everyone to another track. Up to six players, no account. Every car has its player's name over it. The race starts when everyone in the room says they are ready, and it does not stop for anyone: `P` and `Esc` do not pause it.
 - **At the lights** the car is out of gear: the throttle revs the engine, and first goes in when they go out. The gears are under the speed, with the one that is in lit up.
@@ -55,7 +56,7 @@ Things worth knowing on your first laps:
 - **Walls, guardrails and tyres are solid.** Brush them and you slide along; hit them head-on and you stop. Reverse out, or press `R`.
 - **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.
 - **Boost** refills in the air, in a drift and when you land a jump cleanly.
-- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of a track. The panel in the top right corner exposes every handling number, live.
+- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of a track. The panel in the top right corner exposes every handling number, live. When you run the game from the source, `?car=skylance` or `?car=grimwald` puts another car on any track, to try it.
 
 ## Tell us how it went
 
@@ -74,10 +75,11 @@ Short and blunt is fine. "The second jump throws me off the road every time" is 
 Done so far:
 
 - Handling: gearbox, boost, throttle-controlled drift, air control, raised kerbs
-- Three spline-based tracks, from 1.4 to 2.1 km, with elevation, banking and jumps
+- Four spline-based tracks, from 1.4 to 3.5 km, with elevation, banking and jumps
 - Time attack: lap timer, best lap, ghost car
 - Three camera views, smoke, dust, skid marks, flames and sparks on every car, and a synthesised engine sound, yours and that of the cars around you
 - An original big beat track in the menus, played by code too. `Music: on` on the start screen switches it off, and its volume is in the options
+- Three kinds of car, each with its own handling, engine note and bodywork
 - Evening light, a real car model, and a racing line with braking zones
 - Scenery: hills, woods, grass, and solid guardrails, walls and tyres beside the road
 - A map of the track with every car on it
@@ -113,7 +115,7 @@ pnpm dev          # rooms on ws://localhost:8787, where the dev server of the ga
 
 The server is a Cloudflare Worker with one Durable Object per room. `pnpm run deploy` in `server/` publishes it (not `pnpm deploy`, which is a command of pnpm itself); its public address goes in `src/net/roomsUrl.ts`, and the sites allowed to use it in `server/wrangler.jsonc`. Publish the server before a game that speaks a newer `PROTOCOL_VERSION`.
 
-The same server keeps the leaderboard, so publish it again when a track is added or changed. To take somebody's lap off the board, in `server/`: `pnpm moderate setup` once (it makes a key, for the server and for this machine), then `pnpm moderate list <track>` and `pnpm moderate remove <track> <id>`. A track goes by its id: `circuit` (Evenfall), `galewind`, `thornknot`.
+The same server keeps the leaderboard, so publish it again when a track is added or changed. To take somebody's lap off the board, in `server/`: `pnpm moderate setup` once (it makes a key, for the server and for this machine), then `pnpm moderate list <track>` and `pnpm moderate remove <track> <id>`. A track goes by its id: `circuit` (Evenfall), `galewind`, `thornknot`, `swiftholt`.
 
 How it is put together, in short:
 
@@ -132,7 +134,7 @@ How it is put together, in short:
 
 Crest is designed and built by [Alberto Barrago](https://github.com/AlbertoBarrago). The game has the same list as this one, under `Credits` on the start screen and in the options.
 
-The car is based on "[Fictional supercar - V12 Goblin](https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786)" by [ollitei](https://sketchfab.com/ollitei), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/). The model was converted to metal/roughness materials, compressed and repainted. It is not covered by this repository's MIT license.
+The Emberline is based on "[Fictional supercar - V12 Goblin](https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786)" by [ollitei](https://sketchfab.com/ollitei), licensed under [CC-BY-4.0](http://creativecommons.org/licenses/by/4.0/). The model was converted to metal/roughness materials, compressed and repainted. It is not covered by this repository's MIT license.
 
 The leaves and the bark of the trees come from [Fir Tree 01](https://polyhaven.com/a/fir_tree_01) and [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) by [Poly Haven](https://polyhaven.com), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/): single twigs and fronds were cut out of their textures and arranged into the pictures in `public/textures`. The grass and the tarmac are made in the same way from [Leafy Grass](https://polyhaven.com/a/leafy_grass), [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) and [Asphalt Track](https://polyhaven.com/a/asphalt_track), also CC0.
 

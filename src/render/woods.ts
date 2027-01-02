@@ -65,13 +65,15 @@ export function placeTrees(track: Track, ground: Ground): TreePlacement[] {
     x: station.position.x,
     z: station.position.z,
     left: station.left,
+    open: (woods?.clearings ?? []).some(([from, to]) => station.distance >= from && station.distance <= to),
     clearLeft: track.width / 2 + shoulderWidth(track, station, 1, ground) + TREE_MARGIN,
     clearRight: track.width / 2 + shoulderWidth(track, station, -1, ground) + TREE_MARGIN,
   }));
-  /** How far a place is from the road and from the first place for a tree, or null if none may stand there. */
-  const survey = (x: number, z: number, reach: number): { nearest: number; behind: number } | null => {
+  /** How far a place is from the road and from the first place for a tree, and whether the road there asks for a clearing, or null if no tree may stand there. */
+  const survey = (x: number, z: number, reach: number): { nearest: number; behind: number; open: boolean } | null => {
     let nearest = Infinity;
     let behind = Infinity;
+    let open = false;
     for (const point of road) {
       const [dx, dz] = [x - point.x, z - point.z];
       // Not `Math.hypot`, which is several times slower: this runs tens of millions of times.
@@ -79,14 +81,17 @@ export function placeTrees(track: Track, ground: Ground): TreePlacement[] {
       const onLeft = dx * point.left.x + dz * point.left.z > 0;
       const clear = onLeft ? point.clearLeft : point.clearRight;
       if (distance < clear) return null;
-      nearest = Math.min(nearest, distance);
+      if (distance < nearest) {
+        nearest = distance;
+        open = point.open;
+      }
       behind = Math.min(behind, distance - clear);
     }
-    return nearest < reach ? { nearest, behind } : null;
+    return nearest < reach ? { nearest, behind, open } : null;
   };
   /** Share of the squares around a place that hold a tree, in a wood that follows the road. */
-  const roadsideShare = (x: number, z: number, behind: number, { cover, depth }: RoadsideWoods): number =>
-    behind < depth && planeNoise(x / CLEARING_SCALE, z / CLEARING_SCALE, 5) > 1 - cover ? ROADSIDE_SHARE : LONE_TREES;
+  const roadsideShare = (x: number, z: number, { behind, open }: { behind: number; open: boolean }, { cover, depth }: RoadsideWoods): number =>
+    !open && behind < depth && planeNoise(x / CLEARING_SCALE, z / CLEARING_SCALE, 5) > 1 - cover ? ROADSIDE_SHARE : LONE_TREES;
   const firsFrom = woods ? 1 - woods.firs : FIRS_FROM;
 
   /** The place for a tree in a square of the ground, and the number its looks are decided by. */
@@ -124,7 +129,7 @@ export function placeTrees(track: Track, ground: Ground): TreePlacement[] {
     const chance = hash(seed + 0.9);
     if (chance > (woods ? ROADSIDE_SHARE : openShare)) return;
     const place = survey(x, z, REACH);
-    if (!place || (woods && chance > roadsideShare(x, z, place.behind, woods))) return;
+    if (!place || (woods && chance > roadsideShare(x, z, place, woods))) return;
     const species = speciesAt(x, z, seed);
     let size = sizeOf(seed);
     if (woods) {

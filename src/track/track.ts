@@ -31,6 +31,8 @@ export interface RoadsideWoods {
   depth: number;
   /** How many of the trees are firs, from 0 to 1, more or less: they come in patches. */
   firs: number;
+  /** Stretches of the lap left open on both sides, metres from the start line: where a corner is better seen from afar. */
+  clearings?: readonly (readonly [from: number, to: number])[];
 }
 
 /** A round hill beside the road. */

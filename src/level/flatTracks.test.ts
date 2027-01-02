@@ -9,7 +9,6 @@ import { buildBarrierBlocks } from "../track/barrierBlocks";
 import { TRACKS, type TrackId } from "../track/catalogue";
 import { buildTrackMesh } from "../track/mesh";
 import { buildRacingLine } from "../track/racingLine";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
 import { createTrackLevel } from "./level";
 
@@ -21,7 +20,7 @@ interface Fingerprints {
 /**
  * Fingerprints of the tracks on flat ground, taken before there was any other. Work on tracks with
  * hills must leave these tracks as they are, tree by tree and tick by tick: their best laps, their
- * leaderboards and the times of the opponents depend on it.
+ * leaderboards and the times of the opponents depend on it. Each is driven in the car of the track.
  *
  * A change meant for these tracks, or for the car, moves some of them. Then, and only then, write
  * the new ones here: the failure shows them.
@@ -65,6 +64,19 @@ const FINGERPRINTS: Record<TrackId, Fingerprints> = {
       racingLine: "4878:617e8285",
     },
     driven: { colliders: "56283:61954710", drive: "9600:69952f6d" },
+  },
+  swiftholt: {
+    laidOut: {
+      road: "47832:ebeead45",
+      shoulders: "56692:b6e0abc7",
+      kerbs: "95664:618d0a52",
+      trackside: "18067:2663199",
+      blocks: "13320:bc6c6541",
+      trees: "20085:ba120a67",
+      tufts: "246745:63926fc6",
+      racingLine: "10626:d87d7634",
+    },
+    driven: { colliders: "88001:8e692ec4", drive: "9600:bdc381f3" },
   },
 };
 
@@ -110,7 +122,7 @@ describe.each(TRACKS)("$name, on flat ground", ({ id }) => {
       blocks: fingerprint(buildBarrierBlocks(level.trackside)),
       trees: fingerprint(placeTrees(track, land).map(({ species, x, z, size, seed }) => [species, x, z, size, seed])),
       tufts: fingerprint(placeTufts(track, land)),
-      racingLine: fingerprint(buildRacingLine(track)),
+      racingLine: fingerprint(buildRacingLine(track, level.car.racingLine)),
     }).toEqual(FINGERPRINTS[id].laidOut);
   });
 
@@ -124,8 +136,8 @@ describe.each(TRACKS)("$name, on flat ground", ({ id }) => {
       colliders.push(shape.type, collider.translation(), collider.rotation(), size, collider.friction(), collider.collisionGroups());
     });
 
-    const car = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
-    const driver = createDriver(surveyRoad(track), { pace: 1, bias: 0 });
+    const car = createVehicle(world, structuredClone(level.car.tuning), level.spawn);
+    const driver = createDriver(surveyRoad(track, level.car), { pace: 1, bias: 0 });
     driver.reset(track.stations.length - 3);
     const poses: unknown[] = [];
     for (let tick = 0; tick < DRIVE_TICKS; tick++) {

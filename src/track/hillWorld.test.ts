@@ -182,8 +182,8 @@ describe("the test hills", () => {
 
   it("are a lap that the driver of the game can drive, up and down the hill", () => {
     const world = createWorld(level);
-    const car = createVehicle(world, DEFAULT_TUNING, level.spawn);
-    const driver = createDriver(surveyRoad(track), { pace: 1, bias: 0 });
+    const car = createVehicle(world, level.car.tuning, level.spawn);
+    const driver = createDriver(surveyRoad(track, level.car), { pace: 1, bias: 0 });
     driver.reset(track.stations.length - 3);
     const seen = new Set<number>();
     let furthest = 0;

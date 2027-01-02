@@ -1,13 +1,15 @@
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { nearestStation } from "../track/nearest";
-import { DEFAULT_RACING_LINE, buildRacingLine, type RacingLinePoint } from "../track/racingLine";
+import { buildRacingLine, type RacingLinePoint } from "../track/racingLine";
 import type { Track } from "../track/track";
+import type { Car } from "../vehicle/cars";
 import type { VehiclePose } from "../vehicle/vehicle";
 
-/** What a driver knows of the track. Worked out once and shared by all of them. */
+/** What a driver knows of the track and of the car they all drive on it. Worked out once and shared by all of them. */
 export interface Road {
   track: Track;
+  car: Car;
   line: readonly RacingLinePoint[];
   /** Speed at each station for a car holding a lane instead of using the whole width, m/s. */
   laneSpeeds: readonly number[];
@@ -77,10 +79,10 @@ const REVERSING_SECONDS = 1.6;
 const conjugate = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
 const clamp = (value: number, low: number, high: number): number => Math.max(low, Math.min(high, value));
 
-export function surveyRoad(track: Track): Road {
+export function surveyRoad(track: Track, car: Car): Road {
   // With no width to use, the racing line is the centre line, and its speeds are those of a lane.
-  const lane = buildRacingLine(track, { ...DEFAULT_RACING_LINE, edgeMargin: track.width / 2 });
-  return { track, line: buildRacingLine(track), laneSpeeds: lane.map(({ speed }) => speed) };
+  const lane = buildRacingLine(track, { ...car.racingLine, edgeMargin: track.width / 2 });
+  return { track, car, line: buildRacingLine(track, car.racingLine), laneSpeeds: lane.map(({ speed }) => speed) };
 }
 
 /** How far to the left of the centre line a position is, at the given station, metres. */

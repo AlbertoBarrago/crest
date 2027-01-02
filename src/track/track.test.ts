@@ -137,7 +137,7 @@ describe("buildTrackMesh", () => {
 
 /** Longest a lap may be, metres, and the tracks that are meant to be longer. */
 const LONGEST_LAP = 2500;
-const LONG_TRACKS: Partial<Record<TrackId, number>> = {};
+const LONG_TRACKS: Partial<Record<TrackId, number>> = { swiftholt: 3600 };
 
 describe.each(TRACKS)("the track $name", ({ id, definition }) => {
   const track = buildTrack(definition);

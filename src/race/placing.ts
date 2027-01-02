@@ -1,7 +1,6 @@
 import { GRID_START } from "../level/level";
 import type { Vec3 } from "../physics/math";
 import type { Track } from "../track/track";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { rideHeight, type VehiclePose } from "../vehicle/vehicle";
 import type { Road } from "./driver";
 import type { RaceCar } from "./race";
@@ -31,7 +30,6 @@ export interface Placing {
 /** The gap from each car of the grid to the next one, and how far off the centre they stand, metres. */
 const GRID_GAP = 8;
 const GRID_OFFSET = 3.4;
-const GRID_HEIGHT = rideHeight(DEFAULT_TUNING);
 /**
  * A car put back on the road is dropped from a little higher: it is placed level, and in a banked
  * corner one side of it would start inside its springs.
@@ -68,7 +66,7 @@ export function createPlacing(track: Track, road: Road): Placing {
     wrap,
     onLine,
     grid: (cars) => Array.from({ length: cars }, (_, slot) => behind(slot)),
-    gridSpot: (slot) => spot(-behind(slot), slot % 2 === 0 ? GRID_OFFSET : -GRID_OFFSET, GRID_HEIGHT),
+    gridSpot: (slot) => spot(-behind(slot), slot % 2 === 0 ? GRID_OFFSET : -GRID_OFFSET, rideHeight(road.car.tuning)),
     clearStation(index, cars, poses) {
       /** Seconds before another car gets to a station, 0 if one is already there. */
       const secondsAlone = (station: number): number => {

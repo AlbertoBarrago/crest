@@ -43,7 +43,7 @@ export const CREDITS: readonly CreditSection[] = [
         url: "https://sketchfab.com/3d-models/fictional-supercar-v12-goblin-0a20e49ad5774d778567cb5c3f345786",
         by: { name: "ollitei", url: "https://sketchfab.com/ollitei" },
         licence: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
-        about: "The car. Modified: materials converted, compressed and repainted.",
+        about: "The Emberline. Modified: materials converted, compressed and repainted.",
         files: ["models/goblin.glb"],
       },
     ],

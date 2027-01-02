@@ -1,10 +1,10 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createLevel, createTrackLevel } from "../level/level";
+import { createLevel, createTrackLevel, withCar } from "../level/level";
 import { rotateVector, type Quat } from "../physics/math";
 import { createWorld } from "../physics/world";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
+import { CARS, type CarId } from "../vehicle/cars";
 import { createVehicle } from "../vehicle/vehicle";
 import { DEFAULT_TRACK, type TrackId } from "./catalogue";
 import type { Terrain } from "./ground";
@@ -18,7 +18,6 @@ const ROOM = 1.6;
 const ON_THE_ROAD = 9;
 /** A car nearer than this to a barrier is measured against its foot, metres. */
 const BESIDE_BARRIER = 5;
-const { halfWidth, halfLength } = DEFAULT_TUNING.chassis;
 const radians = (degrees: number): number => (degrees * Math.PI) / 180;
 
 export interface Impact {
@@ -48,6 +47,8 @@ interface CrashOptions {
   where?: "along" | "road" | "beginning";
   driver?: Driver;
   ticks?: number;
+  /** The track's own unless given. */
+  car?: CarId;
 }
 
 /** From how high the rays that look for the ground set off, metres: above any track on flat ground. */
@@ -112,8 +113,11 @@ function stance(terrain: Terrain | null | undefined, x: number, z: number, yaw: 
  * Sends a car into every barrier of a kind, at every speed and angle given: at three places along it,
  * from the road, or into its beginning, driving along the line it stands on.
  */
-export function crash(kind: "guardrails" | "walls" | "tyres", speeds: number[], angles: number[], { track = DEFAULT_TRACK, where = "along", driver = () => ({}), ticks = 120 }: CrashOptions = {}): Impact[] {
-  const level = typeof track === "string" ? createTrackLevel(track) : createLevel("test", track);
+export function crash(kind: "guardrails" | "walls" | "tyres", speeds: number[], angles: number[], { track = DEFAULT_TRACK, where = "along", driver = () => ({}), ticks = 120, car: type }: CrashOptions = {}): Impact[] {
+  const ownLevel = typeof track === "string" ? createTrackLevel(track) : createLevel("test", track);
+  const level = type ? withCar(ownLevel, CARS[type]) : ownLevel;
+  const { tuning } = level.car;
+  const { halfWidth, halfLength } = tuning.chassis;
   const world = createWorld(level);
   // Rays only find colliders that a step has indexed.
   world.step();
@@ -134,7 +138,7 @@ export function crash(kind: "guardrails" | "walls" | "tyres", speeds: number[], 
           const x = target.x + target.toRoad.x * across - Math.sin(target.heading) * back;
           const z = target.z + target.toRoad.z * across - Math.cos(target.heading) * back;
           const { rotation: start, climb } = stance(level.land?.terrain, x, z, yaw);
-          const car = createVehicle(world, DEFAULT_TUNING, { x, y: standingHeight(world, x, z) + RIDE_HEIGHT, z });
+          const car = createVehicle(world, tuning, { x, y: standingHeight(world, x, z) + RIDE_HEIGHT, z });
           const bodies: RAPIER.RigidBody[] = [];
           world.forEachRigidBody((body) => bodies.push(body));
           const [body] = bodies;

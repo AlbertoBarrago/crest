@@ -2,6 +2,7 @@ import { formatLapTime } from "../race/lapTimer";
 import type { CatalogueEntry } from "../track/catalogue";
 import type { Pace } from "../track/pace";
 import type { Track } from "../track/track";
+import { CARS } from "../vehicle/cars";
 import { buildElevationProfile } from "./elevationProfile";
 import { createMarker, drawMap, svgElement } from "./mapDrawing";
 import { buildMapOutline, mapBearing } from "./mapOutline";
@@ -21,7 +22,7 @@ function jumpsLabel(jumps: number): string {
 }
 
 /** One track to choose: its map, the profile of its hills, and what there is to know about it. */
-export function createTrackCard(document: Document, { id, name, definition }: CatalogueEntry, track: Track): TrackCard {
+export function createTrackCard(document: Document, { id, name, car: carId, definition }: CatalogueEntry, track: Track): TrackCard {
   const text = (className: string, content: string): HTMLSpanElement =>
     Object.assign(document.createElement("span"), { className, textContent: content });
 
@@ -52,7 +53,7 @@ export function createTrackCard(document: Document, { id, name, definition }: Ca
   );
   const about = document.createElement("span");
   about.className = "about-track";
-  about.append(text("name", name), facts, profile, best);
+  about.append(text("name", name), text("car", CARS[carId].name), facts, profile, best);
   const element = document.createElement("label");
   element.className = "card track";
   element.append(radio, map, about);

@@ -1,6 +1,7 @@
 import { LAP_ID } from "../net/lapBoard";
 import { GAME_MODES, type GameMode } from "../settings/settings";
 import { DEFAULT_TRACK, TRACK_IDS, type TrackId } from "../track/catalogue";
+import { CAR_IDS, type CarId } from "../vehicle/cars";
 
 /** The flat place for tuning the handling: a level, but not a track one chooses. */
 export const ARENA = "arena";
@@ -21,6 +22,7 @@ export interface Request {
 const LEVEL_PARAMETER = "level";
 const START_PARAMETER = "mode";
 const RIVAL_PARAMETER = "rival";
+const CAR_PARAMETER = "car";
 const STARTS: readonly Start[] = [...GAME_MODES, "qualifying", "online"];
 
 /**
@@ -35,6 +37,9 @@ export function readAddress(query: string, chosenLast: TrackId, invited: boolean
   // Nobody races on the arena: there is no way into a room there.
   return { level: level === ARENA && !invited && start !== "online" ? ARENA : (TRACK_IDS.find((id) => id === level) ?? DEFAULT_TRACK), start };
 }
+
+/** A car to try on a track that is not its own, or null. Only the development build asks. */
+export const readCar = (query: string): CarId | null => CAR_IDS.find((id) => id === new URLSearchParams(query).get(CAR_PARAMETER)) ?? null;
 
 /** The lap of the leaderboard to race against, or null. An address that does not name its track cannot name one of its laps. */
 export function readRival(query: string): string | null {

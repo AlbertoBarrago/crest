@@ -41,7 +41,10 @@ export function createCarView(tuning: VehicleTuning, parts: CarParts): CarView {
 
   return {
     group,
-    setPaint: (color) => void parts.paint.color.set(color),
+    setPaint(color) {
+      parts.paint.color.set(color);
+      parts.wearNumber?.(color);
+    },
     update(previous, current, alpha) {
       group.position.set(
         lerp(previous.position.x, current.position.x, alpha),
