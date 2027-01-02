@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { VehicleTuning } from "../vehicle/tuning";
 import { wheelMounts, type VehiclePose } from "../vehicle/vehicle";
+import { createParticles, type ParticleKind } from "./particles";
 import { createRubberMaterial, createSkidMarks } from "./skidMarks";
 
 export interface CarEffects {
@@ -15,17 +16,24 @@ export interface CarEffects {
 /** How much a car can have about it at once. */
 export interface EffectsBudget {
   particles: number;
+  sparks: number;
   skidSegments: number;
 }
 
-export const PLAYER_EFFECTS: EffectsBudget = { particles: 220, skidSegments: 900 };
+export const PLAYER_EFFECTS: EffectsBudget = { particles: 220, sparks: 90, skidSegments: 900 };
 /** A landing and a slide at once, and the rubber of a couple of corners: there are five of these. */
-export const OPPONENT_EFFECTS: EffectsBudget = { particles: 120, skidSegments: 400 };
+export const OPPONENT_EFFECTS: EffectsBudget = { particles: 120, sparks: 40, skidSegments: 400 };
 
-const DUST_COLOR = new THREE.Color(0xb9a98f);
-const SMOKE_COLOR = new THREE.Color(0xe6e8ea);
-const DUST_LIFE = 0.9;
-const SMOKE_LIFE = 0.6;
+const DUST: ParticleKind = { life: 0.9, color: new THREE.Color(0xb9a98f), opacity: 0.55 };
+const SMOKE: ParticleKind = { life: 0.6, color: new THREE.Color(0xe6e8ea), opacity: 0.55 };
+/** Brighter than white, so that it glows. */
+const SPARK: ParticleKind = { life: 0.55, color: new THREE.Color(8, 3.6, 1), opacity: 1 };
+const SPARKS_LEAST = 8;
+/** Sparks per m/s that the hit took off the car. */
+const SPARKS_PER_IMPACT = 4;
+/** Share of the car's speed they fly off with, and m/s across which they scatter. */
+const SPARK_CARRY = 0.5;
+const SPARK_SPREAD = 7;
 /** Particles per m/s of landing speed, per wheel. */
 const DUST_PER_IMPACT = 1.6;
 /** m/s of sideways slide where tyre smoke starts, and particles per second per rear wheel above it. */
@@ -40,15 +48,9 @@ const MAX_TRAVEL_SPEED = 130;
 const TRAVEL_SLACK = 3;
 
 const FLAME_LENGTH = 1.5;
-/** 1/s. Particle velocity decays as exp(-drag * t). */
-const PARTICLE_DRAG = 3;
-
-interface Particle {
-  life: number;
-  maxLife: number;
-  velocity: THREE.Vector3;
-  color: THREE.Color;
-}
+/** 1/s. Puffs burst out and then hang, sparks fly on. */
+const PUFF_DRAG = 3;
+const SPARK_DRAG = 1.2;
 
 /** Seeded pseudo-random sequence for particle scatter, so no effect depends on `Math.random`. */
 function createRandom(): () => number {
@@ -79,17 +81,28 @@ function createPuffTexture(): THREE.Texture {
 /** What the effects of every car are drawn with. */
 interface EffectsLook {
   puff: THREE.Material;
+  spark: THREE.Material;
   flame: THREE.Material;
   flameShape: THREE.BufferGeometry;
   rubber: THREE.Material;
 }
 
 function createLook(): EffectsLook {
+  const map = createPuffTexture();
   const puff = new THREE.PointsMaterial({
     size: 1.5,
-    map: createPuffTexture(),
+    map,
     vertexColors: true,
     transparent: true,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const spark = new THREE.PointsMaterial({
+    size: 0.07,
+    map,
+    vertexColors: true,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
     depthWrite: false,
     sizeAttenuation: true,
   });
@@ -104,7 +117,7 @@ function createLook(): EffectsLook {
   // Tip pointing backwards (-Z), base at the exhaust.
   flameShape.rotateX(-Math.PI / 2);
   flameShape.translate(0, 0, -FLAME_LENGTH / 2);
-  return { puff, flame, flameShape, rubber: createRubberMaterial() };
+  return { puff, spark, flame, flameShape, rubber: createRubberMaterial() };
 }
 
 function createFlames(tuning: VehicleTuning, look: EffectsLook): THREE.Group {
@@ -120,9 +133,9 @@ function createFlames(tuning: VehicleTuning, look: EffectsLook): THREE.Group {
 }
 
 /**
- * Landing dust, tyre smoke, skid marks and boost flames. Everything is driven by the pose alone,
- * so the same code draws those of every car, live or in a replay. Returns what makes them for one
- * car: all share the same materials.
+ * Landing dust, tyre smoke, skid marks, boost flames and the sparks of a crash. Everything is
+ * driven by the pose alone, so the same code draws those of every car, live or in a replay.
+ * Returns what makes them for one car: all share the same materials.
  */
 export function createEffectsFactory(tuning: VehicleTuning): (budget: EffectsBudget) => CarEffects {
   const look = createLook();
@@ -133,34 +146,21 @@ function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: Effe
   const random = createRandom();
   const mounts = wheelMounts(tuning);
 
-  const positions = new Float32Array(budget.particles * 3);
-  const colors = new Float32Array(budget.particles * 4);
-  const particles: Particle[] = Array.from({ length: budget.particles }, () => ({
-    life: 0,
-    maxLife: 1,
-    velocity: new THREE.Vector3(),
-    color: DUST_COLOR,
-  }));
-  let nextParticle = 0;
   let smokeDebt = 0;
   let flameClock = 0;
   let seenLandings: number | null = null;
+  let seenHits: number | null = null;
   /** In the air at some picture since the last landing. */
   let flown = false;
   /** Where the car was at the last picture, or null when this one does not follow from it. */
   let lastPlace: THREE.Vector3 | null = null;
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 4));
-  const points = new THREE.Points(geometry, look.puff);
-  // Particles move every frame and the bounding sphere is never recomputed.
-  points.frustumCulled = false;
-
+  const puffs = createParticles(budget.particles, look.puff, { drag: PUFF_DRAG, gravity: 0 });
+  const sparks = createParticles(budget.sparks, look.spark, { drag: SPARK_DRAG, gravity: 9.81 });
   const flames = createFlames(tuning, look);
   const skidMarks = createSkidMarks(REAR_WHEELS.length, budget.skidSegments, look.rubber);
   const object = new THREE.Group();
-  object.add(points, flames, skidMarks.object);
+  object.add(puffs.object, sparks.object, flames, skidMarks.object);
 
   const contact = new THREE.Vector3();
 
@@ -175,22 +175,33 @@ function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: Effe
       .add(car.position);
   };
 
-  const emit = (at: THREE.Vector3, color: THREE.Color, life: number, spread: number, lift: number): void => {
-    const particle = particles[nextParticle];
-    if (!particle) return;
-    positions.set([at.x, at.y + 0.1, at.z], nextParticle * 3);
-    particle.life = life;
-    particle.maxLife = life;
-    particle.color = color;
-    particle.velocity.set((random() - 0.5) * spread, lift * (0.4 + random() * 0.6), (random() - 0.5) * spread);
-    nextParticle = (nextParticle + 1) % budget.particles;
+  const velocity = new THREE.Vector3();
+  const puff = (at: THREE.Vector3, kind: ParticleKind, spread: number, lift: number): void => {
+    at.y += 0.1;
+    velocity.set((random() - 0.5) * spread, lift * (0.4 + random() * 0.6), (random() - 0.5) * spread);
+    puffs.emit(kind, at, velocity);
+    at.y -= 0.1;
+  };
+
+  const hitPlace = new THREE.Vector3();
+  const carMotion = new THREE.Vector3();
+  /** Sparks where the bodywork was hit. They go on with the car for a while, and out in every direction. */
+  const emitSparks = (pose: VehiclePose, car: THREE.Object3D): void => {
+    const count = Math.min(budget.sparks, Math.round(SPARKS_LEAST + pose.hitImpact * SPARKS_PER_IMPACT));
+    hitPlace.set(pose.hitPoint.x, pose.hitPoint.y, pose.hitPoint.z).applyQuaternion(car.quaternion).add(car.position);
+    carMotion.set(0, 0, pose.speed * SPARK_CARRY).applyQuaternion(car.quaternion);
+    const spread = SPARK_SPREAD + pose.hitImpact * 0.4;
+    for (let index = 0; index < count; index++) {
+      velocity.set((random() - 0.5) * spread, random() * spread * 0.5, (random() - 0.5) * spread).add(carMotion);
+      sparks.emit(SPARK, hitPlace, velocity);
+    }
   };
 
   const emitLandingDust = (pose: VehiclePose, car: THREE.Object3D): void => {
     const perWheel = Math.min(14, Math.round(pose.landingImpact * DUST_PER_IMPACT));
     for (let wheel = 0; wheel < mounts.length; wheel++) {
       const at = wheelContact(pose, car, wheel);
-      for (let count = 0; count < perWheel; count++) emit(at, DUST_COLOR, DUST_LIFE, 7, 2.2);
+      for (let count = 0; count < perWheel; count++) puff(at, DUST, 7, 2.2);
     }
   };
 
@@ -202,7 +213,7 @@ function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: Effe
     smokeDebt += SMOKE_RATE * frameSeconds;
     while (smokeDebt >= 1) {
       smokeDebt -= 1;
-      for (const wheel of REAR_WHEELS) emit(wheelContact(pose, car, wheel), SMOKE_COLOR, SMOKE_LIFE, 1.5, 1.4);
+      for (const wheel of REAR_WHEELS) puff(wheelContact(pose, car, wheel), SMOKE, 1.5, 1.4);
     }
   };
 
@@ -213,31 +224,6 @@ function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: Effe
       if (sliding && pose.wheels[wheel]?.inContact) skidMarks.lay(trail, wheelContact(pose, car, wheel));
       else skidMarks.lift(trail);
     });
-  };
-
-  const animateParticles = (frameSeconds: number): void => {
-    points.visible = particles.some(({ life }) => life > 0);
-    if (!points.visible) return;
-    particles.forEach((particle, index) => {
-      const alphaIndex = index * 4 + 3;
-      if (particle.life <= 0) {
-        colors[alphaIndex] = 0;
-        return;
-      }
-      particle.life -= frameSeconds;
-      // Air drag: puffs burst out and then hang. Integrated exactly, so a puff travels the same
-      // distance at any frame rate.
-      const decay = Math.exp(-PARTICLE_DRAG * frameSeconds);
-      const travel = (1 - decay) / PARTICLE_DRAG;
-      positions[index * 3] = (positions[index * 3] ?? 0) + particle.velocity.x * travel;
-      positions[index * 3 + 1] = (positions[index * 3 + 1] ?? 0) + particle.velocity.y * travel;
-      positions[index * 3 + 2] = (positions[index * 3 + 2] ?? 0) + particle.velocity.z * travel;
-      particle.velocity.multiplyScalar(decay);
-      colors.set([particle.color.r, particle.color.g, particle.color.b], index * 4);
-      colors[alphaIndex] = Math.max(0, particle.life / particle.maxLife) * 0.55;
-    });
-    geometry.getAttribute("position").needsUpdate = true;
-    geometry.getAttribute("color").needsUpdate = true;
   };
 
   return {
@@ -258,7 +244,11 @@ function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: Effe
       flown ||= pose.airborne;
       emitTyreSmoke(pose, car, frameSeconds);
       laySkidMarks(pose, car);
-      animateParticles(frameSeconds);
+      // Only upwards: another player's car starts from a pose of this one's, and then tells of no hits.
+      if (seenHits !== null && pose.hits > seenHits) emitSparks(pose, car);
+      seenHits = pose.hits;
+      puffs.update(frameSeconds);
+      sparks.update(frameSeconds);
 
       flames.visible = pose.boosting;
       if (pose.boosting) {
@@ -274,10 +264,12 @@ function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: Effe
       }
     },
     clear() {
-      for (const particle of particles) particle.life = 0;
+      puffs.clear();
+      sparks.clear();
       smokeDebt = 0;
       // The count of the moment jumped to is not a landing that happens now.
       seenLandings = null;
+      seenHits = null;
       flown = false;
       lastPlace = null;
       skidMarks.clear();

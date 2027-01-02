@@ -43,4 +43,16 @@ export interface VehiclePose {
   landings: number;
   /** Downward speed at the latest landing, m/s. */
   landingImpact: number;
+  /** Number of times the bodywork has run into a barrier or another car. Another player's car does not tell of its own. */
+  hits: number;
+  /** Speed the latest hit took off the car, m/s, and where it was on the bodywork, from the car's centre in its own axes. */
+  hitImpact: number;
+  hitPoint: Vec3;
 }
+
+/** What a pose says of hits when there are none to tell of. */
+export const NO_HIT: Pick<VehiclePose, "hits" | "hitImpact" | "hitPoint"> = {
+  hits: 0,
+  hitImpact: 0,
+  hitPoint: { x: 0, y: 0, z: 0 },
+};

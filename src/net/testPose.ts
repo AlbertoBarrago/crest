@@ -1,3 +1,4 @@
+import { NO_HIT } from "../vehicle/pose";
 import type { VehiclePose } from "../vehicle/vehicle";
 
 /** For the tests: a car driving, with a different value in every field that a mix-up would show. */
@@ -25,6 +26,8 @@ export function drivingPose(changes: Partial<VehiclePose> = {}): VehiclePose {
     airborne: true,
     landings: 3,
     landingImpact: 5.5,
+    // As they come out of the codec, which does not send them.
+    ...NO_HIT,
     ...changes,
   };
 }

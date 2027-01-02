@@ -75,7 +75,7 @@ Done so far:
 - Handling: gearbox, boost, throttle-controlled drift, air control, raised kerbs
 - Three spline-based tracks, from 1.4 to 2.1 km, with elevation, banking and jumps
 - Time attack: lap timer, best lap, ghost car
-- Three camera views, smoke, dust, skid marks and flames on every car, and a synthesised engine sound, yours and that of the cars around you
+- Three camera views, smoke, dust, skid marks, flames and sparks on every car, and a synthesised engine sound, yours and that of the cars around you
 - An original big beat track in the menus, played by code too. `Music: on` on the start screen switches it off, and its volume is in the options
 - Evening light, a real car model, and a racing line with braking zones
 - Scenery: hills, woods, grass, and solid guardrails, walls and tyres beside the road

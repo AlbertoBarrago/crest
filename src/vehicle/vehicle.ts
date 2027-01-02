@@ -5,8 +5,9 @@ import { CAR_AGAINST_OBSTACLES_GROUPS, CAR_GROUPS, WHEEL_RAY_GROUPS } from "../p
 import { stepBoost } from "./boost";
 import { EXIT_SPEED_FACTOR, NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
 import { createEngineState, stepEngine } from "./engine";
+import { NO_HITS, stepHits, type Knock } from "./hits";
 import type { VehicleTuning } from "./tuning";
-import type { VehiclePose, WheelPose } from "./pose";
+import { NO_HIT, type VehiclePose, type WheelPose } from "./pose";
 
 export type { VehiclePose, WheelPose };
 
@@ -135,6 +136,11 @@ const speedFade = (speed: number, limit: number): number => Math.max(0, 1 - (spe
 
 const scale = (v: Vec3, factor: number): Vec3 => ({ x: v.x * factor, y: v.y * factor, z: v.z * factor });
 
+const minus = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+
+/** Which of the two shapes of the body (see `createChassis`) meets the barriers and the other cars. */
+const OBSTACLE_SHAPE = 1;
+
 /** Friction of the bodywork, low so that it slides along what it touches. */
 const BODYWORK_FRICTION = 0.3;
 /** How far ahead contacts are looked for when a crash is expected, metres: more than a tick at any speed. */
@@ -208,6 +214,7 @@ function restingPose(tuning: VehicleTuning, position: Vec3): VehiclePose {
     airborne: false,
     landings: 0,
     landingImpact: 0,
+    ...NO_HIT,
   };
 }
 
@@ -229,17 +236,45 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     controller.addWheel(mount, suspensionDirection, axle, tuning.suspension.restLength, tuning.wheels.radius);
   }
 
-  /** Calls `visit` for every surface the bodywork touches, with its normal, which points toward the car. */
-  const forEachTouch = (visit: (towardsCar: Vec3) => void): void => {
-    for (let index = 0; index < chassis.numColliders(); index++) {
-      const shape = chassis.collider(index);
-      world.contactPairsWith(shape, (other) => {
-        world.contactPair(shape, other, (manifold, flipped) => {
-          // The normal points away from the first collider of the pair, which is the chassis unless flipped.
-          if (manifold.numContacts() > 0) visit(scale(manifold.normal(), flipped ? 1 : -1));
-        });
+  /**
+   * Calls `visit` for every surface one of the body's shapes touches, with its normal, which points
+   * toward the car, and the middle of the touch in the car's own axes.
+   */
+  const forEachTouchOf = (shapeIndex: number, visit: (towardsCar: Vec3, middle: () => Vec3) => void): void => {
+    const shape = chassis.collider(shapeIndex);
+    world.contactPairsWith(shape, (other) => {
+      world.contactPair(shape, other, (manifold, flipped) => {
+        const contacts = manifold.numContacts();
+        if (contacts === 0) return;
+        const middle = (): Vec3 => {
+          const sum = { x: 0, y: 0, z: 0 };
+          for (let index = 0; index < contacts; index++) {
+            const point = flipped ? manifold.localContactPoint2(index) : manifold.localContactPoint1(index);
+            sum.x += point?.x ?? 0;
+            sum.y += point?.y ?? 0;
+            sum.z += point?.z ?? 0;
+          }
+          return scale(sum, 1 / contacts);
+        };
+        // The normal points away from the first collider of the pair, which is the chassis unless flipped.
+        visit(scale(manifold.normal(), flipped ? 1 : -1), middle);
       });
-    }
+    });
+  };
+
+  /** The same for every shape of the body. */
+  const forEachTouch = (visit: (towardsCar: Vec3) => void): void => {
+    for (let index = 0; index < chassis.numColliders(); index++) forEachTouchOf(index, visit);
+  };
+
+  /** The hardest of the knocks that a change of speed came from, if the car touches a barrier or another car. */
+  const knockBehind = (change: Vec3): Knock | null => {
+    let hardest: Knock | null = null;
+    forEachTouchOf(OBSTACLE_SHAPE, (towardsCar, middle) => {
+      const impact = dot(change, towardsCar);
+      if (impact > (hardest?.impact ?? 0)) hardest = { impact, point: middle() };
+    });
+    return hardest;
   };
 
   /** True when the bodywork itself rests on something: a car on its roof is not flying. */
@@ -275,6 +310,8 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
   let landings = 0;
   let landingImpact = 0;
   let cleanLandingPending = false;
+  let velocityBefore: Vec3 = { x: 0, y: 0, z: 0 };
+  let hits = NO_HITS;
 
   // Driver-side state carried between ticks.
   let steerAngle = 0;
@@ -528,6 +565,8 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     const velocity = chassis.linvel();
     const speedBefore = forwardSpeed;
     const fallSpeedBefore = -verticalSpeed;
+    hits = stepHits(hits, knockBehind(minus(velocity, velocityBefore)), stepSeconds);
+    velocityBefore = velocity;
 
     forwardSpeed = dot(velocity, rotateVector(rotation, LOCAL_FORWARD));
     lateralSpeed = dot(velocity, rotateVector(rotation, LOCAL_LEFT));
@@ -587,6 +626,9 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
       airborne,
       landings,
       landingImpact,
+      hits: hits.count,
+      hitImpact: hits.impact,
+      hitPoint: hits.point,
     };
   };
 
@@ -616,12 +658,15 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     longAccel = 0;
     latAccel = 0;
     lateralSpeed = 0;
+    velocityBefore = { x: 0, y: 0, z: 0 };
+    hits = { ...hits, rest: 0, pending: null };
     wheelsInContact = 0;
     for (const wheel of FRONT_WHEELS) controller.setWheelSteering(wheel, 0);
     // The controller still holds wheel contacts from the old position until its next update, so
     // the pose is rebuilt at rest instead of read back. Both poses jump together, otherwise the
-    // renderer would sweep the car across the arena. Landings are a running count and survive.
-    currentPose = { ...restingPose(tuning, position), rotation, landings, landingImpact };
+    // renderer would sweep the car across the arena. Landings and hits are running counts and survive.
+    const counts = { landings, landingImpact, hits: hits.count, hitImpact: hits.impact, hitPoint: hits.point };
+    currentPose = { ...restingPose(tuning, position), rotation, ...counts };
     previousPose = currentPose;
   };
 
