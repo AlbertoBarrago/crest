@@ -8,7 +8,7 @@ Crest is an early, playable work in progress. Tracks and names are original, and
 
 ## Play it
 
-**[Play Crest in your browser](https://albz.it/crest/)**, on a desktop with a keyboard or a gamepad. Press any key once it has loaded: the music starts there.
+**[Play Crest in your browser](https://albz.it/crest/)**, on a desktop with a keyboard or a gamepad, or on a phone held on its side. Press any key, or tap, once it has loaded: the music starts there.
 
 To run it locally instead you need [Node.js](https://nodejs.org) 22 or newer and [pnpm](https://pnpm.io):
 
@@ -38,6 +38,19 @@ Then open the address Vite prints (usually `http://localhost:5173`).
 
 A gamepad works too, in every menu: `Start` opens the options, the left stick or the d-pad moves about and changes what is chosen, `A` confirms, `B` goes back where there is somewhere to go back to. In a replay `A` pauses, left and right skip 5 seconds, up changes camera, down is slow motion and `B` exits. Only your name takes a keyboard. On the keyboard the arrows move about, `Enter` starts and `Esc` goes back.
 
+On a phone or a tablet the controls are on the screen, from the first touch until you use a key, a gamepad or a mouse:
+
+| Touch | Action |
+| --- | --- |
+| Left thumb, anywhere in the lower left | Steer: drag left or right from where the thumb lands. The further, the more |
+| `GAS`, `BRAKE` | Throttle, and brake. From standstill the brake is reverse |
+| `BOOST` | Throttle and boost together |
+| `DRIFT` | Throttle and handbrake together. Slide onto it in a corner and back to `GAS` to start a drift |
+| Round arrow, top right | Same as `R` |
+| Two bars, top right | Same as `Esc`: pause and options |
+
+The right thumb can slide from one pedal to another without lifting. Held upright, the game waits for you to turn the phone, except in a race with others. The camera is in the options; looking back and tilting in the air need a key or a gamepad.
+
 Things worth knowing on your first laps:
 
 - **Race or time attack**: the game asks at the start, and `Esc` lets you change. A race is three laps against five opponents, who drive the same car as you. Choose how fast they are: easy, normal or hard.
@@ -65,7 +78,7 @@ Feedback is the point of this release. Open an [issue](https://github.com/Albert
 
 - How the car feels: steering at low and high speed, braking, drifting, landing the jumps
 - Where on the track you lost control or got bored
-- Your best lap time, and whether you used keyboard or gamepad
+- Your best lap time, and whether you used keyboard, gamepad or touch
 - Browser, operating system and roughly how smooth it ran
 - Anything that looked broken, with a screenshot if you can
 
@@ -87,8 +100,9 @@ Done so far:
 - Races: qualifying for the grid, opponents that follow the racing line, overtake and recover, starting lights, standings
 - Cinematic replay of a lap or a race
 - Multiplayer races, in rooms opened with a link
-- A start screen with the map, the hills and your best lap of every track, for mouse, keyboard and gamepad
+- A start screen with the map, the hills and your best lap of every track, for mouse, touch, keyboard and gamepad
 - Options menu, saved between visits
+- Touch controls, and lighter graphics on phones
 
 Next:
 

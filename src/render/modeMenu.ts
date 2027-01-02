@@ -139,6 +139,10 @@ export function createModeMenu(
     nameMusic();
     events.musicSwitched();
   });
+  // Escape, where there is none. Only for touch: a gamepad and a keyboard have their own.
+  const leave = Object.assign(block("button", "close for-touch", "×"), { type: "button" });
+  leave.setAttribute("aria-label", "Back");
+  leave.addEventListener("click", () => dialog.close());
   const more = block("div", "more", music, showLeaderboard, showCredits);
   const hints = block(
     "p",
@@ -152,6 +156,7 @@ export function createModeMenu(
     block("header", "", title, modes),
     block("div", "stage", hero, tracks),
     block("footer", "", block("div", "options", opponentsRow, qualifyingRow), block("div", "aside", hints, more), start),
+    leave,
   );
   dialog.append(form);
   document.body.append(dialog);
