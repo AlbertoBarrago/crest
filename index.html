@@ -109,6 +109,26 @@
         font-weight: 700;
         color: #ffd166;
       }
+      #gears {
+        display: flex;
+        gap: 4px;
+        margin-top: 4px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+      #gears span {
+        width: 22px;
+        padding: 1px 0;
+        border-radius: 4px;
+        text-align: center;
+        background: rgba(255, 255, 255, 0.12);
+        color: rgba(242, 244, 247, 0.6);
+      }
+      #gears span.in {
+        background: #ffd166;
+        color: #14171c;
+        text-shadow: none;
+      }
       .meter {
         width: 260px;
         height: 8px;
@@ -1137,6 +1157,7 @@
       <div>
         <span id="speed">0</span><span id="speed-unit">km/h</span><span id="gear" aria-label="Gear">1</span>
       </div>
+      <div id="gears" aria-hidden="true"></div>
       <div class="meter" aria-hidden="true"><div id="revs-fill"></div></div>
       <div class="meter" id="boost" role="meter" aria-label="Boost" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div id="boost-fill"></div>

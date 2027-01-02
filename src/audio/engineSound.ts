@@ -112,8 +112,8 @@ function createEngineVoice(context: BaseAudioContext, output: AudioNode): Engine
   return {
     update(pose, redlineRpm, settings, now) {
       if (pose.gear !== seenGear) {
-        // One forward gear at a time: reverse, a reset or a jump in the replay is not a gear change to hear.
-        if (seenGear > 0 && Math.abs(pose.gear - seenGear) === 1) {
+        // One forward gear at a time: reverse, out of gear, a reset or a jump in the replay is not a gear change to hear.
+        if (seenGear > 0 && pose.gear > 0 && Math.abs(pose.gear - seenGear) === 1) {
           const upshift = pose.gear > seenGear;
           shiftLoad = upshift ? UPSHIFT_LOAD : BLIP_LOAD;
           shiftEnds = now + (upshift ? UPSHIFT_CUT : DOWNSHIFT_BLIP);

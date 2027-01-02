@@ -1,5 +1,5 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { NEUTRAL_INPUT } from "../core/input";
+import { heldOnGrid } from "../core/input";
 import { createTickClock } from "../net/clock";
 import type { Player } from "../net/messages";
 import { REPORT_TICKS } from "../net/remoteCar";
@@ -135,7 +135,7 @@ export function createOnlineSession(
         remote.drive(report?.pose ?? remote.currentPose, stepSeconds);
       });
 
-      if (!race.started) playerCar.applyInput({ ...NEUTRAL_INPUT, handbrake: true }, stepSeconds);
+      if (!race.started) playerCar.applyInput(heldOnGrid(input), stepSeconds);
       else if (race.cars[player]?.finished === null) playerCar.applyInput(input, stepSeconds);
       else {
         const others = poses().filter((_, index) => index !== player && solid[index] && !left[index]);

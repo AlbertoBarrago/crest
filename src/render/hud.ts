@@ -15,10 +15,19 @@ function requireElement(root: ParentNode, selector: string): HTMLElement {
   return element;
 }
 
-const gearLabel = (gear: number): string => (gear < 0 ? "R" : gear.toString());
+const gearLabel = (gear: number): string => (gear < 0 ? "R" : gear === 0 ? "N" : gear.toString());
+/** A gear going in: the letter jumps out and settles. */
+const SHIFT_KEYFRAMES: Keyframe[] = [
+  { transform: "scale(1.7)", color: "#fff" },
+  { transform: "scale(1)", color: "#ffd166" },
+];
+const SHIFT_MILLISECONDS = 220;
 
-/** Binds the HUD markup in index.html. The bars move by transform only, which costs no layout. */
-export function createHud(root: ParentNode): Hud {
+/**
+ * Binds the HUD markup in index.html, for a car with this many forward gears. The bars move by
+ * transform only, which costs no layout.
+ */
+export function createHud(root: Document, gearCount: number): Hud {
   const speed = requireElement(root, "#speed");
   const gear = requireElement(root, "#gear");
   const revs = requireElement(root, "#revs-fill");
@@ -29,11 +38,29 @@ export function createHud(root: ParentNode): Hud {
     if (element.textContent !== text) element.textContent = text;
   };
 
+  const ladder = requireElement(root, "#gears");
+  const rungs = new Map<number, HTMLElement>();
+  for (let index = -1; index <= gearCount; index++) {
+    const rung = root.createElement("span");
+    rung.textContent = gearLabel(index);
+    rungs.set(index, rung);
+  }
+  ladder.replaceChildren(...rungs.values());
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let shownGear: number | null = null;
+  const showGear = (next: number): void => {
+    if (next === shownGear) return;
+    setText(gear, gearLabel(next));
+    for (const [index, rung] of rungs) rung.classList.toggle("in", index === next);
+    if (shownGear !== null && !calm.matches) gear.animate(SHIFT_KEYFRAMES, { duration: SHIFT_MILLISECONDS, easing: "ease-out" });
+    shownGear = next;
+  };
+
   return {
     update(pose, redlineRpm) {
       const revFraction = Math.min(1, pose.rpm / redlineRpm);
       setText(speed, Math.round(Math.abs(pose.speed) * MS_TO_KMH).toString());
-      setText(gear, gearLabel(pose.gear));
+      showGear(pose.gear);
       revs.style.transform = `scaleX(${revFraction.toFixed(3)})`;
       revs.classList.toggle("warning", revFraction >= REV_WARNING_AT);
       boost.style.transform = `scaleX(${pose.boostCharge.toFixed(3)})`;

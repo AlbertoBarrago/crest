@@ -13,6 +13,8 @@ export interface DriveInput {
   boost: boolean;
   /** Attitude control while airborne: -1 nose up, +1 nose down. */
   pitch: number;
+  /** The gearbox is out of gear: the throttle revs the engine and moves nothing. */
+  outOfGear?: boolean;
 }
 
 export const NEUTRAL_INPUT: DriveInput = {
@@ -23,6 +25,9 @@ export const NEUTRAL_INPUT: DriveInput = {
   boost: false,
   pitch: 0,
 };
+
+/** What is left of a command while the starting lights hold the car: the throttle, with no gear in. */
+export const heldOnGrid = ({ throttle }: DriveInput): DriveInput => ({ ...NEUTRAL_INPUT, throttle, handbrake: true, outOfGear: true });
 
 /** The subset of the Gamepad API the mapping needs, so it can be tested without a browser. */
 export interface GamepadLike {

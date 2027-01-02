@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createEngineState, stepEngine, type EngineState } from "./engine";
+import { createEngineState, stepEngine, stepOutOfGear, type EngineState } from "./engine";
 import { DEFAULT_TUNING } from "./tuning";
 
 const engine = DEFAULT_TUNING.engine;
@@ -127,5 +127,28 @@ describe("stepEngine", () => {
       result = step(result.state, speed);
       expect(result.state.gear).toBe(gear);
     }
+  });
+});
+
+describe("stepOutOfGear", () => {
+  const revs = (throttle: number, ticks: number, from = createEngineState(engine)) => {
+    const states = [from];
+    for (let tick = 0; tick < ticks; tick++) states.push(stepOutOfGear(states.at(-1) ?? from, throttle, engine, FIXED_STEP_SECONDS));
+    return states;
+  };
+
+  it("holds the revs the throttle asks for, and goes back to idle without", () => {
+    const half = revs(0.5, 120);
+    expect(half.at(-1)?.rpm).toBeCloseTo((engine.idleRpm + engine.redlineRpm) / 2);
+    expect(revs(0, 120, half.at(-1)).at(-1)?.rpm).toBeCloseTo(engine.idleRpm);
+  });
+
+  it("bounces on the limiter at full throttle, never past the redline", () => {
+    const late = revs(1, 240).slice(120);
+    const rpms = late.map(({ rpm }) => rpm);
+    expect(Math.max(...rpms)).toBeLessThanOrEqual(engine.redlineRpm);
+    expect(Math.min(...rpms)).toBeGreaterThan(engine.redlineRpm * 0.85);
+    expect(late.some(({ cut }) => cut)).toBe(true);
+    expect(late.some(({ cut }) => !cut)).toBe(true);
   });
 });
