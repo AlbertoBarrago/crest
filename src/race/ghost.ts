@@ -10,7 +10,7 @@ export interface GhostSample {
 }
 
 export interface Ghost {
-  /** Time of the lap the ghost drives, or null before the first counted lap. */
+  /** Time of the lap the ghost drives, or null while there is none. */
   readonly lapSeconds: number | null;
   /** That lap, or null: what is sent to the leaderboard. */
   readonly lap: RecordedLap | null;
@@ -62,12 +62,14 @@ export function sampleLap({ lapSeconds, frames }: RecordedLap, seconds: number):
 }
 
 /**
- * Records the car's pose at every tick of every lap and keeps the fastest counted lap of the
- * session as the ghost. Poses are stored as they are, never copied: the vehicle makes a new one
- * per tick and nothing changes them afterwards.
+ * Records the car's pose at every tick of every lap and keeps the fastest counted lap as the
+ * ghost. Poses are stored as they are, never copied: the vehicle makes a new one per tick and
+ * nothing changes them afterwards.
+ *
+ * @param initialLap The ghost of an earlier visit, which only a faster lap replaces.
  */
-export function createGhost(): Ghost {
-  let fastest: RecordedLap | null = null;
+export function createGhost(initialLap: RecordedLap | null = null): Ghost {
+  let fastest = initialLap;
   /** The lap in progress, or null when it cannot become a ghost (on the grid, or too long). */
   let recording: LapFrame[] | null = null;
   let previousPose: VehiclePose | null = null;

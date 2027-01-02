@@ -1,18 +1,30 @@
+import { FIXED_STEP_SECONDS } from "../core/loop";
 import type { LapFrame, RecordedLap } from "../race/ghost";
 import { TIME_SHIFT } from "./lapBoard";
 import { decodePose, encodePose } from "./poseCodec";
 import { POSE_BYTES } from "./poseFrame";
 
 /**
- * A lap as it travels to the leaderboard and back: the poses of `poseCodec.ts` one after another,
- * twenty a second. Less than a hundred kilobytes for the longest track.
+ * A lap as it travels to the leaderboard and back, and as it is kept in the browser: the poses of
+ * `poseCodec.ts` one after another, twenty a second. Less than a hundred kilobytes for the longest track.
  */
 
 /** One tick in three is sent: the car is drawn in between. */
 const TICKS_PER_FRAME = 3;
+/** Frames closer than this to the last one sent are left out, seconds: half a tick less than three, for the rounding of the times. */
+const SHORTEST_GAP = (TICKS_PER_FRAME - 0.5) * FIXED_STEP_SECONDS;
 
+/**
+ * Goes by the time of the frames and not by their count: a lap that was read from a file has
+ * already been thinned, and has to keep every frame it has.
+ */
 export function encodeLap({ frames }: RecordedLap): Uint8Array<ArrayBuffer> {
-  const sent = frames.filter((_, index) => index % TICKS_PER_FRAME === 0 || index === frames.length - 1);
+  let lastSent = -Infinity;
+  const sent = frames.filter(({ time }, index) => {
+    if (time - lastSent < SHORTEST_GAP && index !== frames.length - 1) return false;
+    lastSent = time;
+    return true;
+  });
   const file = new Uint8Array(sent.length * POSE_BYTES);
   sent.forEach(({ time, pose }, index) => {
     file.set(new Uint8Array(encodePose({ car: 0, time: time + TIME_SHIFT, progress: 0, pose })), index * POSE_BYTES);
@@ -20,7 +32,7 @@ export function encodeLap({ frames }: RecordedLap): Uint8Array<ArrayBuffer> {
   return file;
 }
 
-/** The lap in a file, or null for anything that is not one: it comes from another player. */
+/** The lap in a file, or null for anything that is not one: it comes from another player, or from storage that anything can write to. */
 export function decodeLap(file: ArrayBuffer, lapSeconds: number): RecordedLap | null {
   if (file.byteLength === 0 || file.byteLength % POSE_BYTES !== 0) return null;
   const frames: LapFrame[] = [];

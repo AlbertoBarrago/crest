@@ -11,7 +11,7 @@ import { createTuningPanel } from "./debug/tuningPanel";
 import { ARENA_LEVEL, createTrackLevel } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
-import { loadBestLap, saveBestLap } from "./race/bestLapStore";
+import { loadBestLap, loadGhost, saveBestLap } from "./race/bestLapStore";
 import { createLapBoards, type RivalLap } from "./net/lapBoardClient";
 import { createGhost, sampleLap, type Ghost } from "./race/ghost";
 import { createLapTimer, type LapTimer, formatLapTime } from "./race/lapTimer";
@@ -131,7 +131,7 @@ async function start(): Promise<void> {
   const minimap = createMinimap(document, level.track);
   const nameTags = createNameTags(document);
   const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
-  const ghost = lapTimer ? createGhost() : null;
+  const ghost = lapTimer ? createGhost(loadGhost(level.name)) : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
   const road = level.track ? surveyRoad(level.track) : null;
@@ -648,7 +648,7 @@ async function start(): Promise<void> {
     minimap.update(mapCars);
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
-      saveBestLap(level.name, best);
+      saveBestLap(level.name, best, ghost?.lap ?? null);
       savedBest = best;
     }
     if (racingLine) racingLine.object.visible = !modeMenu.open;
