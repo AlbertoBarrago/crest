@@ -33,6 +33,23 @@ export interface RoadsideWoods {
   firs: number;
 }
 
+/** A round hill beside the road. */
+export interface Hill {
+  x: number;
+  z: number;
+  /** Metres above the land around it. */
+  height: number;
+  /** From the top to where it is down to about a third of its height, metres. */
+  radius: number;
+}
+
+/** Land with hills and valleys, in place of flat ground: it follows the heights of the road (`terrain.ts`). */
+export interface Relief {
+  hills: readonly Hill[];
+  /** Height of the land far from the track, metres. */
+  rim: number;
+}
+
 export interface TrackDefinition {
   points: TrackPoint[];
   /** Road width, metres. */
@@ -40,6 +57,8 @@ export interface TrackDefinition {
   jumps: TrackJump[];
   /** Without it, woods and meadows come as they fall, with no regard for the road. */
   woods?: RoadsideWoods;
+  /** Without it the track lies on flat ground. */
+  relief?: Relief;
 }
 
 /** Cross-section frame of the road at one place along the centre line. */
