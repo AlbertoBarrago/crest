@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../physics/math";
+import { shoulderLine } from "./bank";
 import { TRACKS, type TrackId } from "./catalogue";
-import { KERB_WIDTH, bendAt, buildTrackMesh, kerbRise, shoulderLine, type MeshData } from "./mesh";
+import { FLAT_GROUND } from "./ground";
+import { KERB_WIDTH, bendAt, buildTrackMesh, kerbRise, type MeshData } from "./mesh";
 import { buildTrack, type TrackDefinition } from "./track";
 
 const distance = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -96,7 +98,7 @@ describe("buildTrack", () => {
 
 describe("buildTrackMesh", () => {
   const track = buildTrack(SQUARE);
-  const mesh = buildTrackMesh(track);
+  const mesh = buildTrackMesh(track, FLAT_GROUND);
 
   it("makes a road as wide as the track, with every triangle facing up", () => {
     const normals = triangleNormalsY(mesh.road);
@@ -204,7 +206,7 @@ describe.each(TRACKS)("the track $name", ({ id, definition }) => {
   it("has no bank that covers another stretch of road", () => {
     for (const station of track.stations) {
       for (const side of [1, -1] as const) {
-        const { edge, foot } = shoulderLine(track, station, side);
+        const { edge, foot } = shoulderLine(track, station, side, FLAT_GROUND);
         for (const share of [0.25, 0.5, 0.75, 1]) {
           const [x, z] = [edge.x + (foot.x - edge.x) * share, edge.z + (foot.z - edge.z) * share];
           const nearest = Math.min(...track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z)));
@@ -247,7 +249,7 @@ describe.each(TRACKS)("kerbs of $name", ({ definition }) => {
   });
 
   it("sit on the outer part of the road, never below it", () => {
-    const { kerbs, road } = buildTrackMesh(track);
+    const { kerbs, road } = buildTrackMesh(track, FLAT_GROUND);
     const roadHeight = road.positions[1] ?? 0;
     const station = track.stations[0];
     if (!station) throw new Error("The track has no stations");

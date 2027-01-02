@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 import { TREE_MARGIN } from "../render/woods";
 import { TRACKS } from "./catalogue";
 import { CIRCUIT } from "./circuit";
+import { FLAT_GROUND } from "./ground";
 import { bendAt } from "./mesh";
 import { buildTrack, type TrackDefinition } from "./track";
 import { TRACKSIDE_MARGIN, placeTrackside, type TracksidePoint } from "./trackside";
 
 describe.each(TRACKS)("trackside of $name", ({ definition }) => {
   const track = buildTrack(definition);
-  const { guardrails, walls, tyres: tyreWalls, boards } = placeTrackside(track);
+  const { guardrails, walls, tyres: tyreWalls, boards } = placeTrackside(track, FLAT_GROUND);
   const tyres = tyreWalls.flatMap(({ stacks }) => stacks);
   const everything: TracksidePoint[] = [...guardrails, ...walls].flatMap(({ points }) => points).concat(tyres, boards);
 
@@ -96,7 +97,7 @@ describe("trackside", () => {
     const moved = buildTrack(definition);
     expect(Math.abs(bendAt(moved, 0))).toBeGreaterThan(1 / 115);
     const start = moved.stations[0]?.position ?? { x: 0, z: 0 };
-    const stacks = placeTrackside(moved).tyres.flatMap((wall) => wall.stacks);
+    const stacks = placeTrackside(moved, FLAT_GROUND).tyres.flatMap((wall) => wall.stacks);
     expect(stacks.length).toBeGreaterThan(50);
     expect(Math.min(...stacks.map(({ x, z }) => Math.hypot(x - start.x, z - start.z)))).toBeGreaterThan(20);
   });
@@ -111,7 +112,7 @@ describe("trackside", () => {
         { x: 180, y: 1, z: -120 }, { x: 60, y: 1, z: -120 },
       ],
     });
-    const placed = placeTrackside(esses).boards;
+    const placed = placeTrackside(esses, FLAT_GROUND).boards;
     const signs = new Set(placed.map(({ kind }) => kind));
     expect(signs.has("left") && signs.has("right")).toBe(true);
     for (const board of placed) {

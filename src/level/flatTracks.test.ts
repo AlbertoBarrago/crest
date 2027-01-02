@@ -98,17 +98,18 @@ beforeAll(initPhysics);
 describe.each(TRACKS)("$name, on flat ground", ({ id }) => {
   const level = createTrackLevel(id);
   const track = level.track!;
+  const land = level.land!;
 
   it("is laid out as it has always been", () => {
-    const { road, shoulders, kerbs } = buildTrackMesh(track);
+    const { road, shoulders, kerbs } = buildTrackMesh(track, land);
     expect({
       road: fingerprint(road),
       shoulders: fingerprint(shoulders),
       kerbs: fingerprint(kerbs),
       trackside: fingerprint(level.trackside),
       blocks: fingerprint(buildBarrierBlocks(level.trackside)),
-      trees: fingerprint(placeTrees(track).map(({ species, x, z, size, seed }) => [species, x, z, size, seed])),
-      tufts: fingerprint(placeTufts(track)),
+      trees: fingerprint(placeTrees(track, land).map(({ species, x, z, size, seed }) => [species, x, z, size, seed])),
+      tufts: fingerprint(placeTufts(track, land)),
       racingLine: fingerprint(buildRacingLine(track)),
     }).toEqual(FINGERPRINTS[id].laidOut);
   });
