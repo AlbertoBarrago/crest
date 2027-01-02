@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
-import type { GraphicsQuality } from "../settings/settings";
 import { drawDistance } from "./drawDistance";
+import { thin, type GraphicsBudget, type QualityBudget } from "./graphics";
 import { createLandView } from "./landView";
 import { createRearMirror, type CanvasArea } from "./mirror";
 import { createPostFx } from "./postFx";
@@ -22,11 +22,8 @@ export interface LevelView {
   renderMirror(car: THREE.Object3D, area: CanvasArea): void;
   /** Matches the drawing buffer to the canvas size. Returns the new aspect ratio. */
   resize(): number;
-  /**
-   * Trades sharpness for speed: on "low" the picture is drawn at one device pixel per CSS pixel
-   * and the shadow map is a quarter of the size. Call `resize` afterwards.
-   */
-  setQuality(quality: GraphicsQuality): void;
+  /** Trades sharpness for speed. Call `resize` afterwards. */
+  setQuality(quality: QualityBudget): void;
   /**
    * Keeps the shadow-casting light, its shadow map, the sky and the trees drawn in full centred on
    * `target`: the car, not the camera, which in a replay films it from far away through a long lens.
@@ -64,12 +61,6 @@ const MAX_VIEW_DISTANCE = 620;
 /** Fog starts at this fraction of the view distance. */
 const FOG_START = 0.42;
 const SHADOW_RANGE = 55;
-const SHADOW_MAP_SIZE: Record<GraphicsQuality, number> = { high: 4096, low: 2048 };
-/**
- * Device pixels drawn per CSS pixel, at most. With the multisampling, 1.5 is hard to tell from the
- * full 2 of a dense display, and it draws little more than half the pixels.
- */
-const MAX_PIXEL_RATIO: Record<GraphicsQuality, number> = { high: 1.5, low: 1 };
 /** Two directions across the light, to measure positions the way the shadow map does. */
 const LIGHT_RIGHT = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN_DIRECTION).normalize();
 const LIGHT_UP = new THREE.Vector3().crossVectors(SUN_DIRECTION, LIGHT_RIGHT).normalize();
@@ -125,10 +116,10 @@ function createArenaBox(box: ArenaBox): THREE.Mesh {
   return mesh;
 }
 
-function createSunLight(): THREE.DirectionalLight {
+function createSunLight(shadowMapSize: number): THREE.DirectionalLight {
   const sun = new THREE.DirectionalLight(0xffc98f, 3.4);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZE.high);
+  sun.shadow.mapSize.setScalar(shadowMapSize);
   sun.shadow.camera.left = -SHADOW_RANGE;
   sun.shadow.camera.right = SHADOW_RANGE;
   sun.shadow.camera.top = SHADOW_RANGE;
@@ -237,12 +228,12 @@ function createEnvironment(renderer: THREE.WebGLRenderer, sky: Sky): THREE.Textu
   return environment;
 }
 
-/** Builds the renderer and the visual side of a level, from the same data as its physics world. */
-export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelView {
+/** Builds the renderer and the visual side of a level, from the same data as its physics world, within `graphics`. */
+export function createLevelView(canvas: HTMLCanvasElement, level: Level, graphics: GraphicsBudget): LevelView {
   // No antialiasing on the canvas itself: the scene is drawn into the post chain's own
   // multisampled target, and the canvas only ever receives the finished picture.
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO.high));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphics.quality.high.pixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -258,7 +249,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   const skyRig = new THREE.Group().add(sky, createSun());
   scene.environmentIntensity = 0.55;
 
-  const sun = createSunLight();
+  const sun = createSunLight(graphics.quality.high.shadowMapSize);
   // The sky lights the scene through the environment map; this only lifts the shadows a little.
   scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target);
   const terrain = level.land?.terrain ?? null;
@@ -269,17 +260,14 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   if (level.track) {
     scene.add(createTrackView(level.track, level.land, level.trackside));
     // The game does not wait for the trees, and is playable without them.
-    loadForest(renderer, placeTrees(level.track, level.land), {
-      direction: SUN_DIRECTION,
-      halfWidth: SHADOW_RANGE,
-      halfLength: SUN_DISTANCE,
-    })
+    const shadows = { direction: SUN_DIRECTION, halfWidth: SHADOW_RANGE, halfLength: graphics.scene.treeShadowReach };
+    loadForest(renderer, placeTrees(level.track, level.land), shadows, graphics.scene.fullTreeDistance)
       .then((loaded) => {
         forest = loaded;
         scene.add(loaded.object);
       })
       .catch((error: unknown) => console.error("Trees not loaded, driving without them", error));
-    loadTufts(placeTufts(level.track, level.land))
+    loadTufts(thin(placeTufts(level.track, level.land), graphics.scene.tufts))
       .then((loaded) => {
         tufts = loaded;
         scene.add(loaded.object);
@@ -287,7 +275,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
       .catch((error: unknown) => console.error("Grass tufts not loaded, driving without them", error));
   }
 
-  const postFx = createPostFx(renderer, scene);
+  const postFx = createPostFx(renderer, scene, graphics.scene.msaaSamples);
   const mirror = createRearMirror(renderer, scene, drawDistance(level.land));
 
   return {
@@ -302,12 +290,12 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
       mirror.render(car, area);
       if (tufts) tufts.object.visible = true;
     },
-    setQuality(quality) {
-      const ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO[quality]);
+    setQuality({ pixelRatio, shadowMapSize }) {
+      const ratio = Math.min(window.devicePixelRatio, pixelRatio);
       renderer.setPixelRatio(ratio);
       postFx.setPixelRatio(ratio);
-      if (sun.shadow.mapSize.x === SHADOW_MAP_SIZE[quality]) return;
-      sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZE[quality]);
+      if (sun.shadow.mapSize.x === shadowMapSize) return;
+      sun.shadow.mapSize.setScalar(shadowMapSize);
       // The map is only allocated when there is none: drop the old one to get one of the new size.
       sun.shadow.map?.dispose();
       sun.shadow.map = null;

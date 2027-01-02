@@ -35,6 +35,7 @@ import { createEffectsFactory, PLAYER_EFFECTS } from "./render/effects";
 import { RIVAL_COLOR, createGhostView, type GhostView } from "./render/ghostView";
 import { createLeaderboardScreen } from "./render/leaderboardScreen";
 import { loadPlayerKey } from "./settings/playerKey";
+import { graphicsFor, readDevice } from "./render/graphics";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
 import { cssColor } from "./render/cssColor";
@@ -129,7 +130,8 @@ async function start(): Promise<void> {
   const vehicle = createVehicle(world, tuning, level.spawn);
   const input = createInputSource(window);
 
-  const view = createLevelView(canvas, level);
+  const graphics = graphicsFor(readDevice(window));
+  const view = createLevelView(canvas, level, graphics);
   const createCar = await CAR_LOOKS[level.car.id](tuning).catch((error: unknown) => {
     // The game is playable without the model: say what went wrong and draw the generated car.
     console.error("Car model not loaded, using the generated car", error);
@@ -178,7 +180,7 @@ async function start(): Promise<void> {
     commentator.apply(settings);
     tuning.steering.rate = level.car.tuning.steering.rate * STEERING_SPEED[settings.steering];
     tuning.steering.lockSeconds = level.car.tuning.steering.lockSeconds / STEERING_SPEED[settings.steering];
-    view.setQuality(settings.graphics);
+    view.setQuality(graphics.quality[settings.graphics]);
     syncSize();
   };
   applySettings();
@@ -696,7 +698,7 @@ async function start(): Promise<void> {
     // The opponents of the AI are nobody to recognise.
     nameTags.update(isLive() && !replayed && !modeMenu.open && !lobby?.open ? drawnOpponents : [], alpha, chase.camera);
     // From outside, what is behind is a key away; at the wheel a glance has to be enough.
-    const showMirror = settings.camera === "onboard" && !lookingBack && !replayed && !modeMenu.open;
+    const showMirror = graphics.quality[settings.graphics].mirror && settings.camera === "onboard" && !lookingBack && !replayed && !modeMenu.open;
     mirrorFrame.hidden = !showMirror;
     if (showMirror) {
       const { clientLeft, clientTop, clientWidth, clientHeight, offsetLeft, offsetTop } = mirrorFrame;

@@ -16,7 +16,6 @@ export interface PostFx {
 
 /** Only what is brighter than white blooms: the sun, its glints on the paint, the brake lights. */
 const BLOOM = { strength: 0.22, radius: 0.6, threshold: 1.15 };
-const MSAA_SAMPLES = 4;
 
 /**
  * The last pass, on the finished picture: a grade that warms the highlights and cools the
@@ -73,8 +72,8 @@ const GRADE_SHADER = {
  * float target so that bright things stay brighter than white until the bloom has seen them;
  * tone mapping and the display colour space are applied once, by the output pass.
  */
-export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene): PostFx {
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: MSAA_SAMPLES });
+export function createPostFx(renderer: THREE.WebGLRenderer, scene: THREE.Scene, msaaSamples: number): PostFx {
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: msaaSamples });
   const composer = new EffectComposer(renderer, target);
   const scenePass = new RenderPass(scene, new THREE.PerspectiveCamera());
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM.strength, BLOOM.radius, BLOOM.threshold);
