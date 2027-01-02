@@ -220,7 +220,7 @@ async function start(): Promise<void> {
     unlockSound();
   };
   const replay = level.track
-    ? createReplayScreen(document, level.track, level.trackside.boards, {
+    ? createReplayScreen(document, level.track, level.land, level.trackside.boards, {
         changed() {
           if (halted()) sound.pause();
           else unlockSound();

@@ -263,9 +263,9 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   let forest: Forest | null = null;
   let tufts: TuftField | null = null;
   if (level.track) {
-    scene.add(createTrackView(level.track, level.trackside));
+    scene.add(createTrackView(level.track, level.land, level.trackside));
     // The game does not wait for the trees, and is playable without them.
-    loadForest(renderer, placeTrees(level.track), {
+    loadForest(renderer, placeTrees(level.track, level.land), {
       direction: SUN_DIRECTION,
       halfWidth: SHADOW_RANGE,
       halfLength: SUN_DISTANCE,
@@ -275,7 +275,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
         scene.add(loaded.object);
       })
       .catch((error: unknown) => console.error("Trees not loaded, driving without them", error));
-    loadTufts(placeTufts(level.track))
+    loadTufts(placeTufts(level.track, level.land))
       .then((loaded) => {
         tufts = loaded;
         scene.add(loaded.object);

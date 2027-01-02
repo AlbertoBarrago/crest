@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { KERB_WIDTH, buildTrackMesh, type MeshData } from "../track/mesh";
+import type { Ground } from "../track/ground";
 import type { Station, Track } from "../track/track";
 import type { Trackside } from "../track/trackside";
 import { createHills, createTarmacCanvas } from "./scenery";
@@ -105,8 +106,8 @@ function createStartGantry(track: Track, start: Station): THREE.Group {
 }
 
 /** Builds everything visible of a track: road, shoulders, kerbs, hills, trackside and the start gantry. */
-export function createTrackView(track: Track, trackside: Trackside): THREE.Group {
-  const mesh = buildTrackMesh(track);
+export function createTrackView(track: Track, land: Ground, trackside: Trackside): THREE.Group {
+  const mesh = buildTrackMesh(track, land);
 
   const road = new THREE.Mesh(
     toGeometry(mesh.road),
