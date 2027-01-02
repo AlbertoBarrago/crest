@@ -1,5 +1,5 @@
 import type { Vec3 } from "../physics/math";
-import type { Ground } from "./ground";
+import type { Ground, Terrain } from "./ground";
 import type { Station, Track } from "./track";
 
 /** Horizontal run of a shoulder per metre of drop: gentle enough to drive back up. */
@@ -89,7 +89,7 @@ export function bankBeside(track: Track, index: number, share: number, side: 1 |
   const from = track.stations[index];
   const to = track.stations[(index + 1) % track.stations.length];
   if (!from || !to) throw new Error("A track needs stations to have anything beside it");
-  if (ground.terrain) return hillBank(track, from, to, share, side, ground);
+  if (ground.terrain) return hillBank(track, from, to, share, side, ground, ground.terrain);
 
   const [here, there] = [shoulderLine(track, from, side, ground), shoulderLine(track, to, side, ground)];
   const [edge, foot] = [between(here.edge, there.edge, share), between(here.foot, there.foot, share)];
@@ -102,7 +102,7 @@ export function bankBeside(track: Track, index: number, share: number, side: 1 |
   };
 }
 
-function hillBank(track: Track, from: Station, to: Station, share: number, side: 1 | -1, ground: Ground): Bank {
+function hillBank(track: Track, from: Station, to: Station, share: number, side: 1 | -1, ground: Ground, terrain: Terrain): Bank {
   const edge = between(roadEdge(track, from, side), roadEdge(track, to, side), share);
   const across = { x: mix(from.left.x, to.left.x, share) * side, z: mix(from.left.z, to.left.z, share) * side };
   const length = Math.hypot(across.x, across.z);
@@ -115,10 +115,13 @@ function hillBank(track: Track, from: Station, to: Station, share: number, side:
     outward,
     width: BLEND,
     heightAt: (out) => {
-      if (out >= LAID_TO) return ground.heightAt(edge.x + outward.x * out, edge.z + outward.z * out);
+      const land = (): number => terrain.solidAt(edge.x + outward.x * out, edge.z + outward.z * out);
+      if (out >= BANK_END) return land();
       const next = Math.max(1, COLUMNS.findIndex((metres) => metres > out));
-      const [inner, outer] = [COLUMNS[next - 1] ?? 0, COLUMNS[next] ?? LAID_TO];
-      return mix(column(inner), column(outer), (out - inner) / (outer - inner));
+      const [inner, outer] = [COLUMNS[next - 1] ?? 0, COLUMNS[next] ?? BANK_END];
+      const bank = mix(column(inner), column(outer), (out - inner) / (outer - inner));
+      // Where the bank lies on the land, a crease of the land can come up through it.
+      return out > BLEND ? Math.max(bank, land()) : bank;
     },
   };
 }

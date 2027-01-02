@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BANK_END, LAID_TO, bankBeside, bankLine } from "./bank";
-import { MAX_SLOPE, buildTerrain, heightOn } from "./terrain";
+import { MAX_SLOPE, buildTerrain } from "./terrain";
 import { HILLY_TRACKS } from "./testHills";
 import { buildTrack } from "./track";
 
@@ -9,10 +9,9 @@ const SIDES = [1, -1] as const;
 describe.each(HILLY_TRACKS)("the land of $name", ({ definition }) => {
   const track = buildTrack(definition);
   const ground = buildTerrain(track, definition.relief);
-  const { grid, rim, surfaceAt } = ground.terrain!;
+  const { grid, rim, solidAt, surfaceAt } = ground.terrain!;
   const { x0, z0, cell, columns, rows } = grid;
   const half = track.width / 2;
-  const solidAt = heightOn(grid, rim);
 
   /** Height of the land, before it is sunk, at every vertex. */
   const land = Array.from({ length: rows }, (_, row) =>
@@ -99,13 +98,15 @@ describe.each(HILLY_TRACKS)("the land of $name", ({ definition }) => {
 
   it("leaves room for the banks of every stretch of the road", () => {
     const apart = 2 * (half + BANK_END);
+    let closest = Infinity;
     track.stations.forEach(({ position, distance }) => {
       for (const other of track.stations) {
         const along = Math.abs(other.distance - distance);
         if (Math.min(along, track.length - along) < apart * 2) continue;
-        expect(Math.hypot(other.position.x - position.x, other.position.z - position.z)).toBeGreaterThan(apart);
+        closest = Math.min(closest, Math.hypot(other.position.x - position.x, other.position.z - position.z));
       }
     });
+    expect(closest).toBeGreaterThan(apart);
   });
 
   it("is the same on every run", () => {

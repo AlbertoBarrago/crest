@@ -30,6 +30,8 @@ export interface Terrain {
   grid: TerrainGrid;
   /** Height of the land at the border of the grid and beyond it, metres. */
   rim: number;
+  /** Height of the grid's own triangles, `rim` outside it: under the road and its banks, the sunken land. */
+  solidAt(x: number, z: number): number;
   /** Height of what one stands on: the road, its banks, or the land. */
   surfaceAt(x: number, z: number): number;
 }

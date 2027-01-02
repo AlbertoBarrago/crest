@@ -1,5 +1,5 @@
 import { planeNoise } from "../core/noise";
-import { LAID_TO, bankBeside } from "./bank";
+import { BANK_END, LAID_TO, bankBeside } from "./bank";
 import type { Ground, Terrain, TerrainGrid } from "./ground";
 import type { Relief, Track } from "./track";
 
@@ -186,7 +186,7 @@ function limitSlope(heights: Float32Array, columns: number, rows: number): Float
 }
 
 /** Height of the very triangles of a grid, `rim` outside it: see `Terrain.grid` for how its cells are split. */
-export function heightOn({ x0, z0, cell, columns, rows, heights }: TerrainGrid, rim: number): Ground["heightAt"] {
+function heightOn({ x0, z0, cell, columns, rows, heights }: TerrainGrid, rim: number): Ground["heightAt"] {
   return (x, z) => {
     const [u, v] = [(x - x0) / cell, (z - z0) / cell];
     const [column, row] = [Math.floor(u), Math.floor(v)];
@@ -208,10 +208,13 @@ function surfaceOn(track: Track, ground: Ground, { x0, z0, columns, rows }: Layo
   const { stations } = track;
   const count = stations.length;
   const half = track.width / 2;
-  /** Metres from the line across the road at a station to a place, forwards. */
+  /**
+   * Metres from the line across the road at a station to a place, forwards. That line is along
+   * `left`, which on the map is not square to `forward` where the road is banked and climbs.
+   */
   const past = (index: number, x: number, z: number): number => {
     const station = stations[index];
-    return station ? (x - station.position.x) * station.forward.x + (z - station.position.z) * station.forward.z : 0;
+    return station ? (z - station.position.z) * station.left.x - (x - station.position.x) * station.left.z : 0;
   };
   return (x, z) => {
     const [column, row] = [Math.round((x - x0) / CELL), Math.round((z - z0) / CELL)];
@@ -230,7 +233,7 @@ function surfaceOn(track: Track, ground: Ground, { x0, z0, columns, rows }: Layo
       closest = away;
       nearest = index;
     }
-    if (closest - half >= LAID_TO) return ground.heightAt(x, z);
+    if (closest - half >= BANK_END) return ground.heightAt(x, z);
 
     const from = past(nearest, x, z) >= 0 ? nearest : (nearest - 1 + count) % count;
     const to = (from + 1) % count;
@@ -278,9 +281,8 @@ export function buildTerrain(track: Track, relief: Relief): Ground {
   const land: TerrainGrid = { ...layout, heights: limitSlope(heights, columns, rows) };
   const grid: TerrainGrid = { ...layout, heights: land.heights.slice() };
   const ground: Ground = { heightAt: heightOn(land, relief.rim), terrain: null };
-  const terrain: Terrain = { grid, rim: relief.rim, surfaceAt: (x, z) => surfaceAt(x, z) };
-  ground.terrain = terrain;
   const surfaceAt = surfaceOn(track, ground, layout, near);
+  ground.terrain = { grid, rim: relief.rim, solidAt: heightOn(grid, relief.rim), surfaceAt };
 
   for (let vertex = 0; vertex < grid.heights.length; vertex++) {
     if (read(near.distance, vertex) - half >= SUNK_TO) continue;
