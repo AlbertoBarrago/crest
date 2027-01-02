@@ -25,6 +25,8 @@ export interface EngineSound {
   unlock(): void;
   /** Follows the car's state. Does nothing until `unlock` has succeeded. */
   update(pose: VehiclePose, redlineRpm: number): void;
+  /** What follows is another moment of the drive: what happened in between is not heard. */
+  jump(): void;
   /** The engines of the other cars, one for each voice, null for a silent one. `update` comes first. */
   updateOthers(cars: readonly (HeardCar | null)[], redlineRpm: number): void;
   /** Beeps for the starting lights. Does nothing while the sound is off. */
@@ -51,6 +53,16 @@ const SQUEAL_FROM = 3;
 const SQUEAL_FULL = 10;
 /** m/s of landing speed that gives a full-volume thump. */
 const THUMP_FULL = 9;
+/** m/s taken off the car by a hit that gives a full-volume crash, and the volume of the lightest. */
+const CRASH_FULL = 14;
+const CRASH_LEAST = 0.15;
+/** The bodywork ringing: band-passes on noise, Hz, with their sharpness, level and seconds to die away. */
+const CRASH_TONES = [
+  { frequency: 190, q: 1.2, level: 1.6, seconds: 0.22 },
+  { frequency: 640, q: 5, level: 1.3, seconds: 0.3 },
+  { frequency: 1730, q: 9, level: 1.1, seconds: 0.42 },
+  { frequency: 3900, q: 3, level: 0.5, seconds: 0.16 },
+] as const;
 
 function createNoiseBuffer(context: BaseAudioContext): AudioBuffer {
   const random = createRandom(0x9e3779b9);
@@ -78,6 +90,7 @@ interface PlacedEngine {
 interface Voices {
   context: AudioContext;
   master: GainNode;
+  noise: AudioBuffer;
   /** Null until its code has reached the audio thread, or for good if the browser refuses it. */
   engine: EngineVoice | null;
   /** Made when there is another car to hear. */
@@ -163,7 +176,8 @@ function createVoices(): Voices {
   master.connect(limiter).connect(context.destination);
 
   const noise = context.createBufferSource();
-  noise.buffer = createNoiseBuffer(context);
+  const noiseBuffer = createNoiseBuffer(context);
+  noise.buffer = noiseBuffer;
   noise.loop = true;
 
   const squealTone = context.createBiquadFilter();
@@ -182,7 +196,7 @@ function createVoices(): Voices {
   noise.connect(boostTone).connect(boostGain).connect(master);
 
   noise.start();
-  const voices: Voices = { context, master, engine: null, others: [], squealGain, boostGain };
+  const voices: Voices = { context, master, noise: noiseBuffer, engine: null, others: [], squealGain, boostGain };
   // Not fatal: the game is playable without the engine note. It also ends here outside a secure
   // context, for example on a plain http address of the local network, where there are no worklets.
   addEngine(voices).catch((error: unknown) => console.warn("The engine sound could not start", error));
@@ -201,6 +215,30 @@ function playThump({ context, master }: Voices, impact: number): void {
   oscillator.connect(gain).connect(master);
   oscillator.start(now);
   oscillator.stop(now + 0.3);
+}
+
+/** Bodywork against something hard: a thump under a burst of noise that rings like sheet metal. */
+function playCrash(voices: Voices, impact: number): void {
+  const { context, master, noise } = voices;
+  const now = context.currentTime;
+  const level = Math.min(1, Math.max(CRASH_LEAST, impact / CRASH_FULL));
+  playThump(voices, level * THUMP_FULL);
+  const source = context.createBufferSource();
+  source.buffer = noise;
+  let longest = 0;
+  for (const { frequency, q, level: share, seconds } of CRASH_TONES) {
+    const tone = context.createBiquadFilter();
+    tone.type = "bandpass";
+    tone.frequency.value = frequency;
+    tone.Q.value = q;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(level * share, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+    source.connect(tone).connect(gain).connect(master);
+    longest = Math.max(longest, seconds);
+  }
+  // From anywhere in the noise, or every crash would be the same one.
+  source.start(now, (now * 7.3) % (noise.duration - longest), longest);
 }
 
 /** The beeps of the start, Hz and seconds: the last one an octave up and held. */
@@ -230,13 +268,14 @@ function playBeep({ context, master }: Voices, cue: StartCue): void {
 
 /**
  * Synthesised car sound: an engine that follows the rev counter and the throttle, tyre squeal from
- * sliding, a hiss for boost and a thump on landings. No samples, so nothing to download or license.
+ * sliding, a hiss for boost, a thump on landings and a crash on hits. No samples, so nothing to download or license.
  */
 export function createEngineSound(settings: SoundSettings): EngineSound {
   let voices: Voices | null = null;
   /** What the caller last asked for. Suspend and resume are asynchronous and can overlap. */
   let wanted = false;
   let seenLandings: number | null = null;
+  let seenHits: number | null = null;
 
   return {
     unlock() {
@@ -268,6 +307,12 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
 
       if (seenLandings !== null && pose.landings !== seenLandings) playThump(voices, pose.landingImpact);
       seenLandings = pose.landings;
+      if (seenHits !== null && pose.hits !== seenHits) playCrash(voices, pose.hitImpact);
+      seenHits = pose.hits;
+    },
+    jump() {
+      seenLandings = null;
+      seenHits = null;
     },
     updateOthers(cars, redlineRpm) {
       // The engines need the code that comes with the player's own.

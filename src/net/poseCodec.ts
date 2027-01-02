@@ -1,4 +1,4 @@
-import type { VehiclePose, WheelPose } from "../vehicle/pose";
+import { NO_HIT, type VehiclePose, type WheelPose } from "../vehicle/pose";
 import { POSE_BYTES, POSE_KIND, isPoseMessage } from "./poseFrame";
 
 /** A car's pose at a moment of the room's clock, as it travels between players. */
@@ -163,6 +163,8 @@ export function decodePose(message: ArrayBuffer): PoseUpdate | null {
       airborne: (flags & FLAGS.airborne) !== 0,
       landings,
       landingImpact,
+      // Not sent: what it is worth is not worth another protocol.
+      ...NO_HIT,
     },
   };
 }

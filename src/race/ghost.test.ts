@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXED_STEP_SECONDS } from "../core/loop";
+import { NO_HIT } from "../vehicle/pose";
 import type { VehiclePose } from "../vehicle/vehicle";
 import { createGhost, type Ghost } from "./ghost";
 import type { LapTimes } from "./lapTimer";
@@ -28,6 +29,7 @@ function poseAt(z: number): VehiclePose {
     airborne: false,
     landings: 0,
     landingImpact: 0,
+    ...NO_HIT,
   };
 }
 

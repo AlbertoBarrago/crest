@@ -6,6 +6,7 @@ import type { LapTimes } from "../race/lapTimer";
 import { TRACKS } from "../track/catalogue";
 import { nearestStation } from "../track/nearest";
 import type { Track } from "../track/track";
+import { NO_HIT } from "../vehicle/pose";
 import type { VehiclePose } from "../vehicle/vehicle";
 import { MIN_SHOT_TICKS, planShots, shotAt } from "./director";
 import { SLOW_MOTION, createPlayback } from "./playback";
@@ -33,6 +34,7 @@ function poseAt(position: Vec3): VehiclePose {
     airborne: false,
     landings: 0,
     landingImpact: 0,
+    ...NO_HIT,
   };
 }
 const ahead = (z: number): VehiclePose => poseAt({ x: 0, y: 0, z });

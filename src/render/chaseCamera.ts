@@ -17,7 +17,7 @@ export interface ChaseCamera {
   update(target: THREE.Object3D, cue: CameraCue, frameSeconds: number): void;
   /** Jumps straight behind `target`, with no easing. Use after a teleport. */
   snap(target: THREE.Object3D): void;
-  /** Shakes the view for a landing. `impact` is the downward speed at touchdown, m/s. */
+  /** Shakes the view for a landing or a hit. `impact` is the speed it took off the car, m/s. */
   shake(impact: number): void;
   /** Changes where the player sees the car from. Takes effect at the next `update` or `snap`. */
   setView(view: CameraView): void;

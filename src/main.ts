@@ -549,6 +549,7 @@ async function start(): Promise<void> {
 
   let lastTime = performance.now();
   let seenLandings = vehicle.currentPose.landings;
+  let seenHits = vehicle.currentPose.hits;
   let savedBest = lapTimer?.times.best ?? null;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   /** Time of what moves on the mode menu and behind it: the game's own stands still. */
@@ -590,9 +591,11 @@ async function start(): Promise<void> {
     if (teleported || replayed?.jumped) {
       chase.snap(car.group);
       effects.clear();
+      sound.jump();
       teleported = false;
     } else {
       if (pose.landings !== seenLandings) chase.shake(pose.landingImpact);
+      if (pose.hits !== seenHits) chase.shake(pose.hitImpact);
       chase.update(
         car.group,
         {
@@ -605,6 +608,7 @@ async function start(): Promise<void> {
       );
     }
     seenLandings = pose.landings;
+    seenHits = pose.hits;
 
     effects.update(pose, car.group, shownSeconds);
     if (!halted()) sound.update(pose, tuning.engine.redlineRpm);
