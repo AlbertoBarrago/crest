@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { Framing } from "../replay/director";
+import type { Ground } from "../track/ground";
+import { drawDistance } from "./drawDistance";
 
 export interface ReplayCamera {
   readonly camera: THREE.PerspectiveCamera;
@@ -24,6 +26,8 @@ const AERIAL_TURN = 0.16;
  * so none is further out than it has to be: the mounted cameras have bodywork a metre away.
  */
 const MOUNTED_NEAR = 0.3;
+/** Among hills it stays this far above what is under it, metres: a slope may rise higher than the view does. */
+const AERIAL_ABOVE_LAND = 3;
 /** Leaves are cut when it flies through a tree. */
 const AERIAL_NEAR = 2;
 const TRACKSIDE_NEAR = { perMetre: 1 / 25, min: 0.3, max: 4 } as const;
@@ -41,10 +45,10 @@ export const tracksideNear = (distance: number): number =>
 
 /**
  * The camera of the replay. It holds no state from one frame to the next: where it is depends only
- * on the car and on the moment, so jumping about in a recording always shows the same picture.
+ * on the car, the land and the moment, so jumping about in a recording always shows the same picture.
  */
-export function createReplayCamera(aspect: number): ReplayCamera {
-  const camera = new THREE.PerspectiveCamera(AERIAL_FOV, aspect, AERIAL_NEAR, 1200);
+export function createReplayCamera(aspect: number, land?: Ground): ReplayCamera {
+  const camera = new THREE.PerspectiveCamera(AERIAL_FOV, aspect, AERIAL_NEAR, drawDistance(land));
   const lookAt = new THREE.Vector3();
 
   const aim = (fov: number, near: number): void => {
@@ -81,6 +85,8 @@ export function createReplayCamera(aspect: number): ReplayCamera {
           car.position.y + AERIAL_HEIGHT,
           car.position.z + Math.cos(heading) * AERIAL_DISTANCE,
         );
+        const { x, y, z } = camera.position;
+        if (land?.terrain) camera.position.y = Math.max(y, land.terrain.surfaceAt(x, z) + AERIAL_ABOVE_LAND);
         aim(AERIAL_FOV, AERIAL_NEAR);
       }
     },

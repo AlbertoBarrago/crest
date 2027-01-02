@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { BANK_END, LAID_TO, bankBeside, bankLine } from "./bank";
 import { buildTrackMesh } from "./mesh";
 import { MAX_SLOPE, buildTerrain } from "./terrain";
-import { HILLY_TRACKS } from "./testHills";
+import { HILLY_LANDS } from "./testHills";
 import { buildTrack } from "./track";
 
 const SIDES = [1, -1] as const;
 
-describe.each(HILLY_TRACKS)("the land of $name", ({ definition }) => {
+describe.each(HILLY_LANDS)("the land of $name", ({ definition }) => {
   const track = buildTrack(definition);
   const ground = buildTerrain(track, definition.relief);
   const { grid, rim, solidAt, surfaceAt } = ground.terrain!;

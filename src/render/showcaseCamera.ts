@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { Vec3 } from "../physics/math";
+import type { Ground } from "../track/ground";
 import type { Track } from "../track/track";
+import { drawDistance } from "./drawDistance";
 
 /** Where the camera is, and what it looks at. */
 export interface FlightPoint {
@@ -66,9 +68,9 @@ export function flightOver(track: Track, seconds: number): FlightPoint {
 }
 
 /** Films the track behind the mode menu. Null without a track. */
-export function createShowcaseCamera(track: Track | null, aspect: number): ShowcaseCamera | null {
+export function createShowcaseCamera(track: Track | null, aspect: number, land?: Ground): ShowcaseCamera | null {
   if (!track) return null;
-  const camera = new THREE.PerspectiveCamera(FOV, aspect, NEAR, 1200);
+  const camera = new THREE.PerspectiveCamera(FOV, aspect, NEAR, drawDistance(land));
   const target = new THREE.Vector3();
   return {
     camera,

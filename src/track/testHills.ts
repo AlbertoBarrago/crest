@@ -38,12 +38,22 @@ export const TEST_HILLS: TrackDefinition & { relief: Relief } = {
   },
 };
 
+interface HillyTrack {
+  name: string;
+  definition: TrackDefinition & { relief: Relief };
+}
+
+/** What the tests of driving among hills judge: the lap above, and every track of the game with hills. */
+export const HILLY_TRACKS: HillyTrack[] = [
+  { name: "the test hills", definition: TEST_HILLS },
+  ...TRACKS.flatMap(({ name, definition }) => (definition.relief ? [{ name, definition: { ...definition, relief: definition.relief } }] : [])),
+];
+
 /** The same lap with four jumps far higher than any of the game: the land around their lips is as creased as it gets. */
 const HIGH_JUMPS = [9, 2, 6, 14].map((point) => ({ point, offset: 0, runUp: 14, rise: 3, fall: 20 }));
 
-/** What the tests of the land judge: the laps above, and every track of the game with hills. */
-export const HILLY_TRACKS: { name: string; definition: TrackDefinition & { relief: Relief } }[] = [
-  { name: "the test hills", definition: TEST_HILLS },
+/** What the tests of the land itself judge. */
+export const HILLY_LANDS: HillyTrack[] = [
+  ...HILLY_TRACKS,
   { name: "the test hills with high jumps", definition: { ...TEST_HILLS, jumps: HIGH_JUMPS } },
-  ...TRACKS.flatMap(({ name, definition }) => (definition.relief ? [{ name, definition: { ...definition, relief: definition.relief } }] : [])),
 ];

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import type { CameraView } from "../settings/settings";
+import type { Ground } from "../track/ground";
+import { drawDistance } from "./drawDistance";
 
 /** What the car is doing, as far as the camera cares. */
 export interface CameraCue {
@@ -63,6 +65,15 @@ const YAW_RESPONSE = 5;
 /** Height lags more, so on a jump the car rises against the horizon instead of dragging the camera up. */
 const HEIGHT_RESPONSE = 3.5;
 const ZOOM_RESPONSE = 2.5;
+/**
+ * Among hills the height does not lag behind the slope of the road, or on a long climb the camera
+ * would sink towards it, and on a descent be left in the air. How quickly that slope is taken up,
+ * and the steepest that counts, metres per metre: the lip of a jump must not throw the view up.
+ */
+const SLOPE_RESPONSE = 3;
+const MAX_SLOPE = 0.25;
+/** And it never gets closer than this to what is under it, metres. */
+const ABOVE_LAND = 0.8;
 
 /** Metres the car pulls away from (or closes on) the camera per m/s^2: the kick of a launch or a stop. */
 const SURGE_PER_ACCEL = 0.075;
@@ -98,13 +109,18 @@ const shortestAngle = (from: number, to: number): number =>
  * On board it is fixed to the car instead, and turns, pitches and leans with it.
  * Speed, acceleration, boost and air time each move it a little, which is most of what makes
  * the car feel fast from outside.
+ * With `land` that has hills it also goes up and down with the road, and stays above the land.
  */
-export function createChaseCamera(aspect: number): ChaseCamera {
-  const camera = new THREE.PerspectiveCamera(FOV, aspect, NEAR, 1200);
+export function createChaseCamera(aspect: number, land?: Ground): ChaseCamera {
+  const camera = new THREE.PerspectiveCamera(FOV, aspect, NEAR, drawDistance(land));
+  const terrain = land?.terrain ?? null;
   const forward = new THREE.Vector3();
   const lookAt = new THREE.Vector3();
   let yaw = 0;
   let baseHeight = 0;
+  /** How steeply the road climbs ahead of the car, metres per metre, and where the car was a frame ago. Level without hills. */
+  let slope = 0;
+  const before = new THREE.Vector3();
   let zoom = 0;
   let surge = 0;
   let boost = 0;
@@ -148,19 +164,40 @@ export function createChaseCamera(aspect: number): ChaseCamera {
     const shakeX = Math.sin(shakeClock * SHAKE_FREQUENCY) * shakeAmplitude * 0.4;
     const shakeY = Math.sin(shakeClock * SHAKE_FREQUENCY * 1.37) * shakeAmplitude;
 
+    // Seen from ahead, the road that climbs for the car goes down.
+    const climb = lookingBack ? -slope : slope;
     camera.position.set(
       target.position.x - headingX * distance + headingZ * shakeX,
-      baseHeight + frame.height - air * AIR_DROP + shakeY,
+      baseHeight - climb * distance + frame.height - air * AIR_DROP + shakeY,
       target.position.z - headingZ * distance - headingX * shakeX,
     );
+    if (terrain) {
+      const { x, y, z } = camera.position;
+      camera.position.y = Math.max(y, terrain.surfaceAt(x, z) + ABOVE_LAND);
+    }
     lookAt.set(
       target.position.x + headingX * frame.lookAhead,
-      target.position.y + frame.lookHeight,
+      target.position.y + frame.lookHeight + climb * frame.lookAhead,
       target.position.z + headingZ * frame.lookAhead,
     );
     camera.lookAt(lookAt);
 
     setFov(THREE.MathUtils.lerp(FOV, FOV_AT_SPEED, zoom) + surge * FOV_PER_SURGE + boost * BOOST_FOV);
+  };
+
+  /** Takes up the slope the car is on, and the height it has climbed on it since the last frame. */
+  const followSlope = (target: THREE.Object3D, airborne: boolean, frameSeconds: number): void => {
+    // In the air the camera waits for the car to come down, as on flat ground.
+    if (!airborne) {
+      forward.set(0, 0, 1).applyQuaternion(target.quaternion);
+      const level = Math.hypot(forward.x, forward.z);
+      // On its nose or its roof a car says nothing of the road.
+      const steepness = level > 0.7 ? THREE.MathUtils.clamp(forward.y / level, -MAX_SLOPE, MAX_SLOPE) : 0;
+      slope += (steepness - slope) * damping(SLOPE_RESPONSE, frameSeconds);
+      const driven = ((target.position.x - before.x) * forward.x + (target.position.z - before.z) * forward.z) / Math.max(level, 0.7);
+      baseHeight += driven * slope;
+    }
+    before.copy(target.position);
   };
 
   const place = (target: THREE.Object3D): void => {
@@ -174,6 +211,7 @@ export function createChaseCamera(aspect: number): ChaseCamera {
       const surgeTarget = THREE.MathUtils.clamp(cue.longAccel * SURGE_PER_ACCEL, -MAX_SURGE, MAX_SURGE);
 
       yaw += shortestAngle(yaw, targetYaw(target)) * damping(YAW_RESPONSE, frameSeconds);
+      if (terrain) followSlope(target, cue.airborne, frameSeconds);
       baseHeight += (target.position.y - baseHeight) * damping(HEIGHT_RESPONSE, frameSeconds);
       zoom += (THREE.MathUtils.clamp(cue.speedRatio, 0, 1) - zoom) * damping(ZOOM_RESPONSE, frameSeconds);
       surge += (surgeTarget - surge) * damping(SURGE_RESPONSE, frameSeconds);
@@ -186,6 +224,8 @@ export function createChaseCamera(aspect: number): ChaseCamera {
     snap(target) {
       yaw = targetYaw(target);
       baseHeight = target.position.y;
+      slope = 0;
+      before.copy(target.position);
       zoom = 0;
       surge = 0;
       boost = 0;

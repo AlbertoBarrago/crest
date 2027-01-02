@@ -123,9 +123,9 @@ async function start(): Promise<void> {
   const effects = createEffects(PLAYER_EFFECTS);
   const opponents = createOpponentsView(tuning, createCar, createEffects);
   view.scene.add(car.group, effects.object, opponents.object);
-  const chase = createChaseCamera(view.resize());
-  const replayCamera = createReplayCamera(chase.camera.aspect);
-  const showcase = createShowcaseCamera(level.track, chase.camera.aspect);
+  const chase = createChaseCamera(view.resize(), level.land);
+  const replayCamera = createReplayCamera(chase.camera.aspect, level.land);
+  const showcase = createShowcaseCamera(level.track, chase.camera.aspect, level.land);
   const hud = createHud(document, tuning.engine.gearRatios.length);
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
