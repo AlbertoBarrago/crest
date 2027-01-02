@@ -1,4 +1,5 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
+import { V12 } from "./audio/engineTuning";
 import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
 import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
@@ -138,7 +139,7 @@ async function start(): Promise<void> {
   const racingLine = road ? createRacingLineView(road.track, road.line) : null;
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
-  const sound = createEngineSound(soundSettings);
+  const sound = createEngineSound(soundSettings, V12);
   const otherCars = createOtherCars();
   const music = createMenuMusic();
   // Not for players: it changes how the car drives, in races with others too.

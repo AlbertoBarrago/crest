@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { type EngineControls, EngineSynth } from "./engineSynth";
-import { V12 } from "./engineTuning";
+import { V12, type EngineNote } from "./engineTuning";
 
 const SAMPLE_RATE = 48000;
 /** What the audio thread asks for at a time. */
 const BLOCK = 128;
 
 /** `seconds` of the engine, with the controls looked up at each block. */
-function play(seconds: number, at: (time: number) => Pick<EngineControls, "rpm" | "load">): Float32Array {
-  const synth = new EngineSynth(SAMPLE_RATE);
+function play(seconds: number, at: (time: number) => Pick<EngineControls, "rpm" | "load">, note: EngineNote = V12, redline = 7800): Float32Array {
+  const synth = new EngineSynth(SAMPLE_RATE, note);
   const blocks = Math.ceil((seconds * SAMPLE_RATE) / BLOCK);
   const sound = new Float32Array(blocks * BLOCK);
   for (let block = 0; block < blocks; block++) {
     const { rpm, load } = at((block * BLOCK) / SAMPLE_RATE);
-    const controls = { rpm, load, revs: rpm / 7800, drive: 1, brightness: 1, breath: 1 };
+    const controls = { rpm, load, revs: rpm / redline, drive: 1, brightness: 1, breath: 1 };
     synth.render(sound.subarray(block * BLOCK, (block + 1) * BLOCK), controls);
   }
   return sound;

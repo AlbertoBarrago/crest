@@ -1,4 +1,6 @@
 import type { VehiclePose } from "../vehicle/vehicle";
+import type { EngineNote } from "./engineTuning";
+import type { EngineOptions } from "./engineWorklet";
 import engineWorkletUrl from "./engineWorklet?worker&url";
 import type { HeardCar } from "./otherCars";
 import { createRandom } from "./random";
@@ -91,6 +93,8 @@ interface Voices {
   context: AudioContext;
   master: GainNode;
   noise: AudioBuffer;
+  /** Everybody drives the same car. */
+  note: EngineNote;
   /** Null until its code has reached the audio thread, or for good if the browser refuses it. */
   engine: EngineVoice | null;
   /** Made when there is another car to hear. */
@@ -99,8 +103,9 @@ interface Voices {
   boostGain: GainNode;
 }
 
-function createEngineVoice(context: BaseAudioContext, output: AudioNode): EngineVoice {
-  const node = new AudioWorkletNode(context, "crest-engine", { numberOfInputs: 0, outputChannelCount: [1] });
+function createEngineVoice(context: BaseAudioContext, note: EngineNote, output: AudioNode): EngineVoice {
+  const processorOptions: EngineOptions = { note };
+  const node = new AudioWorkletNode(context, "crest-engine", { numberOfInputs: 0, outputChannelCount: [1], processorOptions });
   // After an error the node stays silent for good: say so, or nothing would tell why.
   node.onprocessorerror = () => console.warn("The engine sound stopped after an error on the audio thread");
   node.connect(output);
@@ -142,19 +147,19 @@ function createEngineVoice(context: BaseAudioContext, output: AudioNode): Engine
   };
 }
 
-function createPlacedEngine({ context, master }: Voices): PlacedEngine {
+function createPlacedEngine({ context, master, note }: Voices): PlacedEngine {
   const gain = context.createGain();
   gain.gain.value = 0;
   const pan = context.createStereoPanner();
   gain.connect(pan).connect(master);
-  return { engine: createEngineVoice(context, gain), gain, pan, resting: true };
+  return { engine: createEngineVoice(context, note, gain), gain, pan, resting: true };
 }
 
 /** Adds the engine once the audio thread has its code. The other sounds do not wait for it. */
 async function addEngine(voices: Voices): Promise<void> {
-  const { context, master } = voices;
+  const { context, master, note } = voices;
   await context.audioWorklet.addModule(engineWorkletUrl);
-  voices.engine = createEngineVoice(context, master);
+  voices.engine = createEngineVoice(context, note, master);
 }
 
 /**
@@ -165,7 +170,7 @@ async function addEngine(voices: Voices): Promise<void> {
  *   (later, for each voice of the other cars) engine worklet -> gain -> stereo place
  * all into one master gain.
  */
-function createVoices(): Voices {
+function createVoices(note: EngineNote): Voices {
   const context = new AudioContext();
   const master = context.createGain();
   master.gain.value = 0;
@@ -196,7 +201,7 @@ function createVoices(): Voices {
   noise.connect(boostTone).connect(boostGain).connect(master);
 
   noise.start();
-  const voices: Voices = { context, master, noise: noiseBuffer, engine: null, others: [], squealGain, boostGain };
+  const voices: Voices = { context, master, note, noise: noiseBuffer, engine: null, others: [], squealGain, boostGain };
   // Not fatal: the game is playable without the engine note. It also ends here outside a secure
   // context, for example on a plain http address of the local network, where there are no worklets.
   addEngine(voices).catch((error: unknown) => console.warn("The engine sound could not start", error));
@@ -270,7 +275,7 @@ function playBeep({ context, master }: Voices, cue: StartCue): void {
  * Synthesised car sound: an engine that follows the rev counter and the throttle, tyre squeal from
  * sliding, a hiss for boost, a thump on landings and a crash on hits. No samples, so nothing to download or license.
  */
-export function createEngineSound(settings: SoundSettings): EngineSound {
+export function createEngineSound(settings: SoundSettings, note: EngineNote): EngineSound {
   let voices: Voices | null = null;
   /** What the caller last asked for. Suspend and resume are asynchronous and can overlap. */
   let wanted = false;
@@ -280,7 +285,7 @@ export function createEngineSound(settings: SoundSettings): EngineSound {
   return {
     unlock() {
       wanted = true;
-      voices ??= createVoices();
+      voices ??= createVoices(note);
       if (voices.context.state !== "suspended") return;
       const { context } = voices;
       context
