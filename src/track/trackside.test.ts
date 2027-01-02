@@ -2,13 +2,16 @@ import { describe, expect, it } from "vitest";
 import { TREE_MARGIN } from "../render/woods";
 import { TRACKS } from "./catalogue";
 import { CIRCUIT } from "./circuit";
+import { FLAT_GROUND } from "./ground";
 import { bendAt } from "./mesh";
+import { buildTerrain } from "./terrain";
+import { HILLY_TRACKS, TEST_HILLS } from "./testHills";
 import { buildTrack, type TrackDefinition } from "./track";
 import { TRACKSIDE_MARGIN, placeTrackside, type TracksidePoint } from "./trackside";
 
 describe.each(TRACKS)("trackside of $name", ({ definition }) => {
   const track = buildTrack(definition);
-  const { guardrails, walls, tyres: tyreWalls, boards } = placeTrackside(track);
+  const { guardrails, walls, tyres: tyreWalls, boards } = placeTrackside(track, FLAT_GROUND);
   const tyres = tyreWalls.flatMap(({ stacks }) => stacks);
   const everything: TracksidePoint[] = [...guardrails, ...walls].flatMap(({ points }) => points).concat(tyres, boards);
 
@@ -89,6 +92,63 @@ describe.each(TRACKS)("trackside of $name", ({ definition }) => {
   });
 });
 
+/** The test hills, 30 m higher up, with a gorge on the right of the climb: on their own they never fall away from the road. */
+const GORGE: (typeof HILLY_TRACKS)[number] = {
+  name: "a road above a gorge",
+  definition: {
+    ...TEST_HILLS,
+    points: TEST_HILLS.points.map((point) => ({ ...point, y: point.y + 30 })),
+    relief: { rim: 50, hills: [{ x: -60, z: 140, height: -110, radius: 60 }] },
+  },
+};
+
+describe.each([GORGE, ...HILLY_TRACKS])("trackside of $name, on its hills", ({ name, definition }) => {
+  const track = buildTrack(definition);
+  const ground = buildTerrain(track, definition.relief);
+  const { surfaceAt } = ground.terrain!;
+  const trackside = placeTrackside(track, ground);
+  const { guardrails, walls, tyres, boards } = trackside;
+
+  /** How far the land `out` metres beside the road lies below its edge. */
+  const dropAt = (index: number, side: 1 | -1, out: number): number => {
+    const { position, left } = track.stations[index]!;
+    const half = (side * track.width) / 2;
+    const away = half + (side * out) / Math.hypot(left.x, left.z);
+    return position.y + left.y * half - surfaceAt(position.x + left.x * away, position.z + left.z * away);
+  };
+  const isGuarded = (index: number, side: 1 | -1, within: number): boolean => {
+    const { x, z } = track.stations[index]!.position;
+    return [...guardrails, ...walls].some((barrier) => barrier.side === side && barrier.points.some((point) => Math.hypot(point.x - x, point.z - z) < within));
+  };
+
+  it("has a rail wherever the land falls away beside the road, and not wherever the road is high", () => {
+    const low: string[] = [];
+    const unguarded: string[] = [];
+    let bare = 0;
+    for (const side of [1, -1] as const) {
+      track.stations.forEach((station, index) => {
+        const falls = dropAt(index, side, 12) > 2.3 || dropAt(index, side, 30) > 6.1;
+        const guarded = isGuarded(index, side, track.width / 2 + 4);
+        const place = `${Math.round(station.distance)} m, side ${side}`;
+        if (falls) low.push(place);
+        if (falls && !guarded) unguarded.push(place);
+        if (!guarded && station.position.y > 6) bare++;
+      });
+    }
+    if (name === GORGE.name) expect(low.length).toBeGreaterThan(30);
+    expect(unguarded).toEqual([]);
+    expect(bare).toBeGreaterThan(track.stations.length * 0.4);
+  });
+
+  it("stands on the land, off every stretch of road", () => {
+    for (const { x, y, z } of [...[...guardrails, ...walls].flatMap(({ points }) => points), ...tyres.flatMap(({ stacks }) => stacks), ...boards]) {
+      expect(Math.abs(y - surfaceAt(x, z))).toBeLessThan(0.1);
+      const toRoad = Math.min(...track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z)));
+      expect(toRoad).toBeGreaterThanOrEqual(track.width / 2 + TRACKSIDE_MARGIN);
+    }
+  });
+});
+
 describe("trackside", () => {
   it("keeps the tyres away from the start gantry when the line is in a tight corner", () => {
     // The same circuit, started from the middle of its first corner.
@@ -96,7 +156,7 @@ describe("trackside", () => {
     const moved = buildTrack(definition);
     expect(Math.abs(bendAt(moved, 0))).toBeGreaterThan(1 / 115);
     const start = moved.stations[0]?.position ?? { x: 0, z: 0 };
-    const stacks = placeTrackside(moved).tyres.flatMap((wall) => wall.stacks);
+    const stacks = placeTrackside(moved, FLAT_GROUND).tyres.flatMap((wall) => wall.stacks);
     expect(stacks.length).toBeGreaterThan(50);
     expect(Math.min(...stacks.map(({ x, z }) => Math.hypot(x - start.x, z - start.z)))).toBeGreaterThan(20);
   });
@@ -111,7 +171,7 @@ describe("trackside", () => {
         { x: 180, y: 1, z: -120 }, { x: 60, y: 1, z: -120 },
       ],
     });
-    const placed = placeTrackside(esses).boards;
+    const placed = placeTrackside(esses, FLAT_GROUND).boards;
     const signs = new Set(placed.map(({ kind }) => kind));
     expect(signs.has("left") && signs.has("right")).toBe(true);
     for (const board of placed) {

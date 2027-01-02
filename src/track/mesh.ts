@@ -1,5 +1,7 @@
 import type { Vec3 } from "../physics/math";
-import type { Station, Track } from "./track";
+import { bankLine, shoulderLine, shoulderWidth } from "./bank";
+import type { Ground } from "./ground";
+import type { Track } from "./track";
 
 /** Indexed triangle mesh in plain arrays, usable by both the physics engine and the renderer. */
 export interface MeshData {
@@ -41,22 +43,6 @@ const KERB_FULL_AT_RADIUS = 90;
 const KERB_RAMP = 0.0145;
 /** Stations each side over which the turn is measured: long enough to ramp a kerb in and out gently. */
 const BEND_WINDOW = 8;
-
-/** Height of the ground the shoulders fall to. */
-const GROUND_HEIGHT = 0;
-/** Horizontal run of a shoulder per metre of drop: gentle enough to drive back up. */
-const SHOULDER_RUN = 2.5;
-/** Shoulders are at least this wide, even where the road sits at ground level. */
-const MIN_SHOULDER_WIDTH = 1.5;
-
-/**
- * Horizontal width of the shoulder beside `station`. `side` is +1 for the left edge, -1 for the
- * right. Scenery uses it to stay off the bank.
- */
-export function shoulderWidth(track: Track, station: Station, side: 1 | -1): number {
-  const edgeHeight = station.position.y + station.left.y * side * (track.width / 2);
-  return Math.max(MIN_SHOULDER_WIDTH, (edgeHeight - GROUND_HEIGHT) * SHOULDER_RUN);
-}
 
 /** How sharply the road turns at station `index`, in 1/m: positive to the left, 0 on a straight. */
 export function bendAt(track: Track, index: number): number {
@@ -101,13 +87,6 @@ const offset = (origin: Vec3, direction: Vec3, amount: number): Vec3 => ({
   z: origin.z + direction.z * amount,
 });
 
-/** The shoulder beside a station: from the road's edge out to where it meets the ground. */
-export function shoulderLine(track: Track, station: Station, side: 1 | -1): { edge: Vec3; foot: Vec3 } {
-  const edge = offset(station.position, station.left, side * (track.width / 2));
-  const outward = { x: station.left.x * side, y: 0, z: station.left.z * side };
-  return { edge, foot: { ...offset(edge, outward, shoulderWidth(track, station, side)), y: GROUND_HEIGHT } };
-}
-
 /**
  * Builds a closed strip from one row of vertices per station.
  * `row` returns the cross-section, left to right. Triangles wind counter-clockwise seen from
@@ -147,8 +126,8 @@ function buildStrip(track: Track, row: (stationIndex: number) => Vec3[]): MeshDa
   return { positions, indices, uvs };
 }
 
-/** Builds the road surface and its shoulders from the track's stations. */
-export function buildTrackMesh(track: Track): TrackMesh {
+/** Builds the road surface and its shoulders from the track's stations, down to the ground given. */
+export function buildTrackMesh(track: Track, ground: Ground): TrackMesh {
   const halfWidth = track.width / 2;
   const station = (index: number) => {
     const found = track.stations[index];
@@ -164,18 +143,18 @@ export function buildTrackMesh(track: Track): TrackMesh {
   /** One shoulder: from a road edge outwards and down to the ground. `side` is +1 left, -1 right. */
   const shoulder = (side: 1 | -1): MeshData =>
     buildStrip(track, (index) => {
-      const { edge, foot } = shoulderLine(track, station(index), side);
+      const line = bankLine(track, station(index), side, ground);
       // Left to right across the strip: the left shoulder runs foot to edge, the right one edge to foot.
-      return side === 1 ? [foot, edge] : [edge, foot];
+      return side === 1 ? line.reverse() : line;
     });
 
   const kerb = (side: 1 | -1): MeshData =>
     buildStrip(track, (index) => {
       const here = station(index);
       const { position, left, up } = here;
-      const { edge, foot } = shoulderLine(track, here, side);
+      const { edge, foot } = shoulderLine(track, here, side, ground);
       const rise = kerbRise(track, index);
-      const outerShare = (KERB_OUTER_RUN * (rise / KERB_HEIGHT)) / shoulderWidth(track, here, side);
+      const outerShare = (KERB_OUTER_RUN * (rise / KERB_HEIGHT)) / shoulderWidth(track, here, side, ground);
       const outer = {
         x: edge.x + (foot.x - edge.x) * outerShare,
         y: edge.y + (foot.y - edge.y) * outerShare,

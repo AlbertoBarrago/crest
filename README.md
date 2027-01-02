@@ -56,7 +56,7 @@ Things worth knowing on your first laps:
 - **Walls, guardrails and tyres are solid.** Brush them and you slide along; hit them head-on and you stop. Reverse out, or press `R`.
 - **Drifting**: once the car is sliding, the throttle holds the angle and steering into the corner opens it. Lift, or steer the other way for a moment, and the car straightens.
 - **Boost** refills in the air, in a drift and when you land a jump cleanly.
-- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of a track. The panel in the top right corner exposes every handling number, live. When you run the game from the source, `?car=skylance` or `?car=grimwald` puts another car on any track, to try it.
+- **`?level=arena`** at the end of the address opens a flat test arena with ramps instead of a track. The panel in the top right corner exposes every handling number, live. When you run the game from the source, `?car=skylance` or `?car=grimwald` puts another car on any track, to try it, and `?level=arena&hills` opens a short lap over a hill.
 
 ## Tell us how it went
 

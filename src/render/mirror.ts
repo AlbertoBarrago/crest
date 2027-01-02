@@ -31,9 +31,10 @@ export function placeMirrorCamera(camera: THREE.PerspectiveCamera, car: THREE.Ob
  * The mirror of the first-person view. The scene is drawn a second time, small, into a float
  * target like the one of the main picture, so that the same shaders serve both; the copy to the
  * canvas then applies the tone mapping. Shadows are the ones already drawn for this frame.
+ * `far` is how far it has to see, metres.
  */
-export function createRearMirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene): RearMirror {
-  const camera = new THREE.PerspectiveCamera(MIRROR_FOV, 1, 0.1, 1200);
+export function createRearMirror(renderer: THREE.WebGLRenderer, scene: THREE.Scene, far: number): RearMirror {
+  const camera = new THREE.PerspectiveCamera(MIRROR_FOV, 1, 0.1, far);
   const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: MSAA_SAMPLES });
 
   const glass = new THREE.PlaneGeometry(2, 2);

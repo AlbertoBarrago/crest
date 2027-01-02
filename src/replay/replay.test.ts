@@ -12,7 +12,7 @@ import { MIN_SHOT_TICKS, planShots, shotAt } from "./director";
 import { SLOW_MOTION, createPlayback } from "./playback";
 import { MAX_TICKS, TRIM_TICKS, createRecording } from "./recording";
 
-const { track, trackside } = createCircuitLevel();
+const { track, land, trackside } = createCircuitLevel();
 if (!track) throw new Error("The circuit has no track");
 
 function poseAt(position: Vec3): VehiclePose {
@@ -131,7 +131,7 @@ describe.each(TRACKS)("director on $name", ({ id }) => {
 
   it.each([4, 25, 45, 75])("covers a drive at %i m/s with shots of a watchable length", (speed) => {
     const path = lapAt(speed, 90, track);
-    const shots = planShots(track, level.trackside.boards, path);
+    const shots = planShots(track, level.trackside.boards, path, level.land!);
     expect(shots[0]?.from).toBe(0);
     expect(shots.at(-1)?.to).toBe(path.length);
     shots.forEach((shot, index) => {
@@ -144,7 +144,7 @@ describe.each(TRACKS)("director on $name", ({ id }) => {
 
   it("sets the trackside cameras off the road and within sight of the car", () => {
     const path = lapAt(45, 90, track);
-    for (const { from, to, framing } of planShots(track, level.trackside.boards, path)) {
+    for (const { from, to, framing } of planShots(track, level.trackside.boards, path, level.land!)) {
       if (framing.kind !== "trackside") continue;
       const nearest = nearestStation(track, framing.position, 0, 0, track.stations.length);
       expect(nearest.distance).toBeGreaterThan(track.width / 2 + 1);
@@ -158,7 +158,7 @@ describe.each(TRACKS)("director on $name", ({ id }) => {
 describe("director", () => {
   it("changes shot when the car is put somewhere else", () => {
     const path = [...lapAt(40, 7), ...lapAt(40, 7)];
-    const shots = planShots(track, trackside.boards, path);
+    const shots = planShots(track, trackside.boards, path, land!);
     const jump = path.length / 2;
     expect(shots.some(({ from }) => from === jump)).toBe(true);
     expect(shotAt(shots, jump)?.from).toBe(jump);

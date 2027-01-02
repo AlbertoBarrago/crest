@@ -1,12 +1,15 @@
-import { shoulderLine, shoulderWidth } from "../track/mesh";
+import { bankBeside } from "../track/bank";
+import type { Ground, Terrain } from "../track/ground";
 import type { Track } from "../track/track";
-import { hash, planeNoise } from "./noise";
+import { hash, planeNoise } from "../core/noise";
 
 export interface Tuft {
   x: number;
   y: number;
   z: number;
   size: number;
+  /** How much the land rises here per metre along +X and +Z: the tuft leans with it. Only on land with hills. */
+  slope?: { x: number; z: number };
   /** Any number: decides the turn and the shade of this tuft. */
   seed: number;
 }
@@ -23,40 +26,41 @@ const REACH = 9;
  */
 const STATION_SLACK = 0.3;
 
-const mix = (from: number, to: number, share: number): number => from + (to - from) * share;
+/** Half the width of a tuft, metres: the slope it stands on is taken over this, each way. */
+const HALF_TUFT = 0.45;
+
+const slopeAt = ({ surfaceAt }: Terrain, x: number, z: number): { x: number; z: number } => ({
+  x: (surfaceAt(x + HALF_TUFT, z) - surfaceAt(x - HALF_TUFT, z)) / (2 * HALF_TUFT),
+  z: (surfaceAt(x, z + HALF_TUFT) - surfaceAt(x, z - HALF_TUFT)) / (2 * HALF_TUFT),
+});
 
 /** Chooses where tufts of grass stand along the road: on the banks and on the ground just beyond them. */
-export function placeTufts(track: Track): Tuft[] {
+export function placeTufts(track: Track, ground: Ground): Tuft[] {
   const { stations } = track;
+  const { terrain } = ground;
   const clearance = track.width / 2 + TUFT_MARGIN + STATION_SLACK;
   const tufts: Tuft[] = [];
   stations.forEach((station, index) => {
-    const next = stations[(index + 1) % stations.length];
-    if (!next) return;
     for (const side of [1, -1] as const) {
-      // The bank between two stations, as the mesh draws it: straight from one line to the next.
-      const here = shoulderLine(track, station, side);
-      const there = shoulderLine(track, next, side);
-      const reach = track.width + shoulderWidth(track, station, side) + REACH + track.spacing;
+      const { width: bank } = bankBeside(track, index, 0, side, ground);
+      const reach = track.width + bank + REACH + track.spacing;
       // Any road within reach, this stretch included: in a hairpin the other side is close by too.
       const roads = stations.filter(
         ({ position }) =>
           Math.hypot(position.x - station.position.x, position.z - station.position.z) < reach + clearance,
       );
-      for (let tuft = 0; tuft < PER_STATION; tuft++) {
-        const seed = index * 61.7 + tuft * 3.1 + side * 0.41;
-        const along = hash(seed + 0.3);
-        const edge = { x: mix(here.edge.x, there.edge.x, along), y: mix(here.edge.y, there.edge.y, along), z: mix(here.edge.z, there.edge.z, along) };
-        const foot = { x: mix(here.foot.x, there.foot.x, along), z: mix(here.foot.z, there.foot.z, along) };
-        const bank = Math.hypot(foot.x - edge.x, foot.z - edge.z);
+      for (let nth = 0; nth < PER_STATION; nth++) {
+        const seed = index * 61.7 + nth * 3.1 + side * 0.41;
+        const { edge, outward, width, heightAt } = bankBeside(track, index, hash(seed + 0.3), side, ground);
         // Thicker towards the road, where they are seen best.
-        const out = TUFT_MARGIN + hash(seed) ** 1.5 * (bank + REACH - TUFT_MARGIN);
-        const x = edge.x + ((foot.x - edge.x) / bank) * out;
-        const z = edge.z + ((foot.z - edge.z) / bank) * out;
+        const out = TUFT_MARGIN + hash(seed) ** 1.5 * (width + REACH - TUFT_MARGIN);
+        const x = edge.x + outward.x * out;
+        const z = edge.z + outward.z * out;
         // Bare patches, so that the verge is not an even hedge.
         if (planeNoise(x / 7, z / 7, 5) < 0.3 + hash(seed + 0.6) * 0.3) continue;
         if (roads.some(({ position }) => Math.hypot(position.x - x, position.z - z) < clearance)) continue;
-        tufts.push({ x, y: edge.y * Math.max(0, 1 - out / bank), z, size: 0.55 + hash(seed + 0.8) * 0.75, seed });
+        const tuft: Tuft = { x, y: heightAt(out), z, size: 0.55 + hash(seed + 0.8) * 0.75, seed };
+        tufts.push(terrain ? { ...tuft, slope: slopeAt(terrain, x, z) } : tuft);
       }
     }
   });

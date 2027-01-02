@@ -2,6 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { FIXED_STEP_SECONDS } from "../core/loop";
 import type { Level } from "../level/level";
 import { buildBarrierBlocks } from "../track/barrierBlocks";
+import type { Terrain } from "../track/ground";
 import { buildTrackMesh, mergeMeshes, type MeshData } from "../track/mesh";
 import { arenaBoxRotation } from "./arena";
 
@@ -46,19 +47,44 @@ function addTriangleMesh(world: RAPIER.World, mesh: MeshData): void {
   world.createCollider(shape.setFriction(1).setCollisionGroups(GROUND_GROUPS));
 }
 
+/** Half the thickness of flat ground, metres. */
+const SLAB = 0.5;
+
+/** Flat ground: a rectangle with its top at the height given. */
+function addSlab(world: RAPIER.World, x: number, top: number, z: number, halfX: number, halfZ: number): void {
+  const shape = RAPIER.ColliderDesc.cuboid(halfX, SLAB, halfZ);
+  world.createCollider(shape.setTranslation(x, top - SLAB, z).setFriction(1).setCollisionGroups(GROUND_GROUPS));
+}
+
+/** Land with hills, and flat ground `beyond` metres wide all around it at the height of its border. */
+function addTerrain(world: RAPIER.World, { grid, rim }: Terrain, beyond: number): void {
+  const { x0, z0, cell, columns, rows, heights } = grid;
+  // Rapier wants the heights column by column. Its cells are split along the same diagonal as ours.
+  const byColumn = new Float32Array(heights.length);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) byColumn[column * rows + row] = heights[row * columns + column] ?? 0;
+  }
+  const [halfX, halfZ] = [((columns - 1) * cell) / 2, ((rows - 1) * cell) / 2];
+  const [x, z] = [x0 + halfX, z0 + halfZ];
+  const scale = { x: halfX * 2, y: 1, z: halfZ * 2 };
+  const shape = RAPIER.ColliderDesc.heightfield(rows - 1, columns - 1, byColumn, scale, RAPIER.HeightFieldFlags.FIX_INTERNAL_EDGES);
+  world.createCollider(shape.setTranslation(x, 0, z).setFriction(1).setCollisionGroups(GROUND_GROUPS));
+
+  const half = beyond / 2;
+  for (const way of [-1, 1]) {
+    addSlab(world, x + way * (halfX + half), rim, z, half, halfZ + beyond);
+    addSlab(world, x, rim, z + way * (halfZ + half), halfX, half);
+  }
+}
+
 /** Creates the physics world for a level: its ground, its static boxes, its track and the barriers beside it, if any. */
 export function createWorld(level: Level): RAPIER.World {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = FIXED_STEP_SECONDS;
 
-  const groundThickness = 0.5;
   const { halfSize } = level.ground;
-  world.createCollider(
-    RAPIER.ColliderDesc.cuboid(halfSize, groundThickness, halfSize)
-      .setTranslation(0, -groundThickness, 0)
-      .setFriction(1)
-      .setCollisionGroups(GROUND_GROUPS),
-  );
+  if (level.land?.terrain) addTerrain(world, level.land.terrain, halfSize);
+  else addSlab(world, 0, 0, 0, halfSize, halfSize);
 
   for (const box of level.boxes) {
     const { halfExtents, position } = box;
@@ -72,7 +98,7 @@ export function createWorld(level: Level): RAPIER.World {
   }
 
   if (level.track) {
-    const mesh = buildTrackMesh(level.track);
+    const mesh = buildTrackMesh(level.track, level.land);
     addTriangleMesh(world, mergeMeshes(mergeMeshes(mesh.road, mesh.shoulders), mesh.kerbs));
   }
 

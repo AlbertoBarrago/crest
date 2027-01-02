@@ -1,5 +1,7 @@
 import type { Vec3 } from "../physics/math";
-import { bendAt, shoulderLine } from "./mesh";
+import { bankBeside, shoulderLine } from "./bank";
+import type { Ground } from "./ground";
+import { bendAt } from "./mesh";
 import type { Track } from "./track";
 
 /** A place beside the road, on the surface of the bank. */
@@ -70,6 +72,17 @@ export const RAIL_END = 3;
 const RAIL_LEAD = 24;
 /** A road edge higher than this above the ground has a guardrail, corner or not, metres. */
 const HIGH_EDGE = 4;
+/**
+ * With hills the height above the ground says nothing, the land goes up with the road: there is a
+ * rail where the land lies lower than the edge of the road by more than `drop`, `out` metres from
+ * it. The near one is a bank too steep to hold a car, the far one a hillside it would go on down.
+ */
+const DROPS = [
+  { out: 12, drop: 2.2 },
+  { out: 30, drop: 6 },
+] as const;
+/** Such a rail begins this far before the drop and ends this far after it, metres: its ends are buried, and stop nothing. */
+const DROP_LEAD = 12;
 /** The start straight is walled this far each way from the line, metres. */
 const WALL_REACH = 60;
 /** Barriers shorter than this are left out, metres. */
@@ -104,7 +117,7 @@ function stretches(count: number, test: (index: number) => boolean): number[][] 
  * high, tyres in front of them where a corner is tight, walls along the start straight, boards
  * before and around the corners. The barriers stop the car (`barrierBlocks.ts`), the boards do not.
  */
-export function placeTrackside(track: Track): Trackside {
+export function placeTrackside(track: Track, ground: Ground): Trackside {
   const { stations, spacing } = track;
   const count = stations.length;
   const wrap = (index: number): number => ((index % count) + count) % count;
@@ -116,12 +129,8 @@ export function placeTrackside(track: Track): Trackside {
     const to = stations[wrap(Math.floor(along) + 1)];
     if (!from || !to) throw new Error("A track needs stations to have anything beside it");
     const share = along - Math.floor(along);
-    const [here, there] = [shoulderLine(track, from, side), shoulderLine(track, to, side)];
-    const edge = { x: mix(here.edge.x, there.edge.x, share), y: mix(here.edge.y, there.edge.y, share), z: mix(here.edge.z, there.edge.z, share) };
-    const foot = { x: mix(here.foot.x, there.foot.x, share), z: mix(here.foot.z, there.foot.z, share) };
-    const bank = Math.hypot(foot.x - edge.x, foot.z - edge.z);
-    const outward = { x: (foot.x - edge.x) / bank, z: (foot.z - edge.z) / bank };
-    const y = edge.y * Math.max(0, 1 - out / bank);
+    const { edge, outward, heightAt } = bankBeside(track, wrap(Math.floor(along)), share, side, ground);
+    const y = heightAt(out);
     return {
       x: edge.x + outward.x * out,
       y,
@@ -145,10 +154,24 @@ export function placeTrackside(track: Track): Trackside {
       .map((stretch) => ({ side, points: stretch.map((index) => beside(index, side, out)) }));
 
   const isWalled = (index: number): boolean => Math.min(index, count - index) * spacing <= WALL_REACH;
+  const fallsAway = (index: number, side: 1 | -1): boolean => {
+    const { terrain } = ground;
+    if (!terrain) {
+      const station = stations[index];
+      if (!station) return false;
+      const { edge, foot } = shoulderLine(track, station, side, ground);
+      return edge.y - foot.y > HIGH_EDGE;
+    }
+    for (let near = -steps(DROP_LEAD); near <= steps(DROP_LEAD); near++) {
+      const { edge, outward } = bankBeside(track, wrap(index + near), 0, side, ground);
+      const isDrop = DROPS.some(({ out, drop }) => edge.y - terrain.surfaceAt(edge.x + outward.x * out, edge.z + outward.z * out) > drop);
+      if (isDrop) return true;
+    }
+    return false;
+  };
   const needsRail = (index: number, side: 1 | -1): boolean => {
     if (isWalled(index)) return false;
-    const station = stations[index];
-    if (station && shoulderLine(track, station, side).edge.y > HIGH_EDGE) return true;
+    if (fallsAway(index, side)) return true;
     // The outside of a left-hander is its right side.
     for (let near = -steps(RAIL_LEAD); near <= steps(RAIL_LEAD); near++) {
       if (bend(index + near) * -side > 1 / CORNER_RADIUS) return true;

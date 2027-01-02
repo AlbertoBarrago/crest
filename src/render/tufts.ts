@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { hash } from "./noise";
+import { hash } from "../core/noise";
 import { keepNormalsOnBackFaces } from "./trees";
 import type { Tuft } from "./tuftPlacement";
 
@@ -70,7 +70,10 @@ export async function loadTufts(places: Tuft[]): Promise<TuftField> {
   map.anisotropy = 4;
 
   const up = new THREE.Vector3(0, 1, 0);
-  const planted = places.map(({ x, y, z, size, seed }) => {
+  const planted = places.map(({ x, y, z, size, slope, seed }) => {
+    const turn = new THREE.Quaternion().setFromAxisAngle(up, hash(seed + 1.1) * Math.PI);
+    // Square to the land: upright on a slope, its lower side would hang in the air.
+    if (slope) turn.premultiply(new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(-slope.x, 1, -slope.z).normalize()));
     // The blades were photographed darker than the lawn around them is drawn.
     const light = 1.45 + hash(seed + 5.5) * 0.7;
     return {
@@ -78,7 +81,7 @@ export async function loadTufts(places: Tuft[]): Promise<TuftField> {
       z,
       matrix: new THREE.Matrix4().compose(
         new THREE.Vector3(x, y, z),
-        new THREE.Quaternion().setFromAxisAngle(up, hash(seed + 1.1) * Math.PI),
+        turn,
         new THREE.Vector3(size, size * (0.75 + hash(seed + 2.2) * 0.5), size),
       ),
       shade: new THREE.Color(light * (0.95 + hash(seed + 4.4) * 0.3), light, light * 0.8),

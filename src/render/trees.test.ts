@@ -22,4 +22,14 @@ describe("full trees", () => {
     expect(needsFullTree(0, 200, shadows)).toBe(false);
     expect(needsFullTree(0, -200, shadows)).toBe(false);
   });
+
+  it("follow the light up and down the hills: the strip it covers leans with it", () => {
+    // As the shadow map sees it: how far a place is from the viewer along the light.
+    const depth = (along: number, up: number): number => along * shadows.direction.z + up * shadows.direction.y;
+    for (const up of [-60, -30, 30, 60]) {
+      for (let along = -200; along <= 200; along += 5) {
+        if (Math.abs(depth(along, up)) < shadows.halfLength) expect(needsFullTree(0, along, shadows, up)).toBe(true);
+      }
+    }
+  });
 });

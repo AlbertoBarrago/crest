@@ -39,7 +39,7 @@ function lap({ stations, spacing }: Track, offset: number): Vec3[] {
 
 describe("the trackside camera of the replay", () => {
   it.each(TRACKS)("does not cut open the barrier it films over on $name, however close the car passes", ({ id }) => {
-    const { track, trackside } = createTrackLevel(id);
+    const { track, land, trackside } = createTrackLevel(id);
     if (!track) throw new Error("The level has no track");
     const barriers = barrierPoints(trackside);
     const car = new THREE.Object3D();
@@ -50,7 +50,7 @@ describe("the trackside camera of the replay", () => {
       const { camera, update } = createReplayCamera(aspect);
       for (const side of [-1, 0, 1]) {
         const path = lap(track, (side * track.width) / 2);
-        for (const { from, to, framing } of planShots(track, trackside.boards, path)) {
+        for (const { from, to, framing } of planShots(track, trackside.boards, path, land)) {
           if (framing.kind !== "trackside") continue;
           const { x, y, z } = framing.position;
           const around = barriers.filter((point) => Math.hypot(point.x - x, point.y - y, point.z - z) < 12);

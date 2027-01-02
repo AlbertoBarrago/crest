@@ -8,7 +8,7 @@ import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createMenuPad, type PadScreen } from "./core/menuPad";
 import { createTuningPanel } from "./debug/tuningPanel";
-import { ARENA_LEVEL, createTrackLevel, withCar } from "./level/level";
+import { ARENA_LEVEL, createLevel, createTrackLevel, withCar, type Level } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, loadGhost, saveBestLap } from "./race/bestLapStore";
@@ -96,6 +96,16 @@ function requireElement<T extends Element>(selector: string): T {
   return element;
 }
 
+/**
+ * The place for tuning. In development `?level=arena&hills` is the short lap over a hill that the
+ * tests drive, to look at land with hills: it is not in what is published.
+ */
+async function loadArena(): Promise<Level> {
+  if (!import.meta.env.DEV || !new URLSearchParams(window.location.search).has("hills")) return ARENA_LEVEL;
+  const { TEST_HILLS } = await import("./track/testHills");
+  return createLevel("test-hills", TEST_HILLS);
+}
+
 const title = createTitleScreen(document);
 
 async function start(): Promise<void> {
@@ -106,7 +116,7 @@ async function start(): Promise<void> {
   const settings = loadSettings();
   const request = readAddress(window.location.search, settings.track, invitedRoom() !== null);
   rewriteQuery((query) => withLoadedLevel(query, request.level));
-  const ownLevel = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  const ownLevel = request.level === ARENA ? await loadArena() : createTrackLevel(request.level);
   // Not for players: the car belongs to the track, in everybody's best laps and in the rooms.
   const triedCar = import.meta.env.DEV ? readCar(window.location.search) : null;
   const level = triedCar ? withCar(ownLevel, CARS[triedCar]) : ownLevel;
@@ -129,9 +139,9 @@ async function start(): Promise<void> {
   const effects = createEffects(PLAYER_EFFECTS);
   const opponents = createOpponentsView(tuning, createCar, createEffects);
   view.scene.add(car.group, effects.object, opponents.object);
-  const chase = createChaseCamera(view.resize());
-  const replayCamera = createReplayCamera(chase.camera.aspect);
-  const showcase = createShowcaseCamera(level.track, chase.camera.aspect);
+  const chase = createChaseCamera(view.resize(), level.land);
+  const replayCamera = createReplayCamera(chase.camera.aspect, level.land);
+  const showcase = createShowcaseCamera(level.track, chase.camera.aspect, level.land);
   const hud = createHud(document, tuning.engine.gearRatios.length);
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
@@ -226,7 +236,7 @@ async function start(): Promise<void> {
     unlockSound();
   };
   const replay = level.track
-    ? createReplayScreen(document, level.track, level.trackside.boards, {
+    ? createReplayScreen(document, level.track, level.land, level.trackside.boards, {
         changed() {
           if (halted()) sound.pause();
           else unlockSound();

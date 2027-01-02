@@ -2,7 +2,10 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { TRACKS } from "../track/catalogue";
 import { CIRCUIT } from "../track/circuit";
+import { FLAT_GROUND } from "../track/ground";
 import { buildTrackMesh } from "../track/mesh";
+import { buildTerrain } from "../track/terrain";
+import { HILLY_TRACKS } from "../track/testHills";
 import { buildTrack, type Station, type Track } from "../track/track";
 import { TUFT_MARGIN, placeTufts } from "./tuftPlacement";
 
@@ -24,7 +27,7 @@ function parallelRoads(apart: number): Track {
 
 describe.each(TRACKS)("tufts of grass of $name", ({ definition }) => {
   const track = buildTrack(definition);
-  const tufts = placeTufts(track);
+  const tufts = placeTufts(track, FLAT_GROUND);
 
   it("never grow on the road", () => {
     const limit = track.width / 2 + TUFT_MARGIN * 0.4;
@@ -36,7 +39,7 @@ describe.each(TRACKS)("tufts of grass of $name", ({ definition }) => {
   });
 
   it("stand on the surface that is drawn, neither floating nor buried", () => {
-    const { shoulders } = buildTrackMesh(track);
+    const { shoulders } = buildTrackMesh(track, FLAT_GROUND);
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(shoulders.positions, 3));
     geometry.setIndex(new THREE.BufferAttribute(shoulders.indices, 1));
@@ -52,12 +55,38 @@ describe.each(TRACKS)("tufts of grass of $name", ({ definition }) => {
   });
 });
 
+describe.each(HILLY_TRACKS)("tufts of grass of $name, on its hills", ({ definition }) => {
+  const track = buildTrack(definition);
+  const ground = buildTerrain(track, definition.relief);
+  const { surfaceAt } = ground.terrain!;
+  const tufts = placeTufts(track, ground);
+
+  it("stand on the land and lean with it, both ends of them", () => {
+    const floating = tufts.filter(({ x, y, z, slope }) => {
+      if (!slope) return true;
+      const ends = [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]] as const;
+      // Where two stretches of bank or two cells of the land meet there is a crease under it.
+      return ends.some(([dx, dz]) => Math.abs(y + slope.x * dx + slope.z * dz - surfaceAt(x + dx, z + dz)) > 0.08);
+    });
+    expect(tufts.filter(({ x, y, z }) => Math.abs(y - surfaceAt(x, z)) > 0.05)).toEqual([]);
+    expect(floating.length).toBeLessThan(tufts.length * 0.01);
+  });
+
+  it("are as thick as beside a road on flat ground, and off the road", () => {
+    const perMetre = tufts.length / track.length;
+    expect(perMetre).toBeGreaterThan(10);
+    expect(perMetre).toBeLessThan(20);
+    const toRoad = Math.min(...tufts.map(({ x, z }) => Math.min(...track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z)))));
+    expect(toRoad).toBeGreaterThan(track.width / 2 + TUFT_MARGIN * 0.4);
+  });
+});
+
 describe("tufts of grass", () => {
   it("keep off another road running close by", () => {
     for (const apart of [18, 20, 22]) {
       const roads = parallelRoads(apart);
       // Away from the ends, where the made-up track cuts straight across to the other road.
-      const between = placeTufts(roads).filter(({ z }) => z > 4 && z < 112);
+      const between = placeTufts(roads, FLAT_GROUND).filter(({ z }) => z > 4 && z < 112);
       expect(between.length).toBeGreaterThan(100);
       const tooClose = between.filter(({ x }) => Math.min(Math.abs(x), Math.abs(x - apart)) < roads.width / 2 + 0.8);
       expect(tooClose).toEqual([]);

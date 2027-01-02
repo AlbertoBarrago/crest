@@ -3,6 +3,8 @@ import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
 import type { GraphicsQuality } from "../settings/settings";
+import { drawDistance } from "./drawDistance";
+import { createLandView } from "./landView";
 import { createRearMirror, type CanvasArea } from "./mirror";
 import { createPostFx } from "./postFx";
 import { createGrassMaterial } from "./surfaces";
@@ -258,14 +260,16 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
 
   const sun = createSunLight();
   // The sky lights the scene through the environment map; this only lifts the shadows a little.
-  scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target, createGround(level.ground));
+  scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target);
+  const terrain = level.land?.terrain ?? null;
+  scene.add(level.track && terrain ? createLandView(level.track, level.land.heightAt, terrain, new THREE.Color(HAZE_COLOR)) : createGround(level.ground));
   for (const box of level.boxes) scene.add(createArenaBox(box));
   let forest: Forest | null = null;
   let tufts: TuftField | null = null;
   if (level.track) {
-    scene.add(createTrackView(level.track, level.trackside));
+    scene.add(createTrackView(level.track, level.land, level.trackside));
     // The game does not wait for the trees, and is playable without them.
-    loadForest(renderer, placeTrees(level.track), {
+    loadForest(renderer, placeTrees(level.track, level.land), {
       direction: SUN_DIRECTION,
       halfWidth: SHADOW_RANGE,
       halfLength: SUN_DISTANCE,
@@ -275,7 +279,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
         scene.add(loaded.object);
       })
       .catch((error: unknown) => console.error("Trees not loaded, driving without them", error));
-    loadTufts(placeTufts(level.track))
+    loadTufts(placeTufts(level.track, level.land))
       .then((loaded) => {
         tufts = loaded;
         scene.add(loaded.object);
@@ -284,7 +288,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   }
 
   const postFx = createPostFx(renderer, scene);
-  const mirror = createRearMirror(renderer, scene);
+  const mirror = createRearMirror(renderer, scene, drawDistance(level.land));
 
   return {
     scene,
@@ -328,7 +332,8 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
         .addScaledVector(LIGHT_UP, up);
       sun.position.copy(sun.target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
       // The sky shader works out directions from the camera to the box: the box has to travel with it.
-      skyRig.position.set(target.x, 0, target.z);
+      // Up and down a hill too, or from the top the horizon and the sun would be too low.
+      skyRig.position.set(target.x, terrain ? target.y : 0, target.z);
       forest?.update(target);
     },
   };

@@ -7,6 +7,7 @@ import { createPlayback, isTeleport, type Playback, type ReplayedCar } from "../
 import type { Vec3 } from "../physics/math";
 import type { Recording } from "../replay/recording";
 import { CAMERA_VIEWS, type CameraView } from "../settings/settings";
+import type { Ground } from "../track/ground";
 import type { Track } from "../track/track";
 import type { Board } from "../track/trackside";
 
@@ -47,7 +48,7 @@ const SEEK_SECONDS = 5;
  * the lower one. While it is open the class `replaying` on the body hides everything that belongs
  * to driving.
  */
-export function createReplayScreen(document: Document, track: Track, boards: readonly Board[], events: ReplayScreenEvents): ReplayScreen {
+export function createReplayScreen(document: Document, track: Track, land: Ground, boards: readonly Board[], events: ReplayScreenEvents): ReplayScreen {
   const screen = document.createElement("section");
   screen.id = "replay";
   screen.setAttribute("aria-label", "Replay");
@@ -181,7 +182,7 @@ export function createReplayScreen(document: Document, track: Track, boards: rea
       path = recording.ticks.flatMap((cars) => cars[car]?.position ?? []);
       if (path.length === 0) return;
       playback = createPlayback(recording.ticks, recording.highlight);
-      shots = planShots(track, boards, path);
+      shots = planShots(track, boards, path, land);
       view = "director";
       jumped = true;
       position.max = playback.duration.toString();

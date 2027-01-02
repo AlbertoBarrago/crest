@@ -1,10 +1,13 @@
 import { FIXED_STEP_SECONDS } from "../core/loop";
 import type { Vec3 } from "../physics/math";
-import { bendAt, shoulderLine } from "../track/mesh";
+import { bankBeside } from "../track/bank";
+import type { Ground } from "../track/ground";
+import { bendAt } from "../track/mesh";
 import { nearestStation } from "../track/nearest";
 import type { Track } from "../track/track";
 import { TRACKSIDE_MARGIN, type Board } from "../track/trackside";
 import { isTeleport } from "./playback";
+import { seesOver } from "./sight";
 
 /** How a stretch of the replay is filmed. */
 export type Framing =
@@ -47,6 +50,14 @@ const CAMERA_OUT = 4.6;
 const CAMERA_HEIGHT = { low: 1.6, crane: 6.5 } as const;
 /** A board closer than this would fill the picture as the car goes by, metres. */
 const BOARD_ROOM = 7;
+/**
+ * Among hills: how far above whatever is under it a camera stands at least, and where the car has
+ * to be in sight of it, metres along the road from it. Further out a crest may hide it for a while.
+ */
+const ABOVE_LAND = 1.2;
+const IN_SIGHT = [-45, -30, -15, 15, 30] as const;
+/** The height of the car that has to be seen, metres above the road. */
+const CAR_TOP = 0.8;
 /** Where to try, in stations from the wanted one. One by one: between two boards of a corner there is little room. */
 const SHIFTS = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5] as const;
 /** Radius under which the camera has to be outside the bend: from the inside the trees are in the way, metres. */
@@ -64,9 +75,9 @@ const MOUNTS = {
  * last. The whole drive is known in advance, so a trackside camera is set where the car is about
  * to pass, however fast it goes, and the same moment is always filmed in the same way.
  *
- * `path` is where the filmed car is at each tick.
+ * `path` is where the filmed car is at each tick, and `ground` the land the track lies in.
  */
-export function planShots(track: Track, boards: readonly Board[], path: readonly Vec3[]): Shot[] {
+export function planShots(track: Track, boards: readonly Board[], path: readonly Vec3[], ground: Ground): Shot[] {
   const count = track.stations.length;
   const wrap = (station: number): number => ((station % count) + count) % count;
 
@@ -95,15 +106,16 @@ export function planShots(track: Track, boards: readonly Board[], path: readonly
   };
 
   const placeCamera = (station: number, side: 1 | -1, height: number): Vec3 | null => {
-    const at = track.stations[wrap(station)];
-    if (!at) return null;
-    const { edge, foot } = shoulderLine(track, at, side);
-    const bank = Math.hypot(foot.x - edge.x, foot.z - edge.z);
-    const place = {
-      x: edge.x + ((foot.x - edge.x) / bank) * CAMERA_OUT,
-      y: edge.y + height,
-      z: edge.z + ((foot.z - edge.z) / bank) * CAMERA_OUT,
-    };
+    const { edge, outward } = bankBeside(track, wrap(station), 0, side, ground);
+    const place = { x: edge.x + outward.x * CAMERA_OUT, y: edge.y + height, z: edge.z + outward.z * CAMERA_OUT };
+    const { terrain } = ground;
+    if (terrain) {
+      place.y = Math.max(place.y, terrain.surfaceAt(place.x, place.z) + ABOVE_LAND);
+      for (const along of IN_SIGHT) {
+        const car = track.stations[wrap(station + Math.round(along / track.spacing))]?.position;
+        if (car && !seesOver(terrain, place, { ...car, y: car.y + CAR_TOP })) return null;
+      }
+    }
     const away = ({ x, z }: { x: number; z: number }): number => Math.hypot(x - place.x, z - place.z);
     const onAnotherRoad = track.stations.some(({ position }) => away(position) < track.width / 2 + TRACKSIDE_MARGIN);
     return onAnotherRoad || boards.some((board) => away(board) < BOARD_ROOM) ? null : place;
