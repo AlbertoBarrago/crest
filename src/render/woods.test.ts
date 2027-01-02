@@ -3,8 +3,11 @@ import { shoulderWidth } from "../track/bank";
 import { TRACKS } from "../track/catalogue";
 import { GALEWIND } from "../track/galewind";
 import { FLAT_GROUND } from "../track/ground";
+import { buildTerrain } from "../track/terrain";
+import { HILLY_TRACKS } from "../track/testHills";
 import { buildTrack, type TrackDefinition } from "../track/track";
 import { placeTrackside } from "../track/trackside";
+import { createSlopeView } from "./hillsides";
 import { TREE_BOX } from "./treeBox";
 import { CROWN_MARGIN, TREE_MARGIN, placeTrees } from "./woods";
 
@@ -63,5 +66,60 @@ describe.each(FORESTS)("the forest around $name", ({ definition }) => {
       expect(toRoad - crown).toBeGreaterThan(track.width / 2 + CROWN_MARGIN - 1e-6);
       expect(Math.min(...boards.map((board) => Math.hypot(board.x - x, board.z - z))) - crown).toBeGreaterThan(0);
     }
+  });
+});
+
+/** The hills as they are, and with a forest of their own. */
+const HILLS: typeof HILLY_TRACKS = HILLY_TRACKS.flatMap(({ name, definition }) => [
+  { name, definition },
+  ...(definition.woods ? [] : [{ name: `${name}, in a forest`, definition: { ...definition, woods: { cover: 0.75, depth: 30, firs: 0.5 } } }]),
+]);
+
+describe.each(HILLS)("the trees of $name", ({ definition }) => {
+  const track = buildTrack(definition);
+  const ground = buildTerrain(track, definition.relief);
+  const { surfaceAt } = ground.terrain!;
+  const trees = placeTrees(track, ground);
+  const fromRoad = ({ x, z }: { x: number; z: number }): number =>
+    Math.min(...track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z))) - track.width / 2;
+
+  it("stand on the land, or a little in it on a slope, and never above it", () => {
+    for (const { x, y, z, size } of trees) {
+      const [rim, feet] = [0.3 * size, surfaceAt(x, z)];
+      // All round the trunk, the land is at its foot or above it.
+      const lowest = Math.min(...Array.from({ length: 12 }, (_, nth) => surfaceAt(x + rim * Math.cos((nth * Math.PI) / 6), z + rim * Math.sin((nth * Math.PI) / 6))));
+      expect(y - lowest).toBeLessThan(0.05);
+      expect(feet - y).toBeLessThan(0.4);
+    }
+  });
+
+  it("stay off the road, and few enough to draw", () => {
+    expect(Math.min(...trees.map(fromRoad))).toBeGreaterThan(5);
+    expect(trees.length).toBeGreaterThan(500);
+    expect(trees.length).toBeLessThan(6000);
+  });
+
+  it("grow on the slopes one sees from the road, far from it too", () => {
+    const isSeen = createSlopeView(track, ground);
+    const far = trees.filter((tree) => fromRoad(tree) > 60);
+    expect(far.filter(({ x, z }) => isSeen(x, z)).length).toBeGreaterThan(100);
+  });
+
+  it("are the same on every run", () => {
+    expect(placeTrees(track, ground)).toEqual(trees);
+  });
+});
+
+describe("the slopes one sees from the road", () => {
+  /** A straight road along +Z at height 0, and a ridge beside it on the left, its top at `x` 100. */
+  const ridge = { heightAt: (x: number) => Math.max(0, 30 - Math.abs(x - 100) * 0.5), terrain: null };
+  const track = buildTrack(GALEWIND);
+  const stations = Array.from({ length: 100 }, (_, index) => ({ ...track.stations[0]!, position: { x: 0, y: 0, z: index * 2 } }));
+  const isSeen = createSlopeView({ ...track, stations, spacing: 2 }, ridge);
+
+  it("are those turned towards it, not the far side of a hill nor level ground", () => {
+    expect(isSeen(70, 100)).toBe(true);
+    expect(isSeen(130, 100)).toBe(false);
+    expect(isSeen(-150, 100)).toBe(false);
   });
 });
