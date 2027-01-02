@@ -2,11 +2,11 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createTrackLevel } from "../level/level";
+import { createTrackLevel, withCar } from "../level/level";
 import { createWorld, initPhysics } from "../physics/world";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
+import { CARS, CAR_IDS, type CarId } from "../vehicle/cars";
 import { createVehicle } from "../vehicle/vehicle";
-import { TRACKS, type TrackId } from "./catalogue";
+import { TRACKS, type CatalogueEntry, type TrackId } from "./catalogue";
 import { kerbRise } from "./mesh";
 import { nearestStation } from "./nearest";
 import { NO_TRACKSIDE } from "./trackside";
@@ -30,10 +30,11 @@ interface Run {
 
 /**
  * Drives the car onto the raised kerbs all around the lap, as a driver who runs wide does, steering
- * back or not.
+ * back or not. It is the car of the track unless another is given.
  */
-function liftOverKerbs(id: TrackId, speeds: number[], angles: number[]): Run[] {
-  const level = { ...createTrackLevel(id), trackside: NO_TRACKSIDE };
+function liftOverKerbs(id: TrackId, speeds: number[], angles: number[], car?: CarId): Run[] {
+  const own = createTrackLevel(id);
+  const level = { ...(car ? withCar(own, CARS[car]) : own), trackside: NO_TRACKSIDE };
   const { track } = level;
   if (!track) throw new Error("The level has no track");
   const world = createWorld(level);
@@ -53,7 +54,7 @@ function liftOverKerbs(id: TrackId, speeds: number[], angles: number[]): Run[] {
             const z = station.position.z + (station.left.z / flat) * out;
             const hit = world.castRay(new RAPIER.Ray({ x, y: SKY_HEIGHT, z }, { x: 0, y: -1, z: 0 }), SKY_HEIGHT * 2, true);
             if (!hit) throw new Error("Nothing to stand on beside the road");
-            const car = createVehicle(world, DEFAULT_TUNING, { x, y: SKY_HEIGHT - hit.timeOfImpact + RIDE_HEIGHT, z });
+            const car = createVehicle(world, level.car.tuning, { x, y: SKY_HEIGHT - hit.timeOfImpact + RIDE_HEIGHT, z });
             const bodies: RAPIER.RigidBody[] = [];
             world.forEachRigidBody((body) => bodies.push(body));
             const [body] = bodies;
@@ -107,5 +108,13 @@ describe.each(TRACKS.filter(({ id }) => id !== "thornknot"))("raised kerbs of $n
     expect(runs.filter(({ lift }) => lift > 2.5)).toEqual([]);
     // Landing at the foot of the bank gives a few runs their push: a share, and not "never".
     expect(runs.filter(({ lift }) => lift > 1).length).toBeLessThan(runs.length * 0.05);
+  });
+});
+
+describe.each(CAR_IDS.filter((car) => car !== "emberline"))("the raised kerbs under the %s", { timeout: TIMEOUT_MS }, (car) => {
+  it.each(TRACKS.filter((track: CatalogueEntry) => track.car !== car))("do not throw it into the air on $name", ({ id }) => {
+    const runs = liftOverKerbs(id, [20, 35, 50], [0, 3, 6, 10], car);
+    expect(runs.filter(({ liftOnKerb }) => liftOnKerb > 2.5)).toEqual([]);
+    expect(runs.filter(({ liftOnKerb }) => liftOnKerb > 1).length).toBeLessThan(runs.length * 0.05);
   });
 });

@@ -1,5 +1,4 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
-import { V12 } from "./audio/engineTuning";
 import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
 import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
@@ -51,7 +50,6 @@ import { createTitleScreen } from "./render/titleScreen";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
 import { createShowcaseCamera } from "./render/showcaseCamera";
-import { DEFAULT_TUNING } from "./vehicle/tuning";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 
 declare global {
@@ -104,11 +102,12 @@ async function start(): Promise<void> {
 
   await initPhysics();
 
-  const tuning = structuredClone(DEFAULT_TUNING);
   const settings = loadSettings();
   const request = readAddress(window.location.search, settings.track, invitedRoom() !== null);
   rewriteQuery((query) => withLoadedLevel(query, request.level));
   const level = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  /** What the player drives. The debug panel and the player's own steering change it, not that of the others. */
+  const tuning = structuredClone(level.car.tuning);
   const world = createWorld(level);
   const vehicle = createVehicle(world, tuning, level.spawn);
   const input = createInputSource(window);
@@ -135,11 +134,11 @@ async function start(): Promise<void> {
   const ghost = lapTimer ? createGhost(loadGhost(level.name)) : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
-  const road = level.track ? surveyRoad(level.track) : null;
+  const road = level.track ? surveyRoad(level.track, level.car) : null;
   const racingLine = road ? createRacingLineView(road.track, road.line) : null;
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
-  const sound = createEngineSound(soundSettings, V12);
+  const sound = createEngineSound(soundSettings, level.car.engineNote);
   const otherCars = createOtherCars();
   const music = createMenuMusic();
   // Not for players: it changes how the car drives, in races with others too.
@@ -158,8 +157,8 @@ async function start(): Promise<void> {
     racingLine?.setMode(settings.racingLine);
     chase.setView(settings.camera);
     soundSettings.volume = settings.volume;
-    tuning.steering.rate = DEFAULT_TUNING.steering.rate * STEERING_SPEED[settings.steering];
-    tuning.steering.lockSeconds = DEFAULT_TUNING.steering.lockSeconds / STEERING_SPEED[settings.steering];
+    tuning.steering.rate = level.car.tuning.steering.rate * STEERING_SPEED[settings.steering];
+    tuning.steering.lockSeconds = level.car.tuning.steering.lockSeconds / STEERING_SPEED[settings.steering];
     view.setQuality(settings.graphics);
     syncSize();
   };
@@ -354,8 +353,7 @@ async function start(): Promise<void> {
   const lobby = request.level !== ARENA && ROOMS_URL
     ? createLobbyScreen(document, ROOMS_URL, request.level, {
         started(room, players, at) {
-          const { track } = level;
-          if (!track) return;
+          if (!road) return;
           // Whatever this player was looking at, the others are on the grid.
           replay?.close();
           credits.close();
@@ -366,7 +364,7 @@ async function start(): Promise<void> {
           restartRequested = false;
           input.consumeReset();
           grid = null;
-          startSession(() => createOnlineSession(world, track, vehicle, room, players, at));
+          startSession(() => createOnlineSession(world, road, vehicle, room, players, at));
           unlockSound();
         },
         left(reason) {

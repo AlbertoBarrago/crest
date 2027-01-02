@@ -18,7 +18,7 @@ beforeAll(initPhysics);
 
 function setUp(level: Level) {
   const world = createWorld(level);
-  return { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn) };
+  return { world, vehicle: createVehicle(world, structuredClone(level.car.tuning), level.spawn) };
 }
 
 const dropped = (from: VehiclePose, to: VehiclePose): number => Math.abs(to.position.y - from.position.y);
@@ -47,7 +47,7 @@ describe.each(TRACKS)("the grid of $name", ({ id }) => {
 
   it("has every car of a race already standing on its wheels", () => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, surveyRoad(track), vehicle, unqualifiedGrid("normal"));
+    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"));
     const start = session.racers.map((racer) => racer.vehicle.currentPose);
     const furthest = start.map(() => 0);
     for (let tick = 0; tick < TICKS; tick++) {
@@ -65,7 +65,7 @@ describe.each(TRACKS)("the grid of $name", ({ id }) => {
   /** The player's poses at the lights with this much throttle, and the first one after they go out. */
   const waitAtLights = (throttle: number) => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, surveyRoad(track), vehicle, unqualifiedGrid("normal"));
+    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"));
     const waiting: VehiclePose[] = [];
     for (let tick = 0; tick < 1200; tick++) {
       const { started } = session.race;

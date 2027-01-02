@@ -2,7 +2,6 @@ import type RAPIER from "@dimforge/rapier3d-compat";
 import { NEUTRAL_INPUT, heldOnGrid, type DriveInput } from "../core/input";
 import { rotateVector } from "../physics/math";
 import type { Difficulty } from "../settings/settings";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type Vehicle } from "../vehicle/vehicle";
 import { foreseeCrashes } from "./crashes";
 import { createDriver, offsetAt, type Driver, type DriverStyle, type Road } from "./driver";
@@ -102,7 +101,7 @@ export function createRaceSession(
   entrants: readonly Entrant[],
   laps = RACE_LAPS,
 ): RaceSession {
-  const { track } = road;
+  const { track, car } = road;
   const placing = createPlacing(track, road);
   const player = entrants.indexOf(PLAYER);
   if (player < 0) throw new Error("A race needs the player on its grid");
@@ -110,7 +109,7 @@ export function createRaceSession(
     name,
     color,
     // The player's tuning carries the player's own steering response: the others have their own.
-    vehicle: index === player ? playerCar : createVehicle(world, structuredClone(DEFAULT_TUNING), { x: 0, y: 0, z: 0 }),
+    vehicle: index === player ? playerCar : createVehicle(world, structuredClone(car.tuning), { x: 0, y: 0, z: 0 }),
   }));
   const vehicles = racers.map(({ vehicle }) => vehicle);
   const drivers = entrants.map((entrant): Driver => createDriver(road, entrant));

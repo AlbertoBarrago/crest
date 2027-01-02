@@ -2,7 +2,7 @@ import { ARENA_BOXES, type ArenaBox } from "../physics/arena";
 import type { Vec3 } from "../physics/math";
 import { DEFAULT_TRACK, trackEntry, type TrackId } from "../track/catalogue";
 import { buildTrack, type Track } from "../track/track";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
+import { CARS, type Car } from "../vehicle/cars";
 import { rideHeight } from "../vehicle/vehicle";
 import { NO_TRACKSIDE, placeTrackside, type Trackside } from "../track/trackside";
 
@@ -21,11 +21,12 @@ export interface Level {
   track: Track | null;
   /** What stands beside the track: guardrails, walls, tyres and boards. */
   trackside: Trackside;
+  /** What is driven here, by everybody. */
+  car: Car;
   /** Where the car starts and resets, facing +Z. */
   spawn: Vec3;
 }
 
-const RIDE_HEIGHT = rideHeight(DEFAULT_TUNING);
 /** From the start line back to the centre of the first car on the grid, metres: its nose is behind the line. */
 export const GRID_START = 6;
 
@@ -36,12 +37,15 @@ export const ARENA_LEVEL: Level = {
   boxes: ARENA_BOXES,
   track: null,
   trackside: NO_TRACKSIDE,
-  spawn: { x: 0, y: RIDE_HEIGHT, z: 0 },
+  car: CARS.emberline,
+  spawn: { x: 0, y: rideHeight(CARS.emberline.tuning), z: 0 },
 };
 
 /** Builds the level of a track of the catalogue. The start line is the track's first station, which heads +Z. */
 export function createTrackLevel(id: TrackId): Level {
-  const track = buildTrack(trackEntry(id).definition);
+  const { definition, car: carId } = trackEntry(id);
+  const track = buildTrack(definition);
+  const car = CARS[carId];
   const start = track.stations.at(-Math.round(GRID_START / track.spacing))?.position ?? { x: 0, y: 0, z: 0 };
   return {
     name: id,
@@ -50,8 +54,15 @@ export function createTrackLevel(id: TrackId): Level {
     boxes: [],
     track,
     trackside: placeTrackside(track),
-    spawn: { x: start.x, y: start.y + RIDE_HEIGHT, z: start.z },
+    car,
+    spawn: { x: start.x, y: start.y + rideHeight(car.tuning), z: start.z },
   };
+}
+
+/** The same place with another car than its own: for tests and for trying one out. */
+export function withCar(level: Level, car: Car): Level {
+  const { x, y, z } = level.spawn;
+  return { ...level, car, spawn: { x, y: y - rideHeight(level.car.tuning) + rideHeight(car.tuning), z } };
 }
 
 /** The level most tests drive on. */

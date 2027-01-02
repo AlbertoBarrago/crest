@@ -18,9 +18,9 @@ beforeAll(initPhysics);
 const TOLERANCE = 0.03;
 
 describe.each(TRACKS)("qualifying on $name", { timeout: TIMEOUT_MS }, ({ id }) => {
-  const { track } = createTrackLevel(id);
+  const { track, car: type } = createTrackLevel(id);
   if (!track) throw new Error("The level has no track");
-  const road = surveyRoad(track);
+  const road = surveyRoad(track, type);
 
   // The two ends of the field: the others are between them.
   it.each(DIFFICULTIES)("gives %s opponents the times they would really set", (difficulty) => {
@@ -85,5 +85,8 @@ describe("a qualifying session", () => {
     expect(car.progress).toBeGreaterThan(from + 80);
   });
 
-  const road = () => surveyRoad(createTrackLevel("circuit").track!);
+  const road = () => {
+    const { track, car } = createTrackLevel("circuit");
+    return surveyRoad(track!, car);
+  };
 });

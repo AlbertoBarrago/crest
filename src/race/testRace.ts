@@ -1,12 +1,12 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
 import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createTrackLevel } from "../level/level";
+import { createTrackLevel, withCar, type Level } from "../level/level";
 import { rotateVector } from "../physics/math";
 import { createWorld } from "../physics/world";
 import type { Difficulty } from "../settings/settings";
 import { DEFAULT_TRACK, type TrackId } from "../track/catalogue";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
+import { CARS, type CarId } from "../vehicle/cars";
 import { createVehicle } from "../vehicle/vehicle";
 import { offsetAt, surveyRoad } from "./driver";
 import { createRaceSession, unqualifiedGrid, type Entrant, type RaceSession } from "./raceSession";
@@ -21,18 +21,22 @@ export interface Paddock {
   tick(input?: DriveInput): boolean;
 }
 
+/** A track with its own car, or with another one. */
+const levelWith = (id: TrackId, car?: CarId): Level => (car ? withCar(createTrackLevel(id), CARS[car]) : createTrackLevel(id));
+
 /** Cars on the grid, headless: the opponents and the player behind them unless said otherwise. */
 export function lineUp(
   difficulty: Difficulty = "normal",
   id: TrackId = DEFAULT_TRACK,
   grid: readonly Entrant[] = unqualifiedGrid(difficulty),
   laps?: number,
+  car?: CarId,
 ): Paddock {
-  const level = createTrackLevel(id);
+  const level = levelWith(id, car);
   if (!level.track) throw new Error("The level has no track");
   const world = createWorld(level);
-  const player = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
-  const session = createRaceSession(world, surveyRoad(level.track), player, grid, laps);
+  const player = createVehicle(world, structuredClone(level.car.tuning), level.spawn);
+  const session = createRaceSession(world, surveyRoad(level.track, level.car), player, grid, laps);
   return {
     world,
     session,
@@ -45,10 +49,10 @@ export function lineUp(
 }
 
 /** Races until every opponent has finished. The player stays where the grid put it. */
-export function race(difficulty: Difficulty, id: TrackId = DEFAULT_TRACK) {
-  const { track } = createTrackLevel(id);
+export function race(difficulty: Difficulty, id: TrackId = DEFAULT_TRACK, car?: CarId) {
+  const { track } = levelWith(id, car);
   if (!track) throw new Error("The level has no track");
-  const { session, tick } = lineUp(difficulty, id);
+  const { session, tick } = lineUp(difficulty, id, undefined, undefined, car);
   const opponents = session.racers.slice(0, session.player);
   let offRoadSeconds = 0;
   let rolledSeconds = 0;
