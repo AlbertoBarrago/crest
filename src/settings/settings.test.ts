@@ -16,6 +16,9 @@ describe("parseSettings", () => {
       ghost: false,
       volume: 0.2,
       music: 0.4,
+      commentary: "subtitles",
+      commentaryLanguage: "sc",
+      commentaryVolume: 0.7,
       graphics: "low",
       frameRate: "display",
       camera: "onboard",
@@ -27,6 +30,12 @@ describe("parseSettings", () => {
   it("replaces only the fields that are missing or invalid", () => {
     const parsed = parseSettings({ racingLine: "sideways", ghost: "yes", qualifying: 0, volume: 0.8, steering: "smooth", track: "nowhere" });
     expect(parsed).toEqual({ ...DEFAULT_SETTINGS, volume: 0.8, steering: "smooth" });
+  });
+
+  it("reads settings saved before there was a commentary, and keeps what they say", () => {
+    const { commentary, commentaryLanguage, commentaryVolume, ...before } = { ...DEFAULT_SETTINGS, volume: 0.3, camera: "high" };
+    expect(parseSettings(before)).toEqual({ ...before, commentary, commentaryLanguage, commentaryVolume });
+    expect(parseSettings({ ...before, commentary: "loud", commentaryLanguage: "it", commentaryVolume: null })).toEqual(parseSettings(before));
   });
 
   it("brings the volume back into range and refuses what is not a number", () => {

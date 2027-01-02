@@ -14,6 +14,11 @@ export type SteeringResponse = "smooth" | "normal" | "sharp";
 export type GameMode = "timeAttack" | "race";
 export type Difficulty = "easy" | "normal" | "hard";
 
+/** What becomes of the commentary: nothing, text on the screen, or text and the voice of the browser. */
+export type CommentaryMode = "off" | "subtitles" | "voice";
+/** English, or Campidanese Sardinian. */
+export type CommentaryLanguage = "en" | "sc";
+
 /** What the player chooses in the options menu. Plain data: the game reads it, the menu edits it. */
 export interface Settings {
   /** What was played last: the one offered first at the start. */
@@ -29,6 +34,10 @@ export interface Settings {
   volume: number;
   /** Of the music of the menus, 0 to 1, under the volume of everything. */
   music: number;
+  commentary: CommentaryMode;
+  commentaryLanguage: CommentaryLanguage;
+  /** Of the voice, 0 to 1, under the volume of everything. */
+  commentaryVolume: number;
   graphics: GraphicsQuality;
   frameRate: FrameRate;
   camera: CameraView;
@@ -44,6 +53,9 @@ export const DEFAULT_SETTINGS: Settings = {
   ghost: true,
   volume: 0.5,
   music: 0.6,
+  commentary: "voice",
+  commentaryLanguage: "en",
+  commentaryVolume: 1,
   graphics: "high",
   frameRate: "60",
   camera: "chase",
@@ -53,6 +65,8 @@ export const DEFAULT_SETTINGS: Settings = {
 export const GAME_MODES: readonly GameMode[] = ["timeAttack", "race"];
 export const DIFFICULTIES: readonly Difficulty[] = ["easy", "normal", "hard"];
 export const RACING_LINE_MODES: readonly RacingLineMode[] = ["off", "braking", "full"];
+export const COMMENTARY_MODES: readonly CommentaryMode[] = ["off", "subtitles", "voice"];
+export const COMMENTARY_LANGUAGES: readonly CommentaryLanguage[] = ["en", "sc"];
 export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ["high", "low"];
 export const FRAME_RATES: readonly FrameRate[] = ["60", "display"];
 export const CAMERA_VIEWS: readonly CameraView[] = ["chase", "high", "onboard"];
@@ -83,6 +97,9 @@ export function parseSettings(stored: unknown): Settings {
     ghost: typeof fields.ghost === "boolean" ? fields.ghost : DEFAULT_SETTINGS.ghost,
     volume: level(fields.volume, DEFAULT_SETTINGS.volume),
     music: level(fields.music, DEFAULT_SETTINGS.music),
+    commentary: oneOf(COMMENTARY_MODES, fields.commentary, DEFAULT_SETTINGS.commentary),
+    commentaryLanguage: oneOf(COMMENTARY_LANGUAGES, fields.commentaryLanguage, DEFAULT_SETTINGS.commentaryLanguage),
+    commentaryVolume: level(fields.commentaryVolume, DEFAULT_SETTINGS.commentaryVolume),
     graphics: oneOf(GRAPHICS_QUALITIES, fields.graphics, DEFAULT_SETTINGS.graphics),
     frameRate: oneOf(FRAME_RATES, fields.frameRate, DEFAULT_SETTINGS.frameRate),
     camera: oneOf(CAMERA_VIEWS, fields.camera, DEFAULT_SETTINGS.camera),

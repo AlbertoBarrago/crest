@@ -1,6 +1,7 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
+import { createCommentator } from "./commentator";
 import { ARENA, queryFor, readAddress, readCar, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { createFramePacer } from "./core/framePacer";
@@ -157,6 +158,7 @@ async function start(): Promise<void> {
   const sound = createEngineSound(soundSettings, level.car.engineNote);
   const otherCars = createOtherCars();
   const music = createMenuMusic();
+  const commentator = createCommentator(document);
   // Not for players: it changes how the car drives, in races with others too.
   if (import.meta.env.DEV) createTuningPanel(tuning, soundSettings);
 
@@ -173,6 +175,7 @@ async function start(): Promise<void> {
     racingLine?.setMode(settings.racingLine);
     chase.setView(settings.camera);
     soundSettings.volume = settings.volume;
+    commentator.apply(settings);
     tuning.steering.rate = level.car.tuning.steering.rate * STEERING_SPEED[settings.steering];
     tuning.steering.lockSeconds = level.car.tuning.steering.lockSeconds / STEERING_SPEED[settings.steering];
     view.setQuality(settings.graphics);
@@ -202,6 +205,7 @@ async function start(): Promise<void> {
     ghost?.reset(vehicle.currentPose);
     teleported = true;
     opponents.clearEffects();
+    commentator.startOver();
   };
   /** Starts what the settings say. */
   const startOver = (): void => {
@@ -441,6 +445,7 @@ async function start(): Promise<void> {
   };
   const unlockSound = (): void => {
     music.unlock();
+    commentator.unlock();
     if (!halted()) sound.unlock();
   };
 
@@ -640,6 +645,9 @@ async function start(): Promise<void> {
     // Whoever has given up qualifying hears no start: the grid is on screen.
     const startCue = startCueOf(session?.race.cars[session.player]?.finished === null ? session.race : null);
     if (startCue && !halted()) sound.playStart(startCue);
+    // It belongs to the race as it happens: one with others goes on under the menus, but not aloud.
+    const hushed = halted() || menu.open || modeMenu.open || (replay?.open ?? false);
+    commentator.update(session, lapTimer?.times ?? null, frameSeconds, hushed);
     raceHud.update(qualifying ? null : session);
     qualifyingHud.update(qualifying ? session : null, qualifying ?? []);
     const raceCar = session?.race.cars[session.player];
