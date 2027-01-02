@@ -8,7 +8,7 @@ import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createMenuPad, type PadScreen } from "./core/menuPad";
 import { createTuningPanel } from "./debug/tuningPanel";
-import { ARENA_LEVEL, createTrackLevel } from "./level/level";
+import { ARENA_LEVEL, createLevel, createTrackLevel, type Level } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, loadGhost, saveBestLap } from "./race/bestLapStore";
@@ -96,6 +96,16 @@ function requireElement<T extends Element>(selector: string): T {
   return element;
 }
 
+/**
+ * The place for tuning. In development `?level=arena&hills` is the short lap over a hill that the
+ * tests drive, to look at land with hills: it is not in what is published.
+ */
+async function loadArena(): Promise<Level> {
+  if (!import.meta.env.DEV || !new URLSearchParams(window.location.search).has("hills")) return ARENA_LEVEL;
+  const { TEST_HILLS } = await import("./track/testHills");
+  return createLevel("test-hills", TEST_HILLS);
+}
+
 const title = createTitleScreen(document);
 
 async function start(): Promise<void> {
@@ -107,7 +117,7 @@ async function start(): Promise<void> {
   const settings = loadSettings();
   const request = readAddress(window.location.search, settings.track, invitedRoom() !== null);
   rewriteQuery((query) => withLoadedLevel(query, request.level));
-  const level = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  const level = request.level === ARENA ? await loadArena() : createTrackLevel(request.level);
   const world = createWorld(level);
   const vehicle = createVehicle(world, tuning, level.spawn);
   const input = createInputSource(window);
