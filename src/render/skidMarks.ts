@@ -9,8 +9,6 @@ export interface SkidMarks {
   clear(): void;
 }
 
-/** Marks are a ring of quads: once it is full the oldest rubber is the first to go. */
-const MAX_SEGMENTS = 900;
 /** A new segment is only laid after this much travel, metres, so the ring lasts whatever the frame rate. */
 const MIN_SEGMENT_LENGTH = 0.35;
 /** Height above the contact point, metres. With the polygon offset it keeps the mark from fighting the road. */
@@ -18,6 +16,7 @@ const LIFT = 0.03;
 /** Half the width of the rubber a tyre leaves, metres. */
 const HALF_WIDTH = 0.13;
 const VERTICES_PER_SEGMENT = 6;
+const VALUES_PER_SEGMENT = VERTICES_PER_SEGMENT * 3;
 
 interface Trail {
   left: THREE.Vector3;
@@ -28,24 +27,29 @@ interface Trail {
   hasEdge: boolean;
 }
 
-/** Dark rubber left on the road by sliding tyres, one independent trail per tyre. */
-export function createSkidMarks(trailCount: number): SkidMarks {
-  const positions = new Float32Array(MAX_SEGMENTS * VERTICES_PER_SEGMENT * 3);
+/** The look of the rubber, the same for every car. */
+export const createRubberMaterial = (): THREE.Material =>
+  new THREE.MeshBasicMaterial({
+    color: 0x0c0c0d,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+
+/**
+ * Dark rubber left on the road by sliding tyres, one independent trail per tyre. Marks are a ring
+ * of `maxSegments` quads: once it is full the oldest rubber is the first to go.
+ */
+export function createSkidMarks(trailCount: number, maxSegments: number, material: THREE.Material): SkidMarks {
+  const positions = new Float32Array(maxSegments * VALUES_PER_SEGMENT);
+  const attribute = new THREE.BufferAttribute(positions, 3);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const mesh = new THREE.Mesh(
-    geometry,
-    new THREE.MeshBasicMaterial({
-      color: 0x0c0c0d,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    }),
-  );
+  geometry.setAttribute("position", attribute);
+  const mesh = new THREE.Mesh(geometry, material);
   // Segments are written anywhere on the track and the bounding sphere is never recomputed.
   mesh.frustumCulled = false;
 
@@ -62,12 +66,15 @@ export function createSkidMarks(trailCount: number): SkidMarks {
   const across = new THREE.Vector3();
 
   const writeSegment = (trail: Trail): void => {
+    const start = nextSegment * VALUES_PER_SEGMENT;
     const corners = [trail.left, trail.right, left, trail.right, right, left];
     corners.forEach((corner, index) => {
-      positions.set([corner.x, corner.y, corner.z], (nextSegment * VERTICES_PER_SEGMENT + index) * 3);
+      positions.set([corner.x, corner.y, corner.z], start + index * 3);
     });
-    nextSegment = (nextSegment + 1) % MAX_SEGMENTS;
-    geometry.getAttribute("position").needsUpdate = true;
+    nextSegment = (nextSegment + 1) % maxSegments;
+    // Only what is new goes to the graphics card: several cars may be laying marks at once.
+    attribute.addUpdateRange(start, VALUES_PER_SEGMENT);
+    attribute.needsUpdate = true;
   };
 
   return {
@@ -104,7 +111,9 @@ export function createSkidMarks(trailCount: number): SkidMarks {
     },
     clear() {
       positions.fill(0);
-      geometry.getAttribute("position").needsUpdate = true;
+      // Said in full: with a segment laid before the next picture, its range alone would be sent.
+      attribute.addUpdateRange(0, positions.length);
+      attribute.needsUpdate = true;
       nextSegment = 0;
       for (const trail of trails) trail.marking = false;
     },

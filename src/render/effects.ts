@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { VehicleTuning } from "../vehicle/tuning";
 import { wheelMounts, type VehiclePose } from "../vehicle/vehicle";
-import { createSkidMarks } from "./skidMarks";
+import { createRubberMaterial, createSkidMarks } from "./skidMarks";
 
 export interface CarEffects {
   /** Add to the scene, not to the car: particles stay where they were emitted. */
@@ -12,7 +12,16 @@ export interface CarEffects {
   clear(): void;
 }
 
-const MAX_PARTICLES = 220;
+/** How much a car can have about it at once. */
+export interface EffectsBudget {
+  particles: number;
+  skidSegments: number;
+}
+
+export const PLAYER_EFFECTS: EffectsBudget = { particles: 220, skidSegments: 900 };
+/** A landing and a slide at once, and the rubber of a couple of corners: there are five of these. */
+export const OPPONENT_EFFECTS: EffectsBudget = { particles: 120, skidSegments: 400 };
+
 const DUST_COLOR = new THREE.Color(0xb9a98f);
 const SMOKE_COLOR = new THREE.Color(0xe6e8ea);
 const DUST_LIFE = 0.9;
@@ -23,6 +32,12 @@ const DUST_PER_IMPACT = 1.6;
 const SMOKE_SLIP = 3.5;
 const SMOKE_RATE = 45;
 const REAR_WHEELS = [2, 3] as const;
+/**
+ * A car that moved further than this between two pictures was put somewhere else: m/s, faster than
+ * any car, and some room in metres for a correction of where another player's car is.
+ */
+const MAX_TRAVEL_SPEED = 130;
+const TRAVEL_SLACK = 3;
 
 const FLAME_LENGTH = 1.5;
 /** 1/s. Particle velocity decays as exp(-drag * t). */
@@ -61,23 +76,42 @@ function createPuffTexture(): THREE.Texture {
   return new THREE.CanvasTexture(canvas);
 }
 
-function createFlames(tuning: VehicleTuning): THREE.Group {
-  const { halfWidth, halfHeight, halfLength } = tuning.chassis;
-  const material = new THREE.MeshBasicMaterial({
+/** What the effects of every car are drawn with. */
+interface EffectsLook {
+  puff: THREE.Material;
+  flame: THREE.Material;
+  flameShape: THREE.BufferGeometry;
+  rubber: THREE.Material;
+}
+
+function createLook(): EffectsLook {
+  const puff = new THREE.PointsMaterial({
+    size: 1.5,
+    map: createPuffTexture(),
+    vertexColors: true,
+    transparent: true,
+    depthWrite: false,
+    sizeAttenuation: true,
+  });
+  const flame = new THREE.MeshBasicMaterial({
     color: 0x58b7ff,
     transparent: true,
     opacity: 0.85,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
-  const geometry = new THREE.ConeGeometry(0.13, FLAME_LENGTH, 10);
+  const flameShape = new THREE.ConeGeometry(0.13, FLAME_LENGTH, 10);
   // Tip pointing backwards (-Z), base at the exhaust.
-  geometry.rotateX(-Math.PI / 2);
-  geometry.translate(0, 0, -FLAME_LENGTH / 2);
+  flameShape.rotateX(-Math.PI / 2);
+  flameShape.translate(0, 0, -FLAME_LENGTH / 2);
+  return { puff, flame, flameShape, rubber: createRubberMaterial() };
+}
 
+function createFlames(tuning: VehicleTuning, look: EffectsLook): THREE.Group {
+  const { halfWidth, halfHeight, halfLength } = tuning.chassis;
   const flames = new THREE.Group();
   for (const side of [1, -1]) {
-    const flame = new THREE.Mesh(geometry, material);
+    const flame = new THREE.Mesh(look.flameShape, look.flame);
     flame.position.set(side * halfWidth * 0.45, -halfHeight * 0.3, -halfLength);
     flames.add(flame);
   }
@@ -87,15 +121,21 @@ function createFlames(tuning: VehicleTuning): THREE.Group {
 
 /**
  * Landing dust, tyre smoke, skid marks and boost flames. Everything is driven by the pose alone,
- * so the same code draws the effects of a replay.
+ * so the same code draws those of every car, live or in a replay. Returns what makes them for one
+ * car: all share the same materials.
  */
-export function createCarEffects(tuning: VehicleTuning): CarEffects {
+export function createEffectsFactory(tuning: VehicleTuning): (budget: EffectsBudget) => CarEffects {
+  const look = createLook();
+  return (budget) => createCarEffects(tuning, look, budget);
+}
+
+function createCarEffects(tuning: VehicleTuning, look: EffectsLook, budget: EffectsBudget): CarEffects {
   const random = createRandom();
   const mounts = wheelMounts(tuning);
 
-  const positions = new Float32Array(MAX_PARTICLES * 3);
-  const colors = new Float32Array(MAX_PARTICLES * 4);
-  const particles: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({
+  const positions = new Float32Array(budget.particles * 3);
+  const colors = new Float32Array(budget.particles * 4);
+  const particles: Particle[] = Array.from({ length: budget.particles }, () => ({
     life: 0,
     maxLife: 1,
     velocity: new THREE.Vector3(),
@@ -105,26 +145,20 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
   let smokeDebt = 0;
   let flameClock = 0;
   let seenLandings: number | null = null;
+  /** In the air at some picture since the last landing. */
+  let flown = false;
+  /** Where the car was at the last picture, or null when this one does not follow from it. */
+  let lastPlace: THREE.Vector3 | null = null;
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 4));
-  const points = new THREE.Points(
-    geometry,
-    new THREE.PointsMaterial({
-      size: 1.5,
-      map: createPuffTexture(),
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      sizeAttenuation: true,
-    }),
-  );
+  const points = new THREE.Points(geometry, look.puff);
   // Particles move every frame and the bounding sphere is never recomputed.
   points.frustumCulled = false;
 
-  const flames = createFlames(tuning);
-  const skidMarks = createSkidMarks(REAR_WHEELS.length);
+  const flames = createFlames(tuning, look);
+  const skidMarks = createSkidMarks(REAR_WHEELS.length, budget.skidSegments, look.rubber);
   const object = new THREE.Group();
   object.add(points, flames, skidMarks.object);
 
@@ -149,7 +183,7 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
     particle.maxLife = life;
     particle.color = color;
     particle.velocity.set((random() - 0.5) * spread, lift * (0.4 + random() * 0.6), (random() - 0.5) * spread);
-    nextParticle = (nextParticle + 1) % MAX_PARTICLES;
+    nextParticle = (nextParticle + 1) % budget.particles;
   };
 
   const emitLandingDust = (pose: VehiclePose, car: THREE.Object3D): void => {
@@ -182,6 +216,8 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
   };
 
   const animateParticles = (frameSeconds: number): void => {
+    points.visible = particles.some(({ life }) => life > 0);
+    if (!points.visible) return;
     particles.forEach((particle, index) => {
       const alphaIndex = index * 4 + 3;
       if (particle.life <= 0) {
@@ -207,9 +243,19 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
   return {
     object,
     update(pose, car, frameSeconds) {
-      // The first pose only sets the baseline: landings from before this view existed are not replayed.
-      if (seenLandings !== null && pose.landings !== seenLandings) emitLandingDust(pose, car);
+      // Put back on the road, the car leaves no rubber on the way there.
+      if (lastPlace && lastPlace.distanceTo(car.position) > MAX_TRAVEL_SPEED * frameSeconds + TRAVEL_SLACK) {
+        REAR_WHEELS.forEach((_, trail) => skidMarks.lift(trail));
+      }
+      lastPlace = (lastPlace ?? new THREE.Vector3()).copy(car.position);
+
+      // The first pose only sets the baseline: landings from before this view existed are not
+      // replayed. Nor are those of another player's car heard of for the first time, which bring
+      // a count of their own: that one has not been seen in the air.
+      if (seenLandings !== null && pose.landings !== seenLandings && flown) emitLandingDust(pose, car);
+      if (pose.landings !== seenLandings) flown = false;
       seenLandings = pose.landings;
+      flown ||= pose.airborne;
       emitTyreSmoke(pose, car, frameSeconds);
       laySkidMarks(pose, car);
       animateParticles(frameSeconds);
@@ -232,6 +278,8 @@ export function createCarEffects(tuning: VehicleTuning): CarEffects {
       smokeDebt = 0;
       // The count of the moment jumped to is not a landing that happens now.
       seenLandings = null;
+      flown = false;
+      lastPlace = null;
       skidMarks.clear();
     },
   };
