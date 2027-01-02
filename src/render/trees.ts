@@ -6,6 +6,8 @@ import { TREE_BOX, type TreeSpecies } from "./treeBox";
 export interface TreePlacement {
   species: TreeSpecies;
   x: number;
+  /** Height of its foot, metres. */
+  y: number;
   z: number;
   size: number;
   /** Any number: decides the turn, the proportions and the shade of this tree. */
@@ -47,13 +49,14 @@ const PICTURE_SIZE = 512;
 
 /**
  * Whether a tree at this offset from the viewer is drawn in full: when it is near, or when its
- * shadow can fall inside the shadow map, since only full trees cast one.
+ * shadow can fall inside the shadow map, since only full trees cast one. `dy` is how much higher
+ * than the viewer it stands: the light comes down at an angle, and so does the strip the map covers.
  */
-export function needsFullTree(dx: number, dz: number, shadows: ShadowReach): boolean {
+export function needsFullTree(dx: number, dz: number, shadows: ShadowReach, dy = 0): boolean {
   if (Math.hypot(dx, dz) < FULL_DETAIL_DISTANCE) return true;
   const { direction, halfWidth, halfLength } = shadows;
   const flat = Math.hypot(direction.x, direction.z);
-  const along = (dx * direction.x + dz * direction.z) / flat;
+  const along = (dx * direction.x + dy * direction.y + dz * direction.z) / flat;
   const across = (dx * direction.z - dz * direction.x) / flat;
   return Math.abs(across) < halfWidth + SHADOW_MARGIN && Math.abs(along) < halfLength + SHADOW_MARGIN;
 }
@@ -274,6 +277,7 @@ async function loadTexture(loader: THREE.TextureLoader, name: string): Promise<T
 /** The transform and the tint of one tree, worked out once. */
 interface PlantedTree {
   x: number;
+  y: number;
   z: number;
   matrix: THREE.Matrix4;
   shade: THREE.Color;
@@ -282,14 +286,14 @@ interface PlantedTree {
 function plant(tree: TreePlacement): PlantedTree {
   const slender = 0.9 + hash(tree.seed + 2.2) * 0.25;
   const matrix = new THREE.Matrix4().compose(
-    new THREE.Vector3(tree.x, 0, tree.z),
+    new THREE.Vector3(tree.x, tree.y, tree.z),
     new THREE.Quaternion().setFromAxisAngle(UP, hash(tree.seed + 1.1) * Math.PI * 2),
     new THREE.Vector3(tree.size, tree.size * slender, tree.size),
   );
   // A tint over the photographed leaves: some trees darker, some a little yellower.
   const light = 0.8 + hash(tree.seed + 5.5) * 0.45;
   const warmth = (hash(tree.seed + 4.4) - 0.5) * 0.22;
-  return { x: tree.x, z: tree.z, matrix, shade: new THREE.Color(light * (1 + warmth), light, light * (1 - warmth)) };
+  return { x: tree.x, y: tree.y, z: tree.z, matrix, shade: new THREE.Color(light * (1 + warmth), light, light * (1 - warmth)) };
 }
 
 /** All the trees of one species: a set of full ones and a set of pictures, sharing the same places. */
@@ -311,8 +315,8 @@ function createStand(trees: PlantedTree[], shape: TreeShape, pictureCards: THREE
     split(viewer: THREE.Vector3, shadows: ShadowReach): void {
       let full = 0;
       let flat = 0;
-      for (const { x, z, matrix, shade } of trees) {
-        if (needsFullTree(x - viewer.x, z - viewer.z, shadows)) {
+      for (const { x, y, z, matrix, shade } of trees) {
+        if (needsFullTree(x - viewer.x, z - viewer.z, shadows, y - viewer.y)) {
           wood.setMatrixAt(full, matrix);
           leaves.setMatrixAt(full, matrix);
           leaves.setColorAt(full++, shade);
