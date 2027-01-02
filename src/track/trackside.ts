@@ -72,6 +72,17 @@ export const RAIL_END = 3;
 const RAIL_LEAD = 24;
 /** A road edge higher than this above the ground has a guardrail, corner or not, metres. */
 const HIGH_EDGE = 4;
+/**
+ * With hills the height above the ground says nothing, the land goes up with the road: there is a
+ * rail where the land lies lower than the edge of the road by more than `drop`, `out` metres from
+ * it. The near one is a bank too steep to hold a car, the far one a hillside it would go on down.
+ */
+const DROPS = [
+  { out: 12, drop: 2.2 },
+  { out: 30, drop: 6 },
+] as const;
+/** Such a rail begins this far before the drop and ends this far after it, metres: its ends are buried, and stop nothing. */
+const DROP_LEAD = 12;
 /** The start straight is walled this far each way from the line, metres. */
 const WALL_REACH = 60;
 /** Barriers shorter than this are left out, metres. */
@@ -143,13 +154,24 @@ export function placeTrackside(track: Track, ground: Ground): Trackside {
       .map((stretch) => ({ side, points: stretch.map((index) => beside(index, side, out)) }));
 
   const isWalled = (index: number): boolean => Math.min(index, count - index) * spacing <= WALL_REACH;
+  const fallsAway = (index: number, side: 1 | -1): boolean => {
+    const { terrain } = ground;
+    if (!terrain) {
+      const station = stations[index];
+      if (!station) return false;
+      const { edge, foot } = shoulderLine(track, station, side, ground);
+      return edge.y - foot.y > HIGH_EDGE;
+    }
+    for (let near = -steps(DROP_LEAD); near <= steps(DROP_LEAD); near++) {
+      const { edge, outward } = bankBeside(track, wrap(index + near), 0, side, ground);
+      const isDrop = DROPS.some(({ out, drop }) => edge.y - terrain.surfaceAt(edge.x + outward.x * out, edge.z + outward.z * out) > drop);
+      if (isDrop) return true;
+    }
+    return false;
+  };
   const needsRail = (index: number, side: 1 | -1): boolean => {
     if (isWalled(index)) return false;
-    const station = stations[index];
-    if (station) {
-      const { edge, foot } = shoulderLine(track, station, side, ground);
-      if (edge.y - foot.y > HIGH_EDGE) return true;
-    }
+    if (fallsAway(index, side)) return true;
     // The outside of a left-hander is its right side.
     for (let near = -steps(RAIL_LEAD); near <= steps(RAIL_LEAD); near++) {
       if (bend(index + near) * -side > 1 / CORNER_RADIUS) return true;
