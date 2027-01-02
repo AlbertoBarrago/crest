@@ -3,6 +3,8 @@ import { Sky } from "three/addons/objects/Sky.js";
 import type { Level } from "../level/level";
 import { arenaBoxRotation, type ArenaBox } from "../physics/arena";
 import type { GraphicsQuality } from "../settings/settings";
+import { drawDistance } from "./drawDistance";
+import { createLandView } from "./landView";
 import { createRearMirror, type CanvasArea } from "./mirror";
 import { createPostFx } from "./postFx";
 import { createGrassMaterial } from "./surfaces";
@@ -258,7 +260,9 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
 
   const sun = createSunLight();
   // The sky lights the scene through the environment map; this only lifts the shadows a little.
-  scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target, createGround(level.ground));
+  scene.add(skyRig, new THREE.HemisphereLight(0xbcd0ff, 0x6b5238, 0.45), sun, sun.target);
+  const terrain = level.land?.terrain ?? null;
+  scene.add(level.track && terrain ? createLandView(level.track, level.land.heightAt, terrain, new THREE.Color(HAZE_COLOR)) : createGround(level.ground));
   for (const box of level.boxes) scene.add(createArenaBox(box));
   let forest: Forest | null = null;
   let tufts: TuftField | null = null;
@@ -284,7 +288,7 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
   }
 
   const postFx = createPostFx(renderer, scene);
-  const mirror = createRearMirror(renderer, scene);
+  const mirror = createRearMirror(renderer, scene, drawDistance(level.land));
 
   return {
     scene,
@@ -328,7 +332,8 @@ export function createLevelView(canvas: HTMLCanvasElement, level: Level): LevelV
         .addScaledVector(LIGHT_UP, up);
       sun.position.copy(sun.target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
       // The sky shader works out directions from the camera to the box: the box has to travel with it.
-      skyRig.position.set(target.x, 0, target.z);
+      // Up and down a hill too, or from the top the horizon and the sun would be too low.
+      skyRig.position.set(target.x, terrain ? target.y : 0, target.z);
       forest?.update(target);
     },
   };

@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { KERB_WIDTH, buildTrackMesh, type MeshData } from "../track/mesh";
 import type { Ground } from "../track/ground";
-import type { Station, Track } from "../track/track";
+import { trackCircle, type Station, type Track } from "../track/track";
 import type { Trackside } from "../track/trackside";
+import { lightBanksAsLand } from "./landView";
 import { createHills, createTarmacCanvas } from "./scenery";
 import { createGrassMaterial, createTarmacMaterial } from "./surfaces";
 import { createTracksideView } from "./tracksideView";
@@ -58,15 +59,6 @@ function createRoadTexture(lapLength: number, kerbShare: number): THREE.Texture 
   return texture;
 }
 
-/** Centre and radius of the circle that holds the whole track, seen from above. */
-function trackCircle(track: Track): { centre: { x: number; z: number }; radius: number } {
-  const xs = track.stations.map(({ position }) => position.x);
-  const zs = track.stations.map(({ position }) => position.z);
-  const centre = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
-  const radius = Math.max(...track.stations.map(({ position }) => Math.hypot(position.x - centre.x, position.z - centre.z)));
-  return { centre, radius };
-}
-
 /** Arch over the start line, with a chequered band on the road beneath it. */
 function createStartGantry(track: Track, start: Station): THREE.Group {
   const frame = new THREE.MeshStandardMaterial({ color: 0x20242b, roughness: 0.6, metalness: 0.4 });
@@ -105,7 +97,10 @@ function createStartGantry(track: Track, start: Station): THREE.Group {
   return gantry;
 }
 
-/** Builds everything visible of a track: road, shoulders, kerbs, hills, trackside and the start gantry. */
+/**
+ * Builds everything visible of a track: road, shoulders, kerbs, trackside and the start gantry, and
+ * on flat ground the hills at the horizon. Land with hills has a view of its own: `landView.ts`.
+ */
 export function createTrackView(track: Track, land: Ground, trackside: Trackside): THREE.Group {
   const mesh = buildTrackMesh(track, land);
 
@@ -117,6 +112,7 @@ export function createTrackView(track: Track, land: Ground, trackside: Trackside
     toGeometry(mesh.shoulders),
     createGrassMaterial(),
   );
+  if (land.terrain) lightBanksAsLand(shoulders.geometry, land.heightAt);
   const view = new THREE.Group();
   const kerbs = new THREE.Mesh(
     toGeometry(mesh.kerbs),
@@ -141,7 +137,9 @@ export function createTrackView(track: Track, land: Ground, trackside: Trackside
   }
 
   const circle = trackCircle(track);
-  view.add(road, shoulders, kerbs, createHills(circle.centre, circle.radius), createTracksideView(trackside));
+  view.add(road, shoulders, kerbs);
+  if (!land.terrain) view.add(createHills(circle.centre, circle.radius));
+  view.add(createTracksideView(trackside));
   const start = track.stations[0];
   if (start) view.add(createStartGantry(track, start));
   return view;

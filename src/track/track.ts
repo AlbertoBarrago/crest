@@ -222,3 +222,12 @@ export function buildTrack(definition: TrackDefinition): Track {
 
   return { width: definition.width, length: lapLength, spacing, stations, pointDistances, woods: definition.woods ?? null };
 }
+
+/** Centre and radius of the circle that holds the whole track, seen from above. */
+export function trackCircle(track: Track): { centre: { x: number; z: number }; radius: number } {
+  const xs = track.stations.map(({ position }) => position.x);
+  const zs = track.stations.map(({ position }) => position.z);
+  const centre = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
+  const radius = Math.max(...track.stations.map(({ position }) => Math.hypot(position.x - centre.x, position.z - centre.z)));
+  return { centre, radius };
+}
