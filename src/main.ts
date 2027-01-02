@@ -126,7 +126,7 @@ async function start(): Promise<void> {
   const chase = createChaseCamera(view.resize());
   const replayCamera = createReplayCamera(chase.camera.aspect);
   const showcase = createShowcaseCamera(level.track, chase.camera.aspect);
-  const hud = createHud(document);
+  const hud = createHud(document, tuning.engine.gearRatios.length);
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
   const nameTags = createNameTags(document);

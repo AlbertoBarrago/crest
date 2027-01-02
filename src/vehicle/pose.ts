@@ -22,7 +22,7 @@ export interface VehiclePose {
   /** Signed speed along the car's forward axis, m/s. */
   speed: number;
   rpm: number;
-  /** 1-based forward gear, or -1 in reverse. */
+  /** 1-based forward gear, 0 out of gear, or -1 in reverse. */
   gear: number;
   /** Pedal positions as applied to the car, 0..1. `braking` includes the handbrake. */
   throttle: number;

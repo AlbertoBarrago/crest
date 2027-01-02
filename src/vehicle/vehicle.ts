@@ -4,7 +4,7 @@ import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { CAR_AGAINST_OBSTACLES_GROUPS, CAR_GROUPS, WHEEL_RAY_GROUPS } from "../physics/world";
 import { stepBoost } from "./boost";
 import { EXIT_SPEED_FACTOR, NO_DRIFT, driftTargetAngle, slipAngle, stepDrift, type DriftState } from "./drift";
-import { createEngineState, stepEngine } from "./engine";
+import { createEngineState, stepEngine, stepOutOfGear } from "./engine";
 import { NO_HITS, stepHits, type Knock } from "./hits";
 import type { VehicleTuning } from "./tuning";
 import { NO_HIT, type VehiclePose, type WheelPose } from "./pose";
@@ -84,6 +84,7 @@ const LOCAL_UP: Vec3 = { x: 0, y: 1, z: 0 };
 const LOCAL_LEFT: Vec3 = { x: 1, y: 0, z: 0 };
 const IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const REVERSE_GEAR = -1;
+const OUT_OF_GEAR = 0;
 
 /** Rapier turns the wheels counter-clockwise (seen from above) for positive angles: that is a left turn. */
 const STEER_RIGHT_SIGN = -1;
@@ -392,8 +393,11 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     // drive at once. In a drift it only breaks the rear tyres loose and the engine keeps pulling;
     // anywhere else it brakes the rear axle and cuts the drive.
     const handbraking = input.handbrake && !drift.active;
+    const outOfGear = input.outOfGear === true;
     const throttle = brakePedal > 0 || handbraking || reversing ? 0 : input.throttle;
-    const step = stepEngine(engine, forwardSpeed, throttle, tuning.engine, stepSeconds);
+    const step = outOfGear
+      ? { state: stepOutOfGear(engine, input.throttle, tuning.engine, stepSeconds), force: 0 }
+      : stepEngine(engine, forwardSpeed, throttle, tuning.engine, stepSeconds);
     engine = step.state;
 
     const { reverseForce, reverseTopSpeed, idleRpm, redlineRpm } = tuning.engine;
@@ -402,8 +406,9 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
     // The gearbox only models forward gears: reverse gets its own rev read-out from road speed.
     const reverseRevs = Math.min(1, Math.abs(forwardSpeed) / reverseTopSpeed) * REVERSE_RPM_FRACTION;
     rpm = reversing ? idleRpm + (redlineRpm - idleRpm) * reverseRevs : engine.rpm;
-    gear = reversing ? REVERSE_GEAR : engine.gear + 1;
-    throttleApplied = reversing ? input.brake : throttle;
+    gear = reversing ? REVERSE_GEAR : outOfGear ? OUT_OF_GEAR : engine.gear + 1;
+    // With the spark cut the engine is heard off the throttle: that is the stutter of the limiter.
+    throttleApplied = reversing ? input.brake : outOfGear ? (engine.cut ? 0 : input.throttle) : throttle;
     brakingApplied = handbraking ? 1 : brakePedal;
 
     // Rapier takes brakes as an impulse per step and ignores them on a wheel with engine force.
@@ -509,6 +514,7 @@ export function createVehicle(world: RAPIER.World, tuning: VehicleTuning, spawn:
    * ground the wheels carry no weight and only spin, so the pedals push the body itself.
    */
   const applyDragFree = (input: DriveInput, brakePedal: number, reversing: boolean, stepSeconds: number): void => {
+    if (input.outOfGear) return;
     const direction = reversing ? -input.brake : brakePedal > 0 ? 0 : input.throttle;
     const fade = 1 - Math.abs(forwardSpeed) / DRAG_FREE_SPEED;
     if (direction === 0 || fade <= 0 || uprightness < DRAG_FREE_UPRIGHTNESS || !bodyworkTouching()) return;

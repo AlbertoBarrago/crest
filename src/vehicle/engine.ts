@@ -9,6 +9,8 @@ export interface EngineState {
   shiftRemaining: number;
   /** Seconds since the throttle was shut, or since the last downshift after that. */
   coastSeconds: number;
+  /** Out of gear only: the limiter has cut the spark and waits for the revs to drop. */
+  cut?: boolean;
 }
 
 export interface EngineStep {
@@ -38,6 +40,11 @@ const COAST_SECONDS = 0.3;
  */
 const REV_UP_RATE = 14000;
 const REV_DOWN_RATE = 18000;
+
+/** The same out of gear, where the engine has nothing but itself to turn, and nothing but itself to slow it. */
+const FREE_REV_DOWN_RATE = 9000;
+/** The limiter cuts the spark at the redline and gives it back this much lower, as a share of it: the revs bounce there. */
+const LIMITER_DROP = 0.07;
 
 export const createEngineState = (tuning: VehicleTuning["engine"]): EngineState => ({
   gear: 0,
@@ -100,4 +107,14 @@ export function stepEngine(
   const change = targetRpm - previous.rpm;
   const rpm = previous.rpm + Math.max(-REV_DOWN_RATE * stepSeconds, Math.min(REV_UP_RATE * stepSeconds, change));
   return { state: { gear, rpm, shiftRemaining, coastSeconds }, force };
+}
+
+/** Advances the engine by one tick with no gear in: it revs with the throttle, up to the limiter, and drives nothing. */
+export function stepOutOfGear(previous: EngineState, throttle: number, tuning: VehicleTuning["engine"], stepSeconds: number): EngineState {
+  const { idleRpm, redlineRpm } = tuning;
+  const cut = previous.rpm >= redlineRpm || (previous.cut === true && previous.rpm > redlineRpm * (1 - LIMITER_DROP));
+  const target = cut ? idleRpm : idleRpm + throttle * (redlineRpm - idleRpm);
+  const change = target - previous.rpm;
+  const rpm = previous.rpm + Math.max(-FREE_REV_DOWN_RATE * stepSeconds, Math.min(REV_UP_RATE * stepSeconds, change));
+  return { gear: 0, rpm, shiftRemaining: 0, coastSeconds: 0, cut };
 }

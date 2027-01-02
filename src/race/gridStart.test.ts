@@ -62,6 +62,30 @@ describe.each(TRACKS)("the grid of $name", ({ id }) => {
     expect(Math.max(...furthest)).toBeLessThan(STILL);
   });
 
+  /** The player's poses at the lights with this much throttle, and the first one after they go out. */
+  const waitAtLights = (throttle: number) => {
+    const { world, vehicle } = setUp(level);
+    const session = createRaceSession(world, surveyRoad(track), vehicle, unqualifiedGrid("normal"));
+    const waiting: VehiclePose[] = [];
+    for (let tick = 0; tick < 1200; tick++) {
+      const { started } = session.race;
+      session.applyInput({ ...NEUTRAL_INPUT, throttle }, FIXED_STEP_SECONDS);
+      world.step();
+      session.afterStep(FIXED_STEP_SECONDS);
+      if (started) return { waiting, away: vehicle.currentPose };
+      waiting.push(vehicle.currentPose);
+    }
+    throw new Error("The race never started");
+  };
+
+  it("lets the player rev out of gear at the lights, which moves nothing, and puts a gear in at the start", () => {
+    const [idle, revving] = [waitAtLights(0), waitAtLights(1)];
+    expect(revving.waiting.every(({ gear }) => gear === 0)).toBe(true);
+    expect(Math.max(...revving.waiting.map(({ rpm }) => rpm))).toBeGreaterThan(DEFAULT_TUNING.engine.redlineRpm * 0.95);
+    expect(revving.waiting.at(-1)?.position).toEqual(idle.waiting.at(-1)?.position);
+    expect(revving.away.gear).toBe(1);
+  });
+
   it("keeps the whole car behind the line, and times the lap from there", () => {
     const { world, vehicle } = setUp(level);
     const line = track.stations[0]!.position;

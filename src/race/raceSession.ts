@@ -1,5 +1,5 @@
 import type RAPIER from "@dimforge/rapier3d-compat";
-import { NEUTRAL_INPUT, type DriveInput } from "../core/input";
+import { NEUTRAL_INPUT, heldOnGrid, type DriveInput } from "../core/input";
 import { rotateVector } from "../physics/math";
 import type { Difficulty } from "../settings/settings";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
@@ -161,7 +161,7 @@ export function createRaceSession(
         const driver = drivers[index];
         if (!pose || !driver) return;
         if (!race.started) {
-          vehicle.applyInput({ ...NEUTRAL_INPUT, handbrake: true }, stepSeconds);
+          vehicle.applyInput(heldOnGrid(index === player ? input : NEUTRAL_INPUT), stepSeconds);
           return;
         }
         const playing = index === player && race.cars[player]?.finished === null;
