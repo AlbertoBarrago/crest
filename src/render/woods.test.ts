@@ -64,3 +64,19 @@ describe.each(FORESTS)("the forest around $name", ({ definition }) => {
     }
   });
 });
+
+it("leaves the clearings a track names open on both sides, and the rest of its forest as it was", () => {
+  const woods = { cover: 1, depth: 38, firs: 0.5 };
+  const [from, to] = [600, 800] as const;
+  const track = buildTrack({ ...GALEWIND, woods });
+  const closed = placeTrees(track);
+  const open = placeTrees(buildTrack({ ...GALEWIND, woods: { ...woods, clearings: [[from, to]] } }));
+  const inClearing = ({ x, z }: { x: number; z: number }): boolean => {
+    const away = track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z));
+    const { distance } = track.stations[away.indexOf(Math.min(...away))]!;
+    return distance >= from && distance <= to;
+  };
+  expect(open.filter((tree) => !inClearing(tree))).toEqual(closed.filter((tree) => !inClearing(tree)));
+  // A lone tree here and there is left.
+  expect(open.filter(inClearing).length).toBeLessThan(closed.filter(inClearing).length * 0.15);
+});
