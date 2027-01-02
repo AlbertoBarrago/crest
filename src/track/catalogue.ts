@@ -9,14 +9,16 @@ export interface CatalogueEntry {
   name: string;
   /** One line, for whoever is choosing. */
   about: string;
+  /** Laps of a race on it, against the opponents or online: fewer on a long one. */
+  laps: number;
   definition: TrackDefinition;
 }
 
 /** Every track there is to drive, in the order they are offered. */
 export const TRACKS = [
-  { id: "circuit", name: "Evenfall", about: "Banked left-handers over a hill, and two jumps", definition: CIRCUIT },
-  { id: "galewind", name: "Galewind", about: "Long straights, fast sweepers, one jump and a chicane", definition: GALEWIND },
-  { id: "thornknot", name: "Thornknot", about: "Hairpins both ways, up and down the side of a hill", definition: THORNKNOT },
+  { id: "circuit", name: "Evenfall", about: "Banked left-handers over a hill, and two jumps", laps: 3, definition: CIRCUIT },
+  { id: "galewind", name: "Galewind", about: "Long straights, fast sweepers, one jump and a chicane", laps: 3, definition: GALEWIND },
+  { id: "thornknot", name: "Thornknot", about: "Hairpins both ways, up and down the side of a hill", laps: 3, definition: THORNKNOT },
 ] as const satisfies readonly CatalogueEntry[];
 
 export type TrackId = (typeof TRACKS)[number]["id"];

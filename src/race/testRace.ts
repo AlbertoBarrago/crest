@@ -5,7 +5,7 @@ import { createTrackLevel } from "../level/level";
 import { rotateVector } from "../physics/math";
 import { createWorld } from "../physics/world";
 import type { Difficulty } from "../settings/settings";
-import { DEFAULT_TRACK, type TrackId } from "../track/catalogue";
+import { DEFAULT_TRACK, trackEntry, type TrackId } from "../track/catalogue";
 import type { Track } from "../track/track";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle } from "../vehicle/vehicle";
@@ -30,7 +30,7 @@ export function lineUp(
   difficulty: Difficulty = "normal",
   id: TrackId = DEFAULT_TRACK,
   grid: readonly Entrant[] = unqualifiedGrid(difficulty),
-  laps?: number,
+  laps: number = trackEntry(id).laps,
 ): Paddock {
   const level = createTrackLevel(id);
   if (!level.track) throw new Error("The level has no track");

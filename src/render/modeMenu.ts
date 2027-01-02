@@ -42,7 +42,7 @@ type Choice = GameMode | "online";
 
 const CHOICES: { choice: Choice; name: string; about: string }[] = [
   { choice: "timeAttack", name: "Time attack", about: "Alone against the clock and the ghost of your best lap" },
-  { choice: "race", name: "Race", about: "Five opponents, three laps, with or without qualifying" },
+  { choice: "race", name: "Race", about: "Five opponents, with or without qualifying" },
   { choice: "online", name: "Multiplayer", about: "Up to six players, each on their own computer" },
 ];
 const DIFFICULTY_LABELS: Record<Difficulty, string> = { easy: "Easy", normal: "Normal", hard: "Hard" };
@@ -161,9 +161,9 @@ export function createModeMenu(
       control.checked = id === picked;
       if (id === picked) element.scrollIntoView({ block: "nearest", inline: "center" });
     }
-    const { name, about } = trackEntry(picked);
+    const { name, about, laps } = trackEntry(picked);
     trackName.textContent = name;
-    aboutTrack.textContent = about;
+    aboutTrack.textContent = choice === "timeAttack" ? about : `${about} · ${laps} laps`;
     opponentsRow.hidden = choice !== "race";
     qualifyingRow.hidden = choice !== "race";
   };
