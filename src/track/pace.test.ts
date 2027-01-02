@@ -5,12 +5,14 @@ import { buildRacingLine } from "./racingLine";
 import { buildTrack } from "./track";
 
 describe.each(TRACKS)("the pace of $name", ({ definition }) => {
-  const line = buildRacingLine(buildTrack(definition));
+  const track = buildTrack(definition);
+  const line = buildRacingLine(track);
   const pace = paceOf(line);
 
   it("laps in a time a car could do", () => {
     expect(pace.lapSeconds).toBeGreaterThan(20);
-    expect(pace.lapSeconds).toBeLessThan(90);
+    // A minute and a half, or longer where the lap is too long for that at 35 m/s.
+    expect(pace.lapSeconds).toBeLessThan(Math.max(90, track.length / 35));
   });
 
   it("goes at the speeds of the line, without jumps, the start line included", () => {
