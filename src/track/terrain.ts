@@ -36,6 +36,11 @@ export const MAX_SLOPE = 0.55;
 const SINK = 1;
 /** Vertices nearer than this to the edge of the road are sunk: no triangle with one of them gets past the bank. */
 const SUNK_TO = LAID_TO - CELL * Math.SQRT2;
+/**
+ * From there to where the bank stops lying on the land it is sunk by this much, metres. The bank
+ * is straight between its vertices and the land creases between: it would come up through the bank.
+ */
+const SINK_UNDER_BANK = 0.2;
 
 const smoothstep = (from: number, to: number, value: number): number => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
@@ -204,7 +209,7 @@ function heightOn({ x0, z0, cell, columns, rows, heights }: TerrainGrid, rim: nu
 }
 
 /** Height of the road, of its banks or of the land beyond them. */
-function surfaceOn(track: Track, ground: Ground, { x0, z0, columns, rows }: Layout, near: Nearest): Terrain["surfaceAt"] {
+function surfaceOn(track: Track, ground: Ground, solidAt: Terrain["solidAt"], { x0, z0, columns, rows }: Layout, near: Nearest): Terrain["surfaceAt"] {
   const { stations } = track;
   const count = stations.length;
   const half = track.width / 2;
@@ -233,7 +238,7 @@ function surfaceOn(track: Track, ground: Ground, { x0, z0, columns, rows }: Layo
       closest = away;
       nearest = index;
     }
-    if (closest - half >= BANK_END) return ground.heightAt(x, z);
+    if (closest - half >= BANK_END) return solidAt(x, z);
 
     const from = past(nearest, x, z) >= 0 ? nearest : (nearest - 1 + count) % count;
     const to = (from + 1) % count;
@@ -281,11 +286,17 @@ export function buildTerrain(track: Track, relief: Relief): Ground {
   const land: TerrainGrid = { ...layout, heights: limitSlope(heights, columns, rows) };
   const grid: TerrainGrid = { ...layout, heights: land.heights.slice() };
   const ground: Ground = { heightAt: heightOn(land, relief.rim), terrain: null };
-  const surfaceAt = surfaceOn(track, ground, layout, near);
-  ground.terrain = { grid, rim: relief.rim, solidAt: heightOn(grid, relief.rim), surfaceAt };
+  const solidAt = heightOn(grid, relief.rim);
+  const surfaceAt = surfaceOn(track, ground, solidAt, layout, near);
+  ground.terrain = { grid, rim: relief.rim, solidAt, surfaceAt };
 
   for (let vertex = 0; vertex < grid.heights.length; vertex++) {
-    if (read(near.distance, vertex) - half >= SUNK_TO) continue;
+    const out = read(near.distance, vertex) - half;
+    if (out >= LAID_TO) continue;
+    if (out >= SUNK_TO) {
+      grid.heights[vertex] = read(land.heights, vertex) - SINK_UNDER_BANK;
+      continue;
+    }
     const column = vertex % columns;
     const [x, z] = [layout.x0 + column * CELL, layout.z0 + ((vertex - column) / columns) * CELL];
     grid.heights[vertex] = Math.min(surfaceAt(x, z), read(land.heights, vertex)) - SINK;

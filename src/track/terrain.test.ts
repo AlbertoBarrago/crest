@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BANK_END, LAID_TO, bankBeside, bankLine } from "./bank";
+import { buildTrackMesh } from "./mesh";
 import { MAX_SLOPE, buildTerrain } from "./terrain";
 import { HILLY_TRACKS } from "./testHills";
 import { buildTrack } from "./track";
@@ -67,6 +68,25 @@ describe.each(HILLY_TRACKS)("the land of $name", ({ definition }) => {
     expect(least).toBeGreaterThan(0.05);
   });
 
+  it("never comes through a bank where that lies on it", () => {
+    const { positions, indices } = buildTrackMesh(track, ground).shoulders;
+    const columns = bankLine(track, track.stations[0]!, 1, ground).length;
+    const perStation = (columns - 1) * 6;
+    let least = Infinity;
+    for (let first = 0; first < indices.length; first += 3) {
+      // The left bank comes first, from its foot inwards, and then the right one, outwards. The foot of both is buried.
+      const fromLeft = Math.floor((first % perStation) / 6);
+      if (fromLeft === (first < indices.length / 2 ? 0 : columns - 2)) continue;
+      const corners = [0, 1, 2].map((corner) => indices[first + corner]! * 3);
+      for (const shares of [[1, 1, 1], [1, 1, 0], [0, 1, 1], [1, 0, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]]) {
+        const total = shares.reduce((sum, share) => sum + share);
+        const [x, y, z] = [0, 1, 2].map((axis) => corners.reduce((sum, corner, index) => sum + (positions[corner + axis]! * shares[index]!) / total, 0)) as [number, number, number];
+        least = Math.min(least, y - solidAt(x, z));
+      }
+    }
+    expect(least).toBeGreaterThan(0.01);
+  });
+
   it("comes up from under the banks where they lie on it, and covers their end", () => {
     for (const station of track.stations) {
       for (const side of SIDES) {
@@ -74,8 +94,8 @@ describe.each(HILLY_TRACKS)("the land of $name", ({ definition }) => {
         const [laid, end] = [line.at(-2)!, line.at(-1)!];
         expect(Math.hypot(end.x - line[0]!.x, end.z - line[0]!.z)).toBeCloseTo(BANK_END);
         expect(laid.y - solidAt(laid.x, laid.z)).toBeGreaterThan(0);
-        // No longer sunk: the bank lies on the land itself.
-        expect(laid.y - solidAt(laid.x, laid.z)).toBeLessThan(0.05);
+        // A step of a few centimetres at most, where the two change places.
+        expect(laid.y - solidAt(laid.x, laid.z)).toBeLessThan(0.25);
         expect(end.y).toBeLessThan(solidAt(end.x, end.z));
       }
     }

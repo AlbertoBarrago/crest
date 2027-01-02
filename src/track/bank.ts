@@ -21,8 +21,8 @@ export const BANK_END = 18.5;
 const COLUMNS = [0, 2.5, 5, 7.5, BLEND, 13.25, LAID_TO, BANK_END] as const;
 /** How much higher than the land it lies, metres, so that it is the bank that one drives on and sees. */
 const OVER_LAND = 0.04;
-/** How deep it ends. */
-const UNDER_LAND = 0.12;
+/** How deep it ends: deeper than the land is sunk there, or its end would stand in the air. */
+const UNDER_LAND = 0.25;
 
 const mix = (from: number, to: number, share: number): number => from + (to - from) * share;
 const between = (a: Vec3, b: Vec3, share: number): Vec3 => ({ x: mix(a.x, b.x, share), y: mix(a.y, b.y, share), z: mix(a.z, b.z, share) });
