@@ -1,5 +1,5 @@
 import type { Vec3 } from "../physics/math";
-import { shoulderLine, shoulderWidth } from "./bank";
+import { bankLine, shoulderLine, shoulderWidth } from "./bank";
 import type { Ground } from "./ground";
 import type { Track } from "./track";
 
@@ -143,9 +143,9 @@ export function buildTrackMesh(track: Track, ground: Ground): TrackMesh {
   /** One shoulder: from a road edge outwards and down to the ground. `side` is +1 left, -1 right. */
   const shoulder = (side: 1 | -1): MeshData =>
     buildStrip(track, (index) => {
-      const { edge, foot } = shoulderLine(track, station(index), side, ground);
+      const line = bankLine(track, station(index), side, ground);
       // Left to right across the strip: the left shoulder runs foot to edge, the right one edge to foot.
-      return side === 1 ? [foot, edge] : [edge, foot];
+      return side === 1 ? line.reverse() : line;
     });
 
   const kerb = (side: 1 | -1): MeshData =>

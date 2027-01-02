@@ -2,6 +2,7 @@ import { ARENA_BOXES, type ArenaBox } from "../physics/arena";
 import type { Vec3 } from "../physics/math";
 import { DEFAULT_TRACK, trackEntry, type TrackId } from "../track/catalogue";
 import { FLAT_GROUND, type Ground } from "../track/ground";
+import { buildTerrain } from "../track/terrain";
 import { buildTrack, type Track, type TrackDefinition } from "../track/track";
 import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { rideHeight } from "../vehicle/vehicle";
@@ -49,7 +50,7 @@ export const ARENA_LEVEL: Level = {
 /** Builds the level of a track. The start line is the track's first station, which heads +Z. */
 export function createLevel(name: string, definition: TrackDefinition): Level {
   const track = buildTrack(definition);
-  const land = FLAT_GROUND;
+  const land = definition.relief ? buildTerrain(track, definition.relief) : FLAT_GROUND;
   const start = track.stations.at(-Math.round(GRID_START / track.spacing))?.position ?? { x: 0, y: 0, z: 0 };
   return {
     name,
