@@ -1,30 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { FIXED_STEP_SECONDS } from "../core/loop";
-import { sampleLap, type LapFrame, type RecordedLap } from "../race/ghost";
+import { sampleLap, type RecordedLap } from "../race/ghost";
 import { TRACKS } from "../track/catalogue";
-import { buildTrack, type Track } from "../track/track";
-import { BOARD_SIZE, MAX_LAP_BYTES, LONGEST_LAP, parseBoard, readName } from "./lapBoard";
+import { buildTrack } from "../track/track";
+import { BOARD_SIZE, MAX_LAP_BYTES, LONGEST_LAP, TIME_SHIFT, parseBoard, readName } from "./lapBoard";
 import { isLapOf } from "./lapCheck";
 import { decodeLap, encodeLap } from "./lapFile";
+import { encodePose } from "./poseCodec";
 import { POSE_BYTES } from "./poseFrame";
-import { drivingPose } from "./testPose";
+import { steadyLap } from "./testLap";
 
-/** A lap along the middle of the road at a steady speed, from a few metres before the line to one after it. */
-function steadyLap(track: Track, speed: number): RecordedLap {
-  const count = track.stations.length;
-  const spacing = track.length / count;
-  const lapSeconds = track.length / speed;
-  const frames: LapFrame[] = [];
-  for (let time = -FIXED_STEP_SECONDS; time < lapSeconds + FIXED_STEP_SECONDS; time += FIXED_STEP_SECONDS) {
-    const along = (time * speed) / spacing + count;
-    const from = track.stations[Math.floor(along) % count]!.position;
-    const to = track.stations[(Math.floor(along) + 1) % count]!.position;
-    const share = along % 1;
-    const between = (a: number, b: number): number => a + (b - a) * share;
-    frames.push({ time, pose: drivingPose({ position: { x: between(from.x, to.x), y: between(from.y, to.y), z: between(from.z, to.z) } }) });
-  }
-  return { lapSeconds, frames };
-}
 const fileOf = (lap: RecordedLap): ArrayBuffer => encodeLap(lap).buffer;
 const tracks = TRACKS.map(({ id, definition }) => ({ id, track: buildTrack(definition) }));
 
@@ -43,6 +27,25 @@ describe("a lap file", () => {
       expect(Math.abs(got! - sent!)).toBeLessThan(0.1);
     }
     expect(sampleLap(back, lap.lapSeconds + 0.1)).toBeNull();
+  });
+
+  it("has one tick in three of a lap just driven, and the last", () => {
+    for (const dropped of [0, 1, 2]) {
+      const frames = lap.frames.slice(0, lap.frames.length - dropped);
+      const sent = frames.filter((_, index) => index % 3 === 0 || index === frames.length - 1);
+      const bytes = sent.flatMap(({ time, pose }) => [...new Uint8Array(encodePose({ car: 0, time: time + TIME_SHIFT, progress: 0, pose }))]);
+      expect([...new Uint8Array(fileOf({ ...lap, frames }))]).toEqual(bytes);
+    }
+  });
+
+  it("has every frame of a lap that came from a file, which the check still takes", () => {
+    for (const { id, track } of tracks) {
+      const driven = steadyLap(track, 45);
+      const back = decodeLap(fileOf(driven), driven.lapSeconds)!;
+      const again = fileOf(back);
+      expect(again.byteLength, id).toBe(fileOf(driven).byteLength);
+      expect(isLapOf(track, again, back.lapSeconds), id).toBe(true);
+    }
   });
 
   it("is refused when it is broken", () => {
