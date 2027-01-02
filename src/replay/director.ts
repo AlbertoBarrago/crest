@@ -1,6 +1,8 @@
 import { FIXED_STEP_SECONDS } from "../core/loop";
 import type { Vec3 } from "../physics/math";
-import { bendAt, shoulderLine } from "../track/mesh";
+import { bankBeside } from "../track/bank";
+import { FLAT_GROUND, type Ground } from "../track/ground";
+import { bendAt } from "../track/mesh";
 import { nearestStation } from "../track/nearest";
 import type { Track } from "../track/track";
 import { TRACKSIDE_MARGIN, type Board } from "../track/trackside";
@@ -66,7 +68,7 @@ const MOUNTS = {
  *
  * `path` is where the filmed car is at each tick.
  */
-export function planShots(track: Track, boards: readonly Board[], path: readonly Vec3[]): Shot[] {
+export function planShots(track: Track, boards: readonly Board[], path: readonly Vec3[], ground: Ground = FLAT_GROUND): Shot[] {
   const count = track.stations.length;
   const wrap = (station: number): number => ((station % count) + count) % count;
 
@@ -95,15 +97,8 @@ export function planShots(track: Track, boards: readonly Board[], path: readonly
   };
 
   const placeCamera = (station: number, side: 1 | -1, height: number): Vec3 | null => {
-    const at = track.stations[wrap(station)];
-    if (!at) return null;
-    const { edge, foot } = shoulderLine(track, at, side);
-    const bank = Math.hypot(foot.x - edge.x, foot.z - edge.z);
-    const place = {
-      x: edge.x + ((foot.x - edge.x) / bank) * CAMERA_OUT,
-      y: edge.y + height,
-      z: edge.z + ((foot.z - edge.z) / bank) * CAMERA_OUT,
-    };
+    const { edge, outward } = bankBeside(track, wrap(station), 0, side, ground);
+    const place = { x: edge.x + outward.x * CAMERA_OUT, y: edge.y + height, z: edge.z + outward.z * CAMERA_OUT };
     const away = ({ x, z }: { x: number; z: number }): number => Math.hypot(x - place.x, z - place.z);
     const onAnotherRoad = track.stations.some(({ position }) => away(position) < track.width / 2 + TRACKSIDE_MARGIN);
     return onAnotherRoad || boards.some((board) => away(board) < BOARD_ROOM) ? null : place;

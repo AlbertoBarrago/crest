@@ -1,5 +1,7 @@
 import type { Vec3 } from "../physics/math";
-import { bendAt, shoulderLine } from "./mesh";
+import { bankBeside, shoulderLine } from "./bank";
+import { FLAT_GROUND, type Ground } from "./ground";
+import { bendAt } from "./mesh";
 import type { Track } from "./track";
 
 /** A place beside the road, on the surface of the bank. */
@@ -104,7 +106,7 @@ function stretches(count: number, test: (index: number) => boolean): number[][] 
  * high, tyres in front of them where a corner is tight, walls along the start straight, boards
  * before and around the corners. The barriers stop the car (`barrierBlocks.ts`), the boards do not.
  */
-export function placeTrackside(track: Track): Trackside {
+export function placeTrackside(track: Track, ground: Ground = FLAT_GROUND): Trackside {
   const { stations, spacing } = track;
   const count = stations.length;
   const wrap = (index: number): number => ((index % count) + count) % count;
@@ -116,12 +118,8 @@ export function placeTrackside(track: Track): Trackside {
     const to = stations[wrap(Math.floor(along) + 1)];
     if (!from || !to) throw new Error("A track needs stations to have anything beside it");
     const share = along - Math.floor(along);
-    const [here, there] = [shoulderLine(track, from, side), shoulderLine(track, to, side)];
-    const edge = { x: mix(here.edge.x, there.edge.x, share), y: mix(here.edge.y, there.edge.y, share), z: mix(here.edge.z, there.edge.z, share) };
-    const foot = { x: mix(here.foot.x, there.foot.x, share), z: mix(here.foot.z, there.foot.z, share) };
-    const bank = Math.hypot(foot.x - edge.x, foot.z - edge.z);
-    const outward = { x: (foot.x - edge.x) / bank, z: (foot.z - edge.z) / bank };
-    const y = edge.y * Math.max(0, 1 - out / bank);
+    const { edge, outward, heightAt } = bankBeside(track, wrap(Math.floor(along)), share, side, ground);
+    const y = heightAt(out);
     return {
       x: edge.x + outward.x * out,
       y,
@@ -148,7 +146,10 @@ export function placeTrackside(track: Track): Trackside {
   const needsRail = (index: number, side: 1 | -1): boolean => {
     if (isWalled(index)) return false;
     const station = stations[index];
-    if (station && shoulderLine(track, station, side).edge.y > HIGH_EDGE) return true;
+    if (station) {
+      const { edge, foot } = shoulderLine(track, station, side, ground);
+      if (edge.y - foot.y > HIGH_EDGE) return true;
+    }
     // The outside of a left-hander is its right side.
     for (let near = -steps(RAIL_LEAD); near <= steps(RAIL_LEAD); near++) {
       if (bend(index + near) * -side > 1 / CORNER_RADIUS) return true;
