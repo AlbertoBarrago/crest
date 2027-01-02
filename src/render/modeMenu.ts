@@ -5,6 +5,7 @@ import { TRACKS, trackEntry, type TrackId } from "../track/catalogue";
 import { paceOf, type Pace } from "../track/pace";
 import { buildRacingLine, type RacingLinePoint } from "../track/racingLine";
 import { buildTrack, type Track } from "../track/track";
+import { CARS } from "../vehicle/cars";
 import type { CreditsScreen } from "./creditsScreen";
 import { createMenuRows } from "./menuRows";
 import { createTrackCard, type TrackCard } from "./trackCard";
@@ -98,7 +99,8 @@ export function createModeMenu(
 
   const trackName = block("h2", "");
   const aboutTrack = block("p", "");
-  const hero = block("div", "hero", trackName, aboutTrack);
+  const aboutCar = block("p", "");
+  const hero = block("div", "hero", trackName, aboutTrack, aboutCar);
   hero.setAttribute("role", "status");
   const tracks = radioGroup("tracks", "Track");
   /** Built the first time the menu is shown: a page that starts straight away has no use for them. */
@@ -161,9 +163,11 @@ export function createModeMenu(
       control.checked = id === picked;
       if (id === picked) element.scrollIntoView({ block: "nearest", inline: "center" });
     }
-    const { name, about } = trackEntry(picked);
+    const { name, about, car: carId } = trackEntry(picked);
+    const car = CARS[carId];
     trackName.textContent = name;
     aboutTrack.textContent = about;
+    aboutCar.textContent = `${car.name}: ${car.about}`;
     opponentsRow.hidden = choice !== "race";
     qualifyingRow.hidden = choice !== "race";
   };
@@ -226,7 +230,7 @@ export function createModeMenu(
       updates += 1;
       // A racing line takes tens of milliseconds: one at a time, once the screen has been seen.
       const waiting = updates > 2 ? cards.find(({ pace }) => !pace) : undefined;
-      if (waiting) waiting.pace = paceOf(buildRacingLine(waiting.track));
+      if (waiting) waiting.pace = paceOf(buildRacingLine(waiting.track, CARS[trackEntry(waiting.id).car].racingLine));
       for (const card of cards) if (card.pace) card.update(card.pace, seconds);
     },
   };

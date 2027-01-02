@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart } from "./address";
+import { queryFor, readAddress, readCar, readRival, withLoadedLevel, withRival, withoutStart } from "./address";
 
 describe("the page's address", () => {
   it("opens the track chosen last when it says nothing", () => {
@@ -54,6 +54,11 @@ describe("the page's address", () => {
     expect(withoutStart("?level=galewind&mode=race")).toBe("?level=galewind");
     expect(withoutStart("?mode=race")).toBe("");
   });
+});
+
+it("names a car to try, if there is one of that name", () => {
+  expect(readCar("?level=circuit&car=grimwald")).toBe("grimwald");
+  for (const query of ["", "?car=tractor", "?car=toString"]) expect(readCar(query)).toBeNull();
 });
 
 describe("the lap to race against", () => {

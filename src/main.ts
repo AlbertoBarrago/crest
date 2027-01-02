@@ -1,14 +1,14 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
-import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
+import { ARENA, queryFor, readAddress, readCar, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { createFramePacer } from "./core/framePacer";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createMenuPad, type PadScreen } from "./core/menuPad";
 import { createTuningPanel } from "./debug/tuningPanel";
-import { ARENA_LEVEL, createTrackLevel } from "./level/level";
+import { ARENA_LEVEL, createTrackLevel, withCar } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, loadGhost, saveBestLap } from "./race/bestLapStore";
@@ -50,6 +50,7 @@ import { createTitleScreen } from "./render/titleScreen";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
 import { createShowcaseCamera } from "./render/showcaseCamera";
+import { CARS } from "./vehicle/cars";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 
 declare global {
@@ -105,7 +106,12 @@ async function start(): Promise<void> {
   const settings = loadSettings();
   const request = readAddress(window.location.search, settings.track, invitedRoom() !== null);
   rewriteQuery((query) => withLoadedLevel(query, request.level));
-  const level = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  const ownLevel = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  // Not for players: the car belongs to the track, in everybody's best laps and in the rooms.
+  const triedCar = import.meta.env.DEV ? readCar(window.location.search) : null;
+  const level = triedCar ? withCar(ownLevel, CARS[triedCar]) : ownLevel;
+  // Rooms and leaderboards take it that everybody drives the car of the track.
+  const roomsUrl = triedCar ? null : ROOMS_URL;
   /** What the player drives. The debug panel and the player's own steering change it, not that of the others. */
   const tuning = structuredClone(level.car.tuning);
   const world = createWorld(level);
@@ -130,8 +136,8 @@ async function start(): Promise<void> {
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
   const nameTags = createNameTags(document);
-  const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
-  const ghost = lapTimer ? createGhost(loadGhost(level.name)) : null;
+  const lapTimer = level.track ? createLapTimer(level.track, triedCar ? null : loadBestLap(level.name)) : null;
+  const ghost = lapTimer ? createGhost(triedCar ? null : loadGhost(level.name)) : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
   const road = level.track ? surveyRoad(level.track, level.car) : null;
@@ -239,7 +245,7 @@ async function start(): Promise<void> {
       })
     : null;
   const credits = createCreditsScreen(document);
-  const boards = ROOMS_URL && level.track ? createLapBoards(ROOMS_URL, loadPlayerKey()) : null;
+  const boards = roomsUrl && level.track ? createLapBoards(roomsUrl, loadPlayerKey()) : null;
   /** Somebody else's lap, driven beside the player's in time attack, or null. */
   let rival: RivalLap | null = null;
   /** What the lap clock says of it. */
@@ -334,7 +340,7 @@ async function start(): Promise<void> {
       restartRequested = true;
     },
     closed: () => unlockSound(),
-    online: level.track && ROOMS_URL
+    online: level.track && roomsUrl
       ? (track) => {
           if (!lobby || track !== request.level) {
             openTrack(track, "online");
@@ -350,8 +356,8 @@ async function start(): Promise<void> {
       syncMusic();
     },
   });
-  const lobby = request.level !== ARENA && ROOMS_URL
-    ? createLobbyScreen(document, ROOMS_URL, request.level, {
+  const lobby = request.level !== ARENA && roomsUrl
+    ? createLobbyScreen(document, roomsUrl, request.level, {
         started(room, players, at) {
           if (!road) return;
           // Whatever this player was looking at, the others are on the grid.
@@ -647,7 +653,7 @@ async function start(): Promise<void> {
     minimap.update(mapCars);
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
-      saveBestLap(level.name, best, ghost?.lap ?? null);
+      if (!triedCar) saveBestLap(level.name, best, ghost?.lap ?? null);
       savedBest = best;
     }
     if (racingLine) racingLine.object.visible = !modeMenu.open;
