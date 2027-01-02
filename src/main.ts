@@ -3,7 +3,7 @@ import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
 import { createCommentator } from "./commentator";
 import { ARENA, queryFor, readAddress, readCar, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
-import { NEUTRAL_INPUT, createInputSource } from "./core/input";
+import { NEUTRAL_INPUT, createInputSource, isPadInUse } from "./core/input";
 import { createFramePacer } from "./core/framePacer";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
@@ -35,6 +35,7 @@ import { createEffectsFactory, PLAYER_EFFECTS } from "./render/effects";
 import { RIVAL_COLOR, createGhostView, type GhostView } from "./render/ghostView";
 import { createLeaderboardScreen } from "./render/leaderboardScreen";
 import { loadPlayerKey } from "./settings/playerKey";
+import { graphicsFor, readDevice } from "./render/graphics";
 import { createHud } from "./render/hud";
 import { createLapHud } from "./render/lapHud";
 import { cssColor } from "./render/cssColor";
@@ -48,6 +49,7 @@ import { createQualifyingHud } from "./render/qualifyingHud";
 import { createRaceHud } from "./render/raceHud";
 import { createReplayCamera } from "./render/replayCamera";
 import { createTitleScreen } from "./render/titleScreen";
+import { createTouchControls } from "./render/touchControls";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
 import { createShowcaseCamera } from "./render/showcaseCamera";
@@ -127,9 +129,14 @@ async function start(): Promise<void> {
   const tuning = structuredClone(level.car.tuning);
   const world = createWorld(level);
   const vehicle = createVehicle(world, tuning, level.spawn);
-  const input = createInputSource(window);
+  const touch = createTouchControls(document, {
+    reset: () => input.requestReset(),
+    options: () => menu.show(),
+  });
+  const input = createInputSource(window, () => touch.state);
 
-  const view = createLevelView(canvas, level);
+  const graphics = graphicsFor(readDevice(window));
+  const view = createLevelView(canvas, level, graphics);
   const createCar = await CAR_LOOKS[level.car.id](tuning).catch((error: unknown) => {
     // The game is playable without the model: say what went wrong and draw the generated car.
     console.error("Car model not loaded, using the generated car", error);
@@ -178,7 +185,7 @@ async function start(): Promise<void> {
     commentator.apply(settings);
     tuning.steering.rate = level.car.tuning.steering.rate * STEERING_SPEED[settings.steering];
     tuning.steering.lockSeconds = level.car.tuning.steering.lockSeconds / STEERING_SPEED[settings.steering];
-    view.setQuality(settings.graphics);
+    view.setQuality(graphics.quality[settings.graphics]);
     syncSize();
   };
   applySettings();
@@ -436,7 +443,7 @@ async function start(): Promise<void> {
   // Not while the game stands still, or the engine would drone on at its last note.
   const halted = (): boolean => {
     if (replay?.open) return replay.paused;
-    return title.open || lobby?.open || (!isLive() && (menu.open || modeMenu.open || paused));
+    return title.open || lobby?.open || (!isLive() && (menu.open || modeMenu.open || paused || isUpright()));
   };
   /** The music belongs to the screens before a race: one with others goes on under the start screen. */
   const syncMusic = (): void => {
@@ -474,6 +481,8 @@ async function start(): Promise<void> {
   });
   window.addEventListener("keydown", unlockSound);
   window.addEventListener("pointerdown", unlockSound);
+  // A browser only counts a finger once it is lifted, and the controls on the screen give no click.
+  window.addEventListener("touchend", unlockSound);
   // A hidden tab stops rendering but not audio: without this the engine drones on at its last note.
   document.addEventListener("visibilitychange", () => {
     syncMusic();
@@ -495,9 +504,12 @@ async function start(): Promise<void> {
   const underOptions: readonly PadScreen[] = [qualifyingHud.panel, raceHud.panel, pauseScreen];
   /** What a gamepad can be moving about, from the one in front. */
   const padScreens: readonly (PadScreen | null)[] = [title, credits, leaderboard, menu, modeMenu, lobby, replay, ...underOptions];
+  const frontScreen = (): PadScreen | null => padScreens.find((screen) => screen?.open) ?? null;
   const obeyPad = (): void => {
-    for (const command of menuPad.read(input.gamepad())) {
-      const front = padScreens.find((screen) => screen?.open);
+    const pad = input.gamepad();
+    if (pad && isPadInUse(pad)) touch.putAway();
+    for (const command of menuPad.read(pad)) {
+      const front = frontScreen();
       const opensOptions = command === "options" && (!front || underOptions.includes(front));
       if (!front && !opensOptions) continue;
       document.body.classList.add("by-pad");
@@ -506,6 +518,25 @@ async function start(): Promise<void> {
       // The press was for the menu: if that has closed, it is not for the car.
       input.ignoreHeldButtons();
     }
+  };
+  // On a touch screen the sign is also the button to go on.
+  pausedSign.addEventListener("click", togglePause);
+
+  const turnSign = requireElement<HTMLElement>("#turn");
+  const portrait = window.matchMedia("(orientation: portrait)");
+  /** The player is at the wheel with the phone upright, where there is no room to drive. */
+  const isUpright = (): boolean => touch.inUse && portrait.matches && !frontScreen();
+  let wasUpright = false;
+  const syncTouch = (): void => {
+    const upright = isUpright();
+    const front = frontScreen();
+    if (!front) touch.show(upright ? "options" : "driving");
+    else touch.show(underOptions.includes(front) ? "options" : "none");
+    if (upright === wasUpright) return;
+    wasUpright = upright;
+    turnSign.hidden = !upright;
+    if (halted()) sound.pause();
+    else unlockSound();
   };
   for (const type of ["keydown", "pointerdown"]) {
     window.addEventListener(type, () => document.body.classList.remove("by-pad"), { capture: true });
@@ -581,6 +612,7 @@ async function start(): Promise<void> {
     // At every refresh, or a quick tap would fall between two pictures. Before the simulation runs in
     // this same frame: the press that closes a menu is not for the car.
     obeyPad();
+    syncTouch();
     syncMusic();
     const drivingRate = settings.frameRate === "60" ? 60 : Infinity;
     if (!pacer.isDue(time, halted() || modeMenu.open ? RESTING_FRAME_RATE : drivingRate)) {
@@ -696,7 +728,7 @@ async function start(): Promise<void> {
     // The opponents of the AI are nobody to recognise.
     nameTags.update(isLive() && !replayed && !modeMenu.open && !lobby?.open ? drawnOpponents : [], alpha, chase.camera);
     // From outside, what is behind is a key away; at the wheel a glance has to be enough.
-    const showMirror = settings.camera === "onboard" && !lookingBack && !replayed && !modeMenu.open;
+    const showMirror = graphics.quality[settings.graphics].mirror && settings.camera === "onboard" && !lookingBack && !replayed && !modeMenu.open;
     mirrorFrame.hidden = !showMirror;
     if (showMirror) {
       const { clientLeft, clientTop, clientWidth, clientHeight, offsetLeft, offsetTop } = mirrorFrame;

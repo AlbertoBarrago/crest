@@ -75,7 +75,8 @@ export function createTitleScreen(document: Document): TitleScreen {
       }
       waiting = true;
       element.classList.add("ready");
-      text.textContent = "Press any key";
+      // Nothing has been touched yet: what the device is has to tell.
+      text.textContent = window.matchMedia("(hover: none) and (pointer: coarse)").matches ? "Tap to start" : "Press any key";
     },
     fail(message) {
       listening.abort();

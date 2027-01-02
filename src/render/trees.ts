@@ -32,7 +32,7 @@ export interface ShadowReach {
   halfLength: number;
 }
 
-/** Trees closer than this are drawn in full wherever they stand, metres. */
+/** Trees closer than this are drawn in full wherever they stand, metres, unless it is asked otherwise. */
 const FULL_DETAIL_DISTANCE = 100;
 /** The split between full trees and pictures is redone each time the viewer has moved this far, metres. */
 const UPDATE_DISTANCE = 6;
@@ -51,9 +51,10 @@ const PICTURE_SIZE = 512;
  * Whether a tree at this offset from the viewer is drawn in full: when it is near, or when its
  * shadow can fall inside the shadow map, since only full trees cast one. `dy` is how much higher
  * than the viewer it stands: the light comes down at an angle, and so does the strip the map covers.
+ * `near` is how close it has to be to count as near, metres.
  */
-export function needsFullTree(dx: number, dz: number, shadows: ShadowReach, dy = 0): boolean {
-  if (Math.hypot(dx, dz) < FULL_DETAIL_DISTANCE) return true;
+export function needsFullTree(dx: number, dz: number, shadows: ShadowReach, dy = 0, near = FULL_DETAIL_DISTANCE): boolean {
+  if (Math.hypot(dx, dz) < near) return true;
   const { direction, halfWidth, halfLength } = shadows;
   const flat = Math.hypot(direction.x, direction.z);
   const along = (dx * direction.x + dy * direction.y + dz * direction.z) / flat;
@@ -312,11 +313,11 @@ function createStand(trees: PlantedTree[], shape: TreeShape, pictureCards: THREE
 
   return {
     meshes: [wood, leaves, pictures],
-    split(viewer: THREE.Vector3, shadows: ShadowReach): void {
+    split(viewer: THREE.Vector3, shadows: ShadowReach, near: number): void {
       let full = 0;
       let flat = 0;
       for (const { x, y, z, matrix, shade } of trees) {
-        if (needsFullTree(x - viewer.x, z - viewer.z, shadows, y - viewer.y)) {
+        if (needsFullTree(x - viewer.x, z - viewer.z, shadows, y - viewer.y, near)) {
           wood.setMatrixAt(full, matrix);
           leaves.setMatrixAt(full, matrix);
           leaves.setColorAt(full++, shade);
@@ -338,12 +339,14 @@ function createStand(trees: PlantedTree[], shape: TreeShape, pictureCards: THREE
 
 /**
  * Loads the textures and grows the forest: every tree is an instance of one shape per species,
- * turned, sized and tinted on its own. Far trees are pictures taken here of those same shapes.
+ * turned, sized and tinted on its own. Far trees are pictures taken here of those same shapes:
+ * those further than `near` metres whose shadow does not matter.
  */
 export async function loadForest(
   renderer: THREE.WebGLRenderer,
   placements: TreePlacement[],
   shadows: ShadowReach,
+  near: number,
 ): Promise<Forest> {
   const loader = new THREE.TextureLoader();
   const [bark, firLeaves, broadleafLeaves] = await Promise.all([
@@ -374,7 +377,7 @@ export async function loadForest(
     update(viewer) {
       if (Math.hypot(viewer.x - splitAt.x, viewer.z - splitAt.z) < UPDATE_DISTANCE) return;
       splitAt.copy(viewer);
-      for (const stand of stands) stand.split(viewer, shadows);
+      for (const stand of stands) stand.split(viewer, shadows, near);
     },
   };
 }

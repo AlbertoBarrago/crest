@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Crest</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <style>
@@ -13,6 +13,13 @@
         overflow: hidden;
         background: #10141a;
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      /* What the notch and the home bar of a phone take. Nothing elsewhere. */
+      body {
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
       }
       /* Covers the instruments of the race until the first picture of the game is drawn. */
       #loading {
@@ -82,6 +89,11 @@
         display: block;
         width: 100%;
         height: 100%;
+        /* A finger on the road does not scroll, zoom or select. */
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
       }
       #hud {
         position: fixed;
@@ -366,7 +378,7 @@
         display: none;
       }
       #mode {
-        --edge: clamp(16px, 4vw, 72px);
+        --edge: max(clamp(16px, 4vw, 72px), var(--safe-left), var(--safe-right));
         --gap: clamp(8px, 1.1vw, 18px);
         box-sizing: border-box;
         width: 100vw;
@@ -395,7 +407,7 @@
         grid-template-columns: auto minmax(0, 1fr);
         align-items: center;
         gap: clamp(20px, 4vw, 72px);
-        padding: clamp(10px, 3vh, 36px) var(--edge) 0;
+        padding: calc(clamp(10px, 3vh, 36px) + var(--safe-top)) var(--edge) 0;
       }
       #mode h1 {
         margin: 0;
@@ -556,7 +568,7 @@
         grid-template-columns: 1fr auto auto;
         align-items: center;
         gap: 10px clamp(16px, 2.4vw, 44px);
-        padding: clamp(6px, 1.4vh, 16px) var(--edge) clamp(10px, 3vh, 36px);
+        padding: clamp(6px, 1.4vh, 16px) var(--edge) max(clamp(10px, 3vh, 36px), var(--safe-bottom));
       }
       #mode .options {
         display: grid;
@@ -637,8 +649,9 @@
       #mode .about:hover {
         color: #8accff;
       }
-      body.by-pad .for-keys,
-      body:not(.by-pad) .for-pad {
+      body:is(.by-pad, .by-touch) .for-keys,
+      body:not(.by-pad) .for-pad,
+      body:not(.by-touch) .for-touch {
         display: none;
       }
       #mode [type="submit"] {
@@ -1172,7 +1185,7 @@
         gap: 6px 12px;
         box-sizing: border-box;
         min-height: 9vh;
-        padding: 8px 20px;
+        padding: 8px max(20px, var(--safe-right)) max(8px, var(--safe-bottom)) max(20px, var(--safe-left));
         background: #000;
         pointer-events: auto;
       }
@@ -1198,6 +1211,311 @@
         opacity: 0.7;
         margin-top: 8px;
       }
+      #touch {
+        position: fixed;
+        inset: 0;
+        /* The button of the options works over everything that is not a menu. */
+        z-index: 2;
+        color: #f2f4f7;
+        font-size: 13px;
+        font-weight: 700;
+        pointer-events: none;
+      }
+      #touch,
+      #touch * {
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+      body:not(.by-touch) #touch,
+      #touch[data-shows="none"],
+      #touch[data-shows="options"] > :not(.options) {
+        display: none;
+      }
+      #touch > * {
+        position: absolute;
+        pointer-events: auto;
+      }
+      /* The thumb may land anywhere in here. What is drawn goes where it lands. */
+      #touch .wheel {
+        --x: calc(112px + var(--safe-left));
+        --y: calc(100% - 64px - var(--safe-bottom));
+        --drag: 0px;
+        top: 128px;
+        bottom: 0;
+        left: 0;
+        width: 38%;
+      }
+      #touch .wheel > * {
+        position: absolute;
+        top: var(--y);
+        left: var(--x);
+        box-sizing: border-box;
+        height: 60px;
+        border-radius: 30px;
+        pointer-events: none;
+      }
+      /* As wide as the travel of the thumb, which is in `core/touch.ts`, and the thumb itself. */
+      #touch .wheel i {
+        width: 188px;
+        margin: -30px 0 0 -94px;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        background: rgba(16, 20, 26, 0.3);
+      }
+      #touch .wheel b {
+        display: grid;
+        place-content: center;
+        width: 60px;
+        margin: -30px 0 0 -30px;
+        background: rgba(242, 244, 247, 0.4);
+        font-size: 18px;
+        transform: translateX(var(--drag));
+      }
+      #touch .wheel.down b {
+        background: rgba(88, 183, 255, 0.8);
+      }
+      /* Out to the edges of the screen: a thumb that misses a pedal by a little still gets it. */
+      #touch .pedals {
+        right: 0;
+        bottom: 0;
+        display: grid;
+        grid-template: 68px 96px / 84px 100px;
+        gap: 10px;
+        padding: 12px calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) 12px;
+      }
+      #touch [data-pedal],
+      #touch button {
+        display: grid;
+        place-content: center;
+        box-sizing: border-box;
+        border: 2px solid rgba(255, 255, 255, 0.4);
+        border-radius: 16px;
+        background: rgba(16, 20, 26, 0.45);
+      }
+      #touch [data-pedal="boost"] {
+        border-color: #58b7ff;
+      }
+      #touch [data-pedal="drift"] {
+        border-color: #ffd166;
+      }
+      #touch [data-pedal].down {
+        background: rgba(242, 244, 247, 0.75);
+        color: #10141a;
+      }
+      #touch button {
+        top: calc(8px + var(--safe-top));
+        right: calc(12px + var(--safe-right));
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        color: inherit;
+      }
+      #touch .reset {
+        right: calc(64px + var(--safe-right));
+      }
+      #touch svg {
+        width: 22px;
+        height: 22px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.5px;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #turn {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        padding: 24px;
+        background: rgba(10, 13, 18, 0.9);
+        color: #f2f4f7;
+        text-align: center;
+      }
+      #turn[hidden] {
+        display: none;
+      }
+      #turn strong {
+        font-size: 24px;
+      }
+      #turn span {
+        font-size: 14px;
+      }
+      /* A phone that nobody has touched yet has no keys to be told about. */
+      #help .before-touch {
+        display: none;
+      }
+      @media (hover: none) and (pointer: coarse) {
+        #help .before-touch {
+          display: inline;
+        }
+        #help .for-help {
+          display: none;
+        }
+      }
+      /*
+       * Played on a touch screen the corners at the bottom are for the thumbs, and the buttons take the
+       * top right one. Everything else goes along the top, and the speed between the thumbs.
+       */
+      html:has(body.by-touch),
+      body.by-touch {
+        overscroll-behavior: none;
+      }
+      body.by-touch {
+        --mirror-width: clamp(200px, 30vw, 280px);
+        /* Where the clock starts, and from there down what comes under it. */
+        --clock-top: calc(8px + var(--safe-top));
+      }
+      body.by-touch:has(#mirror:not([hidden])) {
+        --clock-top: calc(var(--mirror-width) / 4 + 12px + var(--safe-top));
+      }
+      body.by-touch :is(#help, #gears) {
+        display: none;
+      }
+      body.by-touch #hud {
+        bottom: calc(12px + var(--safe-bottom));
+        left: 50%;
+        width: 150px;
+        transform: translateX(-50%);
+      }
+      body.by-touch #speed {
+        font-size: 32px;
+      }
+      body.by-touch #gear {
+        margin-left: 10px;
+        font-size: 24px;
+      }
+      body.by-touch .meter {
+        width: 100%;
+      }
+      body.by-touch :is(#race, #qualifying) {
+        top: calc(8px + var(--safe-top));
+        left: calc(12px + var(--safe-left));
+      }
+      body.by-touch :is(#race-place, #qualifying-place) {
+        font-size: 30px;
+      }
+      body.by-touch :is(#race-lap, #qualifying-lap, #qualifying-name) {
+        margin: 4px 0;
+        font-size: 12px;
+      }
+      body.by-touch #minimap {
+        top: calc(10px + var(--safe-top));
+        right: auto;
+        bottom: auto;
+        left: calc(102px + var(--safe-left));
+        width: 84px;
+        height: 84px;
+      }
+      body.by-touch #mirror {
+        top: calc(8px + var(--safe-top));
+        width: var(--mirror-width);
+        border-width: 4px;
+      }
+      body.by-touch #laps,
+      body.by-touch #mirror:not([hidden]) ~ #laps {
+        top: var(--clock-top);
+        width: max-content;
+        max-width: calc(100vw - 2 * (198px + max(var(--safe-left), var(--safe-right))));
+      }
+      body.by-touch #lap-current {
+        font-size: 24px;
+      }
+      body.by-touch #lap-others {
+        font-size: 11px;
+      }
+      body.by-touch #lap-others span + span {
+        margin-left: 8px;
+      }
+      body.by-touch #subtitles {
+        top: calc(var(--clock-top) + 54px);
+        right: calc(116px + var(--safe-right));
+        bottom: auto;
+        left: calc(198px + var(--safe-left));
+        font-size: 13px;
+      }
+      body.by-touch #race-lights {
+        top: calc(var(--clock-top) + 112px);
+      }
+      /* The names over the cars stay out of the pedals and of the buttons. */
+      body.by-touch #name-tags {
+        --pedals-left: calc(100% - 218px - var(--safe-right));
+        --pedals-top: calc(100% - 198px - var(--safe-bottom));
+        --buttons-left: calc(100% - 114px - var(--safe-right));
+        --buttons-bottom: calc(58px + var(--safe-top));
+        clip-path: polygon(
+          0 0,
+          var(--buttons-left) 0,
+          var(--buttons-left) var(--buttons-bottom),
+          100% var(--buttons-bottom),
+          100% var(--pedals-top),
+          var(--pedals-left) var(--pedals-top),
+          var(--pedals-left) 100%,
+          0 100%
+        );
+      }
+      body.by-touch #paused {
+        pointer-events: auto;
+      }
+      body.by-touch :is(#credits, #leaderboard, #lobby, .standings, #replay, #settings) :is(button, select) {
+        min-height: 44px;
+      }
+      /* Smaller than this, and a phone zooms in on a field and stays there. */
+      body.by-touch :is(#leaderboard, #lobby, #settings) :is(input, select) {
+        font-size: 16px;
+      }
+      /* A second tap on a button is a second tap, not a zoom. */
+      body.by-touch :is(dialog, .standings, #replay, #paused) {
+        touch-action: manipulation;
+      }
+      #mode .close {
+        position: absolute;
+        top: calc(8px + var(--safe-top));
+        right: var(--edge);
+        width: 44px;
+        height: 44px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        background: rgba(16, 20, 26, 0.8);
+        color: inherit;
+        font: inherit;
+        font-size: 24px;
+      }
+      @media (min-width: 600px) {
+        body.by-touch #mode header {
+          padding-right: calc(var(--edge) + 56px);
+        }
+      }
+      body.by-touch:has(.standings:not([hidden])) :is(#hud, #minimap) {
+        display: none;
+      }
+      /* On a phone on its side the standings leave room for the button of the options, and for the subtitles. */
+      @media (orientation: landscape) and (max-height: 559px) {
+        body.by-touch .standings {
+          right: calc(68px + var(--safe-right));
+          left: auto;
+          width: min(380px, calc(100vw - 180px));
+          max-height: calc(100dvh - 16px);
+          overflow-y: auto;
+          padding: 14px 18px;
+          transform: translateY(-50%);
+        }
+        body.by-touch .standings h2 {
+          margin-bottom: 8px;
+          font-size: 20px;
+        }
+        body.by-touch .standings li {
+          padding: 4px 8px;
+        }
+        body.by-touch:has(.standings:not([hidden])) #subtitles {
+          right: calc(464px + var(--safe-right));
+          left: calc(12px + var(--safe-left));
+        }
+      }
     </style>
   </head>
   <body>
@@ -1217,7 +1535,8 @@
         <div id="boost-fill"></div>
       </div>
       <div id="help">
-        WASD / arrows: drive · Shift: boost · Space: handbrake, drift · Q / E: tilt in the air · R: reset · C: camera · V: look back · P: pause · Esc: options
+        <span class="for-help">WASD / arrows: drive · Shift: boost · Space: handbrake, drift · Q / E: tilt in the air · R: reset · C: camera · V: look back · P: pause · Esc: options</span>
+        <span class="before-touch">Touch the screen to drive</span>
       </div>
     </div>
     <div id="mirror" aria-hidden="true" hidden></div>
@@ -1231,6 +1550,26 @@
       <strong>PAUSED</strong>
       <span class="for-keys">P: resume · Esc: options · C or 1 2 3: camera</span>
       <span class="for-pad">A: resume · Start: options</span>
+      <span class="for-touch">Tap to resume</span>
+    </div>
+    <div id="turn" role="status" hidden>
+      <strong>Turn your phone on its side</strong>
+      <span>The thumbs need the room</span>
+    </div>
+    <div id="touch" data-shows="none">
+      <div class="wheel" aria-hidden="true"><i></i><b>‹ ›</b></div>
+      <div class="pedals" aria-hidden="true">
+        <div data-pedal="drift">DRIFT</div>
+        <div data-pedal="boost">BOOST</div>
+        <div data-pedal="brake">BRAKE</div>
+        <div data-pedal="throttle">GAS</div>
+      </div>
+      <button type="button" class="reset" aria-label="Reset">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 10A8 8 0 1 1 4 13" /></svg>
+      </button>
+      <button type="button" class="options" aria-label="Pause and options">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+      </button>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
