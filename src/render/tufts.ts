@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { hash } from "./noise";
+import { hash } from "../core/noise";
 import { keepNormalsOnBackFaces } from "./trees";
 import type { Tuft } from "./tuftPlacement";
 

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { hash } from "./noise";
+import { hash } from "../core/noise";
 import { TREE_BOX, type TreeSpecies } from "./treeBox";
 
 export interface TreePlacement {

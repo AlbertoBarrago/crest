@@ -1,7 +1,7 @@
 import { shoulderWidth } from "../track/bank";
 import type { Ground } from "../track/ground";
 import type { RoadsideWoods, Track } from "../track/track";
-import { hash, planeNoise } from "./noise";
+import { hash, planeNoise } from "../core/noise";
 import { TREE_BOX, type TreeSpecies } from "./treeBox";
 import type { TreePlacement } from "./trees";
 

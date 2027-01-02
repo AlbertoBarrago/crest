@@ -1,7 +1,7 @@
 import { bankBeside, shoulderWidth } from "../track/bank";
 import type { Ground } from "../track/ground";
 import type { Track } from "../track/track";
-import { hash, planeNoise } from "./noise";
+import { hash, planeNoise } from "../core/noise";
 
 export interface Tuft {
   x: number;

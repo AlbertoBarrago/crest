@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { hash, loopNoise } from "./noise";
+import { hash, loopNoise } from "../core/noise";
 
 /**
  * A ring of hills around a place, far enough to be only a skyline. Without it the ground runs
