@@ -25,8 +25,8 @@ export const OPPONENT_LAPS: Record<TrackId, Record<Difficulty, readonly number[]
     hard: [41.3, 42.0, 42.3, 42.9, 43.9],
   },
   swiftholt: {
-    easy: [80.8, 81.4, 82.9, 85.3, 86.1],
-    normal: [75.8, 76.6, 77.6, 79.1, 79.7],
-    hard: [71.5, 72.1, 72.6, 73.3, 74.0],
+    easy: [79.4, 80.1, 81.9, 84.3, 85.2],
+    normal: [74.2, 74.7, 76.2, 77.7, 78.2],
+    hard: [68.9, 69.6, 70.3, 71.3, 71.8],
   },
 };
