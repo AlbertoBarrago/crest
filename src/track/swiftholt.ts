@@ -132,6 +132,7 @@ export const SWIFTHOLT: TrackDefinition = {
     { x: 0, y: 0.64, z: -46 },
   ],
   jumps: [],
-  // A park: broadleaved trees along the straights, as few firs as a wood has, and a wide clearing at the first chicane.
-  woods: { cover: 0.57, depth: 40, firs: 0.31 },
+  // A park: broadleaved trees along the straights, as few firs as a wood has, and every chicane in a
+  // clearing that begins before it: they are come upon at full speed, and have to be read from afar.
+  woods: { cover: 0.8, depth: 40, firs: 0.31, clearings: [[290, 480], [1000, 1160], [2100, 2400]] },
 };
