@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createLevel } from "../level/level";
+import { createLevel, type Level } from "../level/level";
 import { rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { createWorld, initPhysics } from "../physics/world";
 import { createDriver, surveyRoad } from "../race/driver";
@@ -78,41 +78,77 @@ describe.each(HILLY_TRACKS)("the world of $name", ({ name, definition }) => {
   });
 });
 
-describe("the edge of the banks, where they give way to the land", () => {
-  const level = { ...createLevel("test hills", TEST_HILLS), trackside: NO_TRACKSIDE };
+/** Rotation of a car with its roof along `up`, its nose as near `ahead` as that allows. */
+function standing(up: Vec3, ahead: Vec3): Quat {
+  const x = normalize(cross(up, ahead));
+  const z = cross(x, up);
+  const quat = { x: up.z - z.y, y: z.x - x.z, z: x.y - up.x, w: 1 + x.x + up.y + z.z };
+  const length = Math.hypot(quat.x, quat.y, quat.z, quat.w);
+  return { x: quat.x / length, y: quat.y / length, z: quat.z / length, w: quat.w / length };
+}
+
+/** Puts a car down on the slope at a place, and sets it going along it. */
+function sendOff(world: RAPIER.World, x: number, z: number, heading: Vec3, speed: number): { car: Vehicle; body: RAPIER.RigidBody } {
+  const up = normalize({
+    x: solidAt(world, x - 1, z) - solidAt(world, x + 1, z),
+    y: 2,
+    z: solidAt(world, x, z - 1) - solidAt(world, x, z + 1),
+  });
+  const car = createVehicle(world, DEFAULT_TUNING, { x: x + up.x * 0.56, y: solidAt(world, x, z) + up.y * 0.56, z: z + up.z * 0.56 });
+  const bodies: RAPIER.RigidBody[] = [];
+  world.forEachRigidBody((body) => bodies.push(body));
+  const body = bodies[0]!;
+  const along = cross(normalize(cross(up, heading)), up);
+  body.setRotation(standing(up, heading), true);
+  body.setLinvel({ x: along.x * speed, y: along.y * speed, z: along.z * speed }, true);
+  return { car, body };
+}
+
+/** The same land as if it had no road: no bank, and nothing sunk. */
+function withoutRoad(level: Level): Level {
+  const { heightAt, terrain } = level.land!;
+  const { grid, rim } = terrain!;
+  const heights = grid.heights.map((_, vertex) => {
+    const column = vertex % grid.columns;
+    const row = (vertex - column) / grid.columns;
+    const atBorder = column === grid.columns - 1 || row === grid.rows - 1;
+    return atBorder ? rim : heightAt(grid.x0 + column * grid.cell, grid.z0 + row * grid.cell);
+  });
+  // No level of the game is like this, land without a track: the type rightly knows of none.
+  return { ...level, track: null, land: { heightAt, terrain: { ...terrain!, grid: { ...grid, heights } } } } as unknown as Level;
+}
+
+describe.each(HILLY_TRACKS)("the edge of the banks of $name, where they give way to the land", ({ name, definition }) => {
+  const level = { ...createLevel(name, definition), trackside: NO_TRACKSIDE };
   const track = level.track!;
 
-  /** Rotation of a car with its roof along `up`, its nose as near `ahead` as that allows. */
-  const standing = (up: Vec3, ahead: Vec3): Quat => {
-    const x = normalize(cross(up, ahead));
-    const z = cross(x, up);
-    const quat = { x: up.z - z.y, y: z.x - x.z, z: x.y - up.x, w: 1 + x.x + up.y + z.z };
-    const length = Math.hypot(quat.x, quat.y, quat.z, quat.w);
-    return { x: quat.x / length, y: quat.y / length, z: quat.z / length, w: quat.w / length };
-  };
-
-  /** Puts a car down on the slope at a place, and sets it going along it. */
-  const sendOff = (world: RAPIER.World, x: number, z: number, heading: Vec3, speed: number): { car: Vehicle; body: RAPIER.RigidBody } => {
-    const up = normalize({
-      x: solidAt(world, x - 1, z) - solidAt(world, x + 1, z),
-      y: 2,
-      z: solidAt(world, x, z - 1) - solidAt(world, x, z + 1),
-    });
-    const car = createVehicle(world, DEFAULT_TUNING, { x: x + up.x * 0.56, y: solidAt(world, x, z) + up.y * 0.56, z: z + up.z * 0.56 });
-    const bodies: RAPIER.RigidBody[] = [];
-    world.forEachRigidBody((body) => bodies.push(body));
-    const body = bodies[0]!;
-    const along = cross(normalize(cross(up, heading)), up);
-    body.setRotation(standing(up, heading), true);
-    body.setLinvel({ x: along.x * speed, y: along.y * speed, z: along.z * speed }, true);
-    return { car, body };
-  };
-
   it("does not throw a car that crosses it, out or back in, at any angle", () => {
-    const world = createWorld(level);
     const PLACES = 12;
     const seam = track.width / 2 + LAID_TO;
-    const kicks: number[] = [];
+    const [world, bare] = [createWorld(level), createWorld(withoutRoad(level))];
+    /** The hardest a car is pushed up near the edge, m/s in one tick, and whether it stayed on its wheels. */
+    const drive = (on: RAPIER.World, x: number, z: number, heading: Vec3, speed: number): { kick: number; rolled: boolean } => {
+      const { car, body } = sendOff(on, x, z, heading, speed);
+      let kick = 0;
+      let uprightness = 1;
+      let rising = body.linvel().y;
+      for (let tick = 0; tick < 60; tick++) {
+        car.applyInput({ ...NEUTRAL_INPUT, throttle: 0.5 }, FIXED_STEP_SECONDS);
+        on.step();
+        car.capturePose();
+        const now = body.linvel().y;
+        const { position, rotation } = car.currentPose;
+        // The first ticks are the springs taking the weight. Elsewhere it may meet a banked road, or a jump.
+        if (tick > 5 && Math.abs(besideRoad(track, position.x, position.z) - LAID_TO) < 3) kick = Math.max(kick, now - rising);
+        rising = now;
+        uprightness = Math.min(uprightness, rotateVector(rotation, { x: 0, y: 1, z: 0 }).y);
+      }
+      on.removeRigidBody(body);
+      return { kick, rolled: uprightness < 0.3 };
+    };
+
+    /** What the edge adds to what the hillside itself does to the same car: at speed a hollow alone can give two metres a second. */
+    const added: number[] = [];
     const rolled: string[] = [];
     for (let place = 0; place < PLACES; place++) {
       const station = track.stations[Math.floor(((place + 0.5) / PLACES) * track.stations.length)]!;
@@ -126,36 +162,25 @@ describe("the edge of the banks, where they give way to the land", () => {
               const heading = { x: ahead.x * Math.cos(angle) + toLeft.x * sideways, y: 0, z: ahead.z * Math.cos(angle) + toLeft.z * sideways };
               // Less than half a second away from the edge.
               const from = side * (seam - way * Math.min(14, Math.max(1.2, Math.sin(angle) * speed * 0.4)));
-              const { car, body } = sendOff(world, station.position.x + toLeft.x * from, station.position.z + toLeft.z * from, heading, speed);
-              let kick = 0;
-              let uprightness = 1;
-              let rising = body.linvel().y;
-              for (let tick = 0; tick < 60; tick++) {
-                car.applyInput({ ...NEUTRAL_INPUT, throttle: 0.5 }, FIXED_STEP_SECONDS);
-                world.step();
-                car.capturePose();
-                const now = body.linvel().y;
-                const { x, z } = car.currentPose.position;
-                // The first ticks are the springs taking the weight. Elsewhere it may meet a banked road, or the jump.
-                if (tick > 5 && Math.abs(besideRoad(track, x, z) - LAID_TO) < 3) kick = Math.max(kick, now - rising);
-                rising = now;
-                uprightness = Math.min(uprightness, rotateVector(car.currentPose.rotation, { x: 0, y: 1, z: 0 }).y);
-              }
-              kicks.push(kick);
-              if (uprightness < 0.3) rolled.push(`${Math.round(station.distance)} m, side ${side}, way ${way}, ${speed} m/s, ${degrees} degrees`);
-              world.removeRigidBody(body);
+              const [x, z] = [station.position.x + toLeft.x * from, station.position.z + toLeft.z * from];
+              const crossing = drive(world, x, z, heading, speed);
+              if (crossing.rolled) rolled.push(`${Math.round(station.distance)} m, side ${side}, way ${way}, ${speed} m/s, ${degrees} degrees`);
+              added.push(crossing.kick - drive(bare, x, z, heading, speed).kick);
             }
           }
         }
       }
     }
     expect(rolled).toEqual([]);
-    // Metres a second upwards in one tick. Crossing the foot of a bank on flat ground can give more than ten.
-    expect(Math.max(...kicks)).toBeLessThan(1.5);
-    expect(Math.max(...kicks)).toBeGreaterThan(0.1);
+    expect(Math.max(...added)).toBeLessThan(1);
   });
+});
 
-  it("is a lap that the driver of the game can drive, up and down the hill", () => {
+describe("the test hills", () => {
+  const level = { ...createLevel("test hills", TEST_HILLS), trackside: NO_TRACKSIDE };
+  const track = level.track!;
+
+  it("are a lap that the driver of the game can drive, up and down the hill", () => {
     const world = createWorld(level);
     const car = createVehicle(world, DEFAULT_TUNING, level.spawn);
     const driver = createDriver(surveyRoad(track), { pace: 1, bias: 0 });
