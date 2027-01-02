@@ -30,7 +30,7 @@ import { createStartCues } from "./audio/startCue";
 import { STEERING_SPEED, loadSettings, saveSettings, type CameraView } from "./settings/settings";
 import type { TrackId } from "./track/catalogue";
 import { createChaseCamera } from "./render/chaseCamera";
-import { createCarEffects } from "./render/effects";
+import { createEffectsFactory, PLAYER_EFFECTS } from "./render/effects";
 import { RIVAL_COLOR, createGhostView, type GhostView } from "./render/ghostView";
 import { createLeaderboardScreen } from "./render/leaderboardScreen";
 import { loadPlayerKey } from "./settings/playerKey";
@@ -119,8 +119,9 @@ async function start(): Promise<void> {
     return (paint?: number) => createGeneratedCar(tuning, paint);
   });
   const car = createCarView(tuning, createCar());
-  const effects = createCarEffects(tuning);
-  const opponents = createOpponentsView(tuning, createCar);
+  const createEffects = createEffectsFactory(tuning);
+  const effects = createEffects(PLAYER_EFFECTS);
+  const opponents = createOpponentsView(tuning, createCar, createEffects);
   view.scene.add(car.group, effects.object, opponents.object);
   const chase = createChaseCamera(view.resize());
   const replayCamera = createReplayCamera(chase.camera.aspect);
@@ -184,6 +185,7 @@ async function start(): Promise<void> {
     lapTimer?.reset();
     ghost?.reset(vehicle.currentPose);
     teleported = true;
+    opponents.clearEffects();
   };
   /** Starts what the settings say. */
   const startOver = (): void => {
@@ -227,6 +229,7 @@ async function start(): Promise<void> {
           chase.setView(settings.camera);
           input.consumeReset();
           teleported = true;
+          opponents.clearEffects();
           // Back in the middle of a drive the player needs a moment to take the wheel again.
           const racing = session?.race.cars[session.player];
           setPaused(!racing || racing.finished === null);
@@ -610,7 +613,8 @@ async function start(): Promise<void> {
       if (index === player || (!replayed && session?.isAway(index))) return [];
       return [{ name, color, ...(replayed?.cars[index] ?? { previous: other.previousPose, current: other.currentPose }) }];
     });
-    opponents.update(drawnOpponents, alpha);
+    if (replayed?.jumped) opponents.clearEffects();
+    opponents.update(drawnOpponents, alpha, shownSeconds);
     startLights.update(session);
     // Whoever has given up qualifying hears no start: the grid is on screen.
     const startCue = startCueOf(session?.race.cars[session.player]?.finished === null ? session.race : null);
