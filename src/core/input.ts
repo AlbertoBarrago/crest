@@ -1,3 +1,5 @@
+import { NO_TOUCH, type Pedal, type TouchState } from "./touch";
+
 /**
  * Device-independent driving command for one simulation tick.
  * It is the only thing the vehicle knows about the player.
@@ -94,6 +96,27 @@ export function driveInputFromGamepad(pad: GamepadLike): DriveInput {
   };
 }
 
+/** How far the stick has to go to tell a hand on the gamepad from a worn one lying there. */
+const PAD_IN_HAND = 0.5;
+
+/** Whether somebody is using this gamepad. */
+export const isPadInUse = (pad: GamepadLike): boolean =>
+  pad.buttons.some(({ value }) => value > TRIGGER_DEADZONE) || pad.axes.slice(0, 2).some((axis) => Math.abs(axis) > PAD_IN_HAND);
+
+/** What each pedal on the screen does. */
+const TOUCH_PEDALS: Record<Pedal, Partial<DriveInput>> = {
+  throttle: { throttle: 1 },
+  brake: { brake: 1 },
+  boost: { throttle: 1, boost: true },
+  drift: { throttle: 1, handbrake: true },
+};
+
+/** Maps the fingers on the screen to a driving command. */
+export function driveInputFromTouch({ steer, pedals }: TouchState): DriveInput {
+  const down = [...pedals].map((pedal): DriveInput => ({ ...NEUTRAL_INPUT, ...TOUCH_PEDALS[pedal] }));
+  return down.reduce(mergeDriveInputs, { ...NEUTRAL_INPUT, steer });
+}
+
 /** Combines two devices so either can drive: the stronger command wins on each channel. */
 export function mergeDriveInputs(a: DriveInput, b: DriveInput): DriveInput {
   return {
@@ -117,10 +140,12 @@ export function withoutHeld(pad: GamepadLike, held: Set<number>): GamepadLike {
 }
 
 export interface InputSource {
-  /** Samples keyboard and gamepad. Call once per simulation tick. */
+  /** Samples keyboard, gamepad and touch screen. Call once per simulation tick. */
   read(): DriveInput;
   /** True once per reset request (edge-triggered). */
   consumeReset(): boolean;
+  /** Asks for a reset, as the key does: for a control on the screen. */
+  requestReset(): void;
   /** True while the player holds the control that looks behind. It is about the view, not the car. */
   lookingBack(): boolean;
   /** The gamepad as it is now, for the menus, or null without one. */
@@ -136,8 +161,8 @@ export interface InputSource {
 const isInDialog = (target: EventTarget | null): boolean =>
   target !== null && "closest" in target && (target as Element).closest("dialog") !== null;
 
-/** Tracks keyboard state on `target` and polls the first connected gamepad. */
-export function createInputSource(target: Window): InputSource {
+/** Tracks keyboard state on `target` and polls the first connected gamepad, and the touch screen through `touch`. */
+export function createInputSource(target: Window, touch: () => TouchState = () => NO_TOUCH): InputSource {
   const pressed = new Set<string>();
   let resetRequested = false;
   let padResetHeld = false;
@@ -195,24 +220,27 @@ export function createInputSource(target: Window): InputSource {
 
   return {
     read() {
-      const keyboard = driveInputFromKeys(pressed);
+      const byHand = mergeDriveInputs(driveInputFromKeys(pressed), driveInputFromTouch(touch()));
       const pad = drivingPad();
       if (!pad) {
         // A pad unplugged with the button down must not swallow the next press.
         padResetHeld = false;
-        return keyboard;
+        return byHand;
       }
 
       const padReset = pad.buttons[PAD.reset]?.pressed ?? false;
       if (padReset && !padResetHeld) resetRequested = true;
       padResetHeld = padReset;
 
-      return mergeDriveInputs(keyboard, driveInputFromGamepad(pad));
+      return mergeDriveInputs(byHand, driveInputFromGamepad(pad));
     },
     consumeReset() {
       const requested = resetRequested;
       resetRequested = false;
       return requested;
+    },
+    requestReset() {
+      resetRequested = true;
     },
     lookingBack() {
       return anyPressed(pressed, KEYS.lookBack) || (drivingPad()?.buttons[PAD.lookBack]?.pressed ?? false);
