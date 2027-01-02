@@ -1,5 +1,5 @@
 import { bankBeside, shoulderWidth } from "../track/bank";
-import { FLAT_GROUND, type Ground } from "../track/ground";
+import type { Ground } from "../track/ground";
 import type { Track } from "../track/track";
 import { hash, planeNoise } from "./noise";
 
@@ -25,7 +25,7 @@ const REACH = 9;
 const STATION_SLACK = 0.3;
 
 /** Chooses where tufts of grass stand along the road: on the banks and on the ground just beyond them. */
-export function placeTufts(track: Track, ground: Ground = FLAT_GROUND): Tuft[] {
+export function placeTufts(track: Track, ground: Ground): Tuft[] {
   const { stations } = track;
   const clearance = track.width / 2 + TUFT_MARGIN + STATION_SLACK;
   const tufts: Tuft[] = [];

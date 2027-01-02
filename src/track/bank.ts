@@ -1,5 +1,5 @@
 import type { Vec3 } from "../physics/math";
-import { FLAT_GROUND, type Ground } from "./ground";
+import type { Ground } from "./ground";
 import type { Station, Track } from "./track";
 
 /** Horizontal run of a shoulder per metre of drop: gentle enough to drive back up. */
@@ -19,13 +19,13 @@ function roadEdge(track: Track, { position, left }: Station, side: 1 | -1): Vec3
  * Horizontal width of the shoulder beside `station`. `side` is +1 for the left edge, -1 for the
  * right. Scenery uses it to stay off the bank.
  */
-export function shoulderWidth(track: Track, station: Station, side: 1 | -1, ground: Ground = FLAT_GROUND): number {
+export function shoulderWidth(track: Track, station: Station, side: 1 | -1, ground: Ground): number {
   const edge = roadEdge(track, station, side);
   return Math.max(MIN_SHOULDER_WIDTH, (edge.y - ground.heightAt(edge.x, edge.z)) * SHOULDER_RUN);
 }
 
 /** The shoulder beside a station: from the road's edge out to where it meets the ground. */
-export function shoulderLine(track: Track, station: Station, side: 1 | -1, ground: Ground = FLAT_GROUND): { edge: Vec3; foot: Vec3 } {
+export function shoulderLine(track: Track, station: Station, side: 1 | -1, ground: Ground): { edge: Vec3; foot: Vec3 } {
   const edge = roadEdge(track, station, side);
   const width = shoulderWidth(track, station, side, ground);
   const [x, z] = [edge.x + station.left.x * side * width, edge.z + station.left.z * side * width];
@@ -47,7 +47,7 @@ export interface Bank {
  * The bank `share` of the way from station `index` to the next one, as the mesh draws it: straight
  * from one station's to the other's.
  */
-export function bankBeside(track: Track, index: number, share: number, side: 1 | -1, ground: Ground = FLAT_GROUND): Bank {
+export function bankBeside(track: Track, index: number, share: number, side: 1 | -1, ground: Ground): Bank {
   const from = track.stations[index];
   const to = track.stations[(index + 1) % track.stations.length];
   if (!from || !to) throw new Error("A track needs stations to have anything beside it");

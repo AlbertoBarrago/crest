@@ -1,9 +1,7 @@
 import type { Vec3 } from "../physics/math";
 import { shoulderLine, shoulderWidth } from "./bank";
-import { FLAT_GROUND, type Ground } from "./ground";
+import type { Ground } from "./ground";
 import type { Track } from "./track";
-
-export { shoulderLine, shoulderWidth } from "./bank";
 
 /** Indexed triangle mesh in plain arrays, usable by both the physics engine and the renderer. */
 export interface MeshData {
@@ -129,7 +127,7 @@ function buildStrip(track: Track, row: (stationIndex: number) => Vec3[]): MeshDa
 }
 
 /** Builds the road surface and its shoulders from the track's stations, down to the ground given. */
-export function buildTrackMesh(track: Track, ground: Ground = FLAT_GROUND): TrackMesh {
+export function buildTrackMesh(track: Track, ground: Ground): TrackMesh {
   const halfWidth = track.width / 2;
   const station = (index: number) => {
     const found = track.stations[index];

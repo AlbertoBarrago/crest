@@ -1,6 +1,6 @@
 import type { Vec3 } from "../physics/math";
 import { bankBeside, shoulderLine } from "./bank";
-import { FLAT_GROUND, type Ground } from "./ground";
+import type { Ground } from "./ground";
 import { bendAt } from "./mesh";
 import type { Track } from "./track";
 
@@ -106,7 +106,7 @@ function stretches(count: number, test: (index: number) => boolean): number[][] 
  * high, tyres in front of them where a corner is tight, walls along the start straight, boards
  * before and around the corners. The barriers stop the car (`barrierBlocks.ts`), the boards do not.
  */
-export function placeTrackside(track: Track, ground: Ground = FLAT_GROUND): Trackside {
+export function placeTrackside(track: Track, ground: Ground): Trackside {
   const { stations, spacing } = track;
   const count = stations.length;
   const wrap = (index: number): number => ((index % count) + count) % count;

@@ -1,5 +1,5 @@
 import { shoulderWidth } from "../track/bank";
-import { FLAT_GROUND, type Ground } from "../track/ground";
+import type { Ground } from "../track/ground";
 import type { RoadsideWoods, Track } from "../track/track";
 import { hash, planeNoise } from "./noise";
 import { TREE_BOX, type TreeSpecies } from "./treeBox";
@@ -36,7 +36,7 @@ export const CROWN_MARGIN = 5;
  * close on both sides, and the ground away from it is left nearly bare: trees nobody sees cost as
  * much as the others. They are visual only: the car drives through them.
  */
-export function placeTrees(track: Track, ground: Ground = FLAT_GROUND): TreePlacement[] {
+export function placeTrees(track: Track, ground: Ground): TreePlacement[] {
   const { woods } = track;
   // How far from each point of the centre line the ground is taken, on its left and on its right.
   const road = track.stations.map((station) => ({
