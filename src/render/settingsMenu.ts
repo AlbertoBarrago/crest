@@ -1,11 +1,15 @@
 import type { PadScreen } from "../core/menuPad";
 import {
   CAMERA_VIEWS,
+  COMMENTARY_LANGUAGES,
+  COMMENTARY_MODES,
   FRAME_RATES,
   GRAPHICS_QUALITIES,
   RACING_LINE_MODES,
   STEERING_RESPONSES,
   type CameraView,
+  type CommentaryLanguage,
+  type CommentaryMode,
   type Settings,
 } from "../settings/settings";
 import { createMenuRows } from "./menuRows";
@@ -43,6 +47,14 @@ const CAMERA_LABELS: Record<CameraView, string> = {
   high: "Behind, higher up",
   onboard: "First person",
 };
+
+const COMMENTARY_LABELS: Record<CommentaryMode, string> = {
+  off: "Off",
+  subtitles: "Subtitles",
+  voice: "Voice and subtitles",
+};
+
+const COMMENTARY_LANGUAGE_LABELS: Record<CommentaryLanguage, string> = { en: "English", sc: "Sardu" };
 
 const LABELS: Record<string, string> = {
   off: "Off",
@@ -126,6 +138,10 @@ export function createSettingsMenu(document: Document, settings: Settings, event
     settings.music = value;
   });
 
+  const commentaryVolume = slider(settings.commentaryVolume, (value) => {
+    settings.commentaryVolume = value;
+  });
+
   const game = document.createElement("fieldset");
   game.append(
     Object.assign(document.createElement("legend"), { textContent: "Game" }),
@@ -158,6 +174,40 @@ export function createSettingsMenu(document: Document, settings: Settings, event
       }),
       "On a fast display 60 keeps the computer cooler.",
     ),
+  );
+  const commentary = document.createElement("fieldset");
+  commentary.append(
+    Object.assign(document.createElement("legend"), { textContent: "Commentary" }),
+    row(
+      document,
+      "Race commentary",
+      choice(
+        document,
+        COMMENTARY_MODES,
+        settings.commentary,
+        (mode) => {
+          settings.commentary = mode;
+          change();
+        },
+        COMMENTARY_LABELS,
+      ),
+      "The voice is one of your device. Without a fitting one there are the subtitles.",
+    ),
+    row(
+      document,
+      "Language",
+      choice(
+        document,
+        COMMENTARY_LANGUAGES,
+        settings.commentaryLanguage,
+        (language) => {
+          settings.commentaryLanguage = language;
+          change();
+        },
+        COMMENTARY_LANGUAGE_LABELS,
+      ),
+    ),
+    row(document, "Voice volume", commentaryVolume),
   );
   const camera = choice(
     document,
@@ -226,7 +276,7 @@ export function createSettingsMenu(document: Document, settings: Settings, event
   }
   actions.append(credits);
 
-  dialog.append(title, game, driving, actions);
+  dialog.append(title, game, commentary, driving, actions);
   document.body.append(dialog);
 
   dialog.addEventListener("close", () => events.closed());
