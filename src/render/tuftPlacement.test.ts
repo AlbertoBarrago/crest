@@ -4,6 +4,8 @@ import { TRACKS } from "../track/catalogue";
 import { CIRCUIT } from "../track/circuit";
 import { FLAT_GROUND } from "../track/ground";
 import { buildTrackMesh } from "../track/mesh";
+import { buildTerrain } from "../track/terrain";
+import { HILLY_TRACKS } from "../track/testHills";
 import { buildTrack, type Station, type Track } from "../track/track";
 import { TUFT_MARGIN, placeTufts } from "./tuftPlacement";
 
@@ -50,6 +52,32 @@ describe.each(TRACKS)("tufts of grass of $name", ({ definition }) => {
         return Math.abs(y - (hit?.point.y ?? 0));
       });
     expect(Math.max(...gaps)).toBeLessThan(0.05);
+  });
+});
+
+describe.each(HILLY_TRACKS)("tufts of grass of $name, on its hills", ({ definition }) => {
+  const track = buildTrack(definition);
+  const ground = buildTerrain(track, definition.relief);
+  const { surfaceAt } = ground.terrain!;
+  const tufts = placeTufts(track, ground);
+
+  it("stand on the land and lean with it, both ends of them", () => {
+    const floating = tufts.filter(({ x, y, z, slope }) => {
+      if (!slope) return true;
+      const ends = [[0, 0], [0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]] as const;
+      // Where two stretches of bank or two cells of the land meet there is a crease under it.
+      return ends.some(([dx, dz]) => Math.abs(y + slope.x * dx + slope.z * dz - surfaceAt(x + dx, z + dz)) > 0.08);
+    });
+    expect(tufts.filter(({ x, y, z }) => Math.abs(y - surfaceAt(x, z)) > 0.05)).toEqual([]);
+    expect(floating.length).toBeLessThan(tufts.length * 0.01);
+  });
+
+  it("are as thick as beside a road on flat ground, and off the road", () => {
+    const perMetre = tufts.length / track.length;
+    expect(perMetre).toBeGreaterThan(10);
+    expect(perMetre).toBeLessThan(20);
+    const toRoad = Math.min(...tufts.map(({ x, z }) => Math.min(...track.stations.map(({ position }) => Math.hypot(position.x - x, position.z - z)))));
+    expect(toRoad).toBeGreaterThan(track.width / 2 + TUFT_MARGIN * 0.4);
   });
 });
 
