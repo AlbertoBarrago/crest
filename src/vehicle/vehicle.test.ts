@@ -628,6 +628,7 @@ describe("at high speed", () => {
   /** Flat ground with room to reach top speed and corner there: the arena is too small for it. */
   const OPEN_LEVEL: Level = {
     name: "open",
+    car: ARENA_LEVEL.car,
     ground: { halfSize: 6000, surface: "tarmac" },
     boxes: [],
     track: null,

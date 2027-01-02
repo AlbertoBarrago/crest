@@ -4,7 +4,6 @@ import { FIXED_STEP_SECONDS } from "../core/loop";
 import { createTrackLevel } from "../level/level";
 import { dot, rotateVector, type Quat, type Vec3 } from "../physics/math";
 import { createWorld, initPhysics } from "../physics/world";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type VehiclePose } from "../vehicle/vehicle";
 import { TRACKS } from "./catalogue";
 import type { Track } from "./track";
@@ -85,7 +84,7 @@ describe.each(TRACKS)("a lap of $name", { timeout: TIMEOUT_MS }, ({ id, definiti
     const track = level.track;
     if (!track) throw new Error("The level has no track");
     const world = createWorld(level);
-    const vehicle = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
+    const vehicle = createVehicle(world, structuredClone(level.car.tuning), level.spawn);
 
     const count = track.stations.length;
     const timeLimit = Math.max(TIME_LIMIT_SECONDS, track.length / SLOWEST_AVERAGE);

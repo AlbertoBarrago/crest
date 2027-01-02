@@ -1,14 +1,14 @@
 import { DEFAULT_SOUND, createEngineSound } from "./audio/engineSound";
 import { createMenuMusic } from "./audio/menuMusic";
 import { createOtherCars } from "./audio/otherCars";
-import { ARENA, queryFor, readAddress, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
+import { ARENA, queryFor, readAddress, readCar, readRival, withLoadedLevel, withRival, withoutStart, type Start } from "./core/address";
 import { NEUTRAL_INPUT, createInputSource } from "./core/input";
 import { createFramePacer } from "./core/framePacer";
 import { FIXED_STEP_SECONDS, createFixedStepper } from "./core/loop";
 import { nextCameraView, shortcutFromKey } from "./core/shortcuts";
 import { createMenuPad, type PadScreen } from "./core/menuPad";
 import { createTuningPanel } from "./debug/tuningPanel";
-import { ARENA_LEVEL, createTrackLevel } from "./level/level";
+import { ARENA_LEVEL, createTrackLevel, withCar } from "./level/level";
 import { createWorld, initPhysics } from "./physics/world";
 import { ROOMS_URL } from "./net/roomsUrl";
 import { loadBestLap, loadGhost, saveBestLap } from "./race/bestLapStore";
@@ -21,7 +21,7 @@ import { QUALIFYING_LAPS, rankQualifiers, setTimes, type Qualifier } from "./rac
 import { PLAYER, PLAYER_COLOR, createRaceSession, unqualifiedGrid, type Entrant, type RaceSession, type RacingCar } from "./race/raceSession";
 import { createRecording } from "./replay/recording";
 import { createGeneratedCar } from "./render/carBody";
-import { loadCarModel } from "./render/carModel";
+import { CAR_LOOKS } from "./render/carLook";
 import { createCarView } from "./render/carView";
 import { createRacingLineView } from "./render/racingLineView";
 import { createSettingsMenu } from "./render/settingsMenu";
@@ -50,7 +50,7 @@ import { createTitleScreen } from "./render/titleScreen";
 import { createReplayScreen, type ReplayScreen } from "./render/replayScreen";
 import { createLevelView } from "./render/scene";
 import { createShowcaseCamera } from "./render/showcaseCamera";
-import { DEFAULT_TUNING } from "./vehicle/tuning";
+import { CARS } from "./vehicle/cars";
 import { createVehicle, type Vehicle } from "./vehicle/vehicle";
 
 declare global {
@@ -103,17 +103,23 @@ async function start(): Promise<void> {
 
   await initPhysics();
 
-  const tuning = structuredClone(DEFAULT_TUNING);
   const settings = loadSettings();
   const request = readAddress(window.location.search, settings.track, invitedRoom() !== null);
   rewriteQuery((query) => withLoadedLevel(query, request.level));
-  const level = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  const ownLevel = request.level === ARENA ? ARENA_LEVEL : createTrackLevel(request.level);
+  // Not for players: the car belongs to the track, in everybody's best laps and in the rooms.
+  const triedCar = import.meta.env.DEV ? readCar(window.location.search) : null;
+  const level = triedCar ? withCar(ownLevel, CARS[triedCar]) : ownLevel;
+  // Rooms and leaderboards take it that everybody drives the car of the track.
+  const roomsUrl = triedCar ? null : ROOMS_URL;
+  /** What the player drives. The debug panel and the player's own steering change it, not that of the others. */
+  const tuning = structuredClone(level.car.tuning);
   const world = createWorld(level);
   const vehicle = createVehicle(world, tuning, level.spawn);
   const input = createInputSource(window);
 
   const view = createLevelView(canvas, level);
-  const createCar = await loadCarModel(tuning).catch((error: unknown) => {
+  const createCar = await CAR_LOOKS[level.car.id](tuning).catch((error: unknown) => {
     // The game is playable without the model: say what went wrong and draw the generated car.
     console.error("Car model not loaded, using the generated car", error);
     return (paint?: number) => createGeneratedCar(tuning, paint);
@@ -130,15 +136,15 @@ async function start(): Promise<void> {
   const lapHud = createLapHud(document);
   const minimap = createMinimap(document, level.track);
   const nameTags = createNameTags(document);
-  const lapTimer = level.track ? createLapTimer(level.track, loadBestLap(level.name)) : null;
-  const ghost = lapTimer ? createGhost(loadGhost(level.name)) : null;
+  const lapTimer = level.track ? createLapTimer(level.track, triedCar ? null : loadBestLap(level.name)) : null;
+  const ghost = lapTimer ? createGhost(triedCar ? null : loadGhost(level.name)) : null;
   const ghostView = ghost ? createGhostView(tuning, createCar()) : null;
   if (ghostView) view.scene.add(ghostView.object);
-  const road = level.track ? surveyRoad(level.track) : null;
+  const road = level.track ? surveyRoad(level.track, level.car) : null;
   const racingLine = road ? createRacingLineView(road.track, road.line) : null;
   if (racingLine) view.scene.add(racingLine.object);
   const soundSettings = structuredClone(DEFAULT_SOUND);
-  const sound = createEngineSound(soundSettings);
+  const sound = createEngineSound(soundSettings, level.car.engineNote);
   const otherCars = createOtherCars();
   const music = createMenuMusic();
   // Not for players: it changes how the car drives, in races with others too.
@@ -157,8 +163,8 @@ async function start(): Promise<void> {
     racingLine?.setMode(settings.racingLine);
     chase.setView(settings.camera);
     soundSettings.volume = settings.volume;
-    tuning.steering.rate = DEFAULT_TUNING.steering.rate * STEERING_SPEED[settings.steering];
-    tuning.steering.lockSeconds = DEFAULT_TUNING.steering.lockSeconds / STEERING_SPEED[settings.steering];
+    tuning.steering.rate = level.car.tuning.steering.rate * STEERING_SPEED[settings.steering];
+    tuning.steering.lockSeconds = level.car.tuning.steering.lockSeconds / STEERING_SPEED[settings.steering];
     view.setQuality(settings.graphics);
     syncSize();
   };
@@ -240,7 +246,7 @@ async function start(): Promise<void> {
       })
     : null;
   const credits = createCreditsScreen(document);
-  const boards = ROOMS_URL && level.track ? createLapBoards(ROOMS_URL, loadPlayerKey()) : null;
+  const boards = roomsUrl && level.track ? createLapBoards(roomsUrl, loadPlayerKey()) : null;
   /** Somebody else's lap, driven beside the player's in time attack, or null. */
   let rival: RivalLap | null = null;
   /** What the lap clock says of it. */
@@ -335,7 +341,7 @@ async function start(): Promise<void> {
       restartRequested = true;
     },
     closed: () => unlockSound(),
-    online: level.track && ROOMS_URL
+    online: level.track && roomsUrl
       ? (track) => {
           if (!lobby || track !== request.level) {
             openTrack(track, "online");
@@ -351,11 +357,10 @@ async function start(): Promise<void> {
       syncMusic();
     },
   });
-  const lobby = request.level !== ARENA && ROOMS_URL
-    ? createLobbyScreen(document, ROOMS_URL, request.level, {
+  const lobby = request.level !== ARENA && roomsUrl
+    ? createLobbyScreen(document, roomsUrl, request.level, {
         started(room, players, at) {
-          const { track } = level;
-          if (!track || request.level === ARENA) return;
+          if (!road || request.level === ARENA) return;
           const { laps } = trackEntry(request.level);
           // Whatever this player was looking at, the others are on the grid.
           replay?.close();
@@ -367,7 +372,7 @@ async function start(): Promise<void> {
           restartRequested = false;
           input.consumeReset();
           grid = null;
-          startSession(() => createOnlineSession(world, track, vehicle, room, players, at, laps));
+          startSession(() => createOnlineSession(world, road, vehicle, room, players, at, laps));
           unlockSound();
         },
         left(reason) {
@@ -650,7 +655,7 @@ async function start(): Promise<void> {
     minimap.update(mapCars);
     const best = lapTimer?.times.best ?? null;
     if (best !== null && best !== savedBest) {
-      saveBestLap(level.name, best, ghost?.lap ?? null);
+      if (!triedCar) saveBestLap(level.name, best, ghost?.lap ?? null);
       savedBest = best;
     }
     if (racingLine) racingLine.object.visible = !modeMenu.open;

@@ -1,4 +1,4 @@
-import { type ByLoad, type Pipe, type Resonance, V12 } from "./engineTuning";
+import type { ByLoad, EngineNote, Pipe, Resonance } from "./engineTuning";
 import { createRandom } from "./random";
 
 /** What the engine is doing, plus the multipliers of the debug panel. */
@@ -167,14 +167,14 @@ export class EngineSynth {
   private readonly beforeClip: DcBlocker;
   private readonly afterClip: DcBlocker;
 
-  constructor(private readonly sampleRate: number) {
-    const longestHeader = Math.max(...V12.firings.map(({ header }) => header));
-    const [left, right] = V12.pipes;
+  constructor(private readonly sampleRate: number, private readonly note: EngineNote) {
+    const longestHeader = Math.max(...this.note.firings.map(({ header }) => header));
+    const [left, right] = this.note.pipes;
     this.exhausts = [
       new Exhaust(left, longestHeader, sampleRate),
       new Exhaust(right, longestHeader, sampleRate),
     ];
-    this.resonances = V12.resonances.map((source) => {
+    this.resonances = this.note.resonances.map((source) => {
       const filter = new Filter(sampleRate);
       filter.tune(source.frequency, source.q);
       return { filter, source };
@@ -188,12 +188,12 @@ export class EngineSynth {
   render(output: Float32Array, controls: EngineControls): void {
     const { sampleRate, exhausts, resonances, tone } = this;
     const { revs } = controls;
-    const targetRpm = Math.max(0, controls.rpm) * V12.revScale;
+    const targetRpm = Math.max(0, controls.rpm) * this.note.revScale;
     if (this.rpm === 0) this.rpm = targetRpm;
     const rpmStep = (targetRpm - this.rpm) / output.length;
 
     const blockSeconds = output.length / sampleRate;
-    const heard = (pedal: number): number => pedal + (1 - pedal) * V12.engineBraking * revs * revs;
+    const heard = (pedal: number): number => pedal + (1 - pedal) * this.note.engineBraking * revs * revs;
     const loadBefore = this.load;
     this.load += (controls.load - this.load) * (1 - Math.exp(-blockSeconds / LOAD_GLIDE));
     const loadStep = (this.load - loadBefore) / output.length;
@@ -201,11 +201,11 @@ export class EngineSynth {
     this.fuel +=
       (this.load > 0.3 ? 1 - this.fuel : -this.fuel) * (1 - Math.exp(-blockSeconds / (this.load > 0.3 ? CHARGE_SECONDS : OVERRUN_SECONDS)));
 
-    const sharpness = onePole(byLoad(V12.pulse, load) * (0.8 + 0.4 * revs), sampleRate);
-    const breath = byLoad(V12.breath, load) * controls.breath * 6;
+    const sharpness = onePole(byLoad(this.note.pulse, load) * (0.8 + 0.4 * revs), sampleRate);
+    const breath = byLoad(this.note.breath, load) * controls.breath * 6;
     const breathCorner = onePole(900 + 1600 * revs, sampleRate);
-    tone.tune((byLoad(V12.brightness, load) + V12.revsBrightness * revs) * controls.brightness, 0.7);
-    const drive = V12.drive * controls.drive;
+    tone.tune((byLoad(this.note.brightness, load) + this.note.revsBrightness * revs) * controls.brightness, 0.7);
+    const drive = this.note.drive * controls.drive;
 
     for (let index = 0; index < output.length; index++) {
       this.rpm += rpmStep;
@@ -218,7 +218,7 @@ export class EngineSynth {
       const rough = this.turbulence * breath;
       const pressure = exhausts[0].step(sharpness, rough) + exhausts[1].step(sharpness, rough);
 
-      let mix = pressure * V12.direct;
+      let mix = pressure * this.note.direct;
       for (const { filter, source } of resonances) {
         filter.step(pressure);
         mix += filter.band * byLoad(source.level, sampleLoad);
@@ -227,13 +227,13 @@ export class EngineSynth {
       const clipped = Math.tanh(this.beforeClip.step(mix) * drive + CLIP_BIAS) - CLIP_REST;
       tone.step(this.afterClip.step(clipped));
 
-      output[index] = tone.low * (0.3 + 0.15 * revs + 0.55 * sampleLoad) * V12.level;
+      output[index] = tone.low * (0.3 + 0.15 * revs + 0.55 * sampleLoad) * this.note.level;
     }
   }
 
   /** Moves the crank by one sample and lights the cylinder that comes due. */
   private advance(cycleStep: number, revs: number, load: number, pedal: number): void {
-    const { firings, irregularity } = V12;
+    const { firings, irregularity } = this.note;
     if (cycleStep <= 0) return;
     this.phase += cycleStep;
     while (this.phase >= this.due) {
@@ -244,7 +244,7 @@ export class EngineSynth {
       // A lazy, nearly closed engine burns unevenly; a loaded one settles down.
       const unsettled = 1.6 - 0.8 * load;
       const spread = irregularity.strength * unsettled;
-      const popping = this.random() < (V12.overrunPops * this.fuel * (1 - pedal) * revs) / rate;
+      const popping = this.random() < (this.note.overrunPops * this.fuel * (1 - pedal) * revs) / rate;
       const burn = popping ? 1.6 + this.random() : (0.45 + 0.55 * load) * (1 + spread * (this.random() * 2 - 1));
       // Pulses that come faster add up: grow slower than the rate, so that the revs do not drown the idle.
       const area = (this.sampleRate / REFERENCE_RATE) * Math.sqrt(REFERENCE_RATE / Math.max(rate, 20));

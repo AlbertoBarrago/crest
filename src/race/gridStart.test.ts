@@ -4,7 +4,6 @@ import { FIXED_STEP_SECONDS } from "../core/loop";
 import { ARENA_LEVEL, createTrackLevel, type Level } from "../level/level";
 import { createWorld, initPhysics } from "../physics/world";
 import { TRACKS } from "../track/catalogue";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createVehicle, type VehiclePose } from "../vehicle/vehicle";
 import { createLapTimer } from "./lapTimer";
 import { surveyRoad } from "./driver";
@@ -18,7 +17,7 @@ beforeAll(initPhysics);
 
 function setUp(level: Level) {
   const world = createWorld(level);
-  return { world, vehicle: createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn) };
+  return { world, vehicle: createVehicle(world, structuredClone(level.car.tuning), level.spawn) };
 }
 
 const dropped = (from: VehiclePose, to: VehiclePose): number => Math.abs(to.position.y - from.position.y);
@@ -47,7 +46,7 @@ describe.each(TRACKS)("the grid of $name", ({ id, laps }) => {
 
   it("has every car of a race already standing on its wheels", () => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, surveyRoad(track), vehicle, unqualifiedGrid("normal"), laps);
+    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"), laps);
     const start = session.racers.map((racer) => racer.vehicle.currentPose);
     const furthest = start.map(() => 0);
     for (let tick = 0; tick < TICKS; tick++) {
@@ -65,7 +64,7 @@ describe.each(TRACKS)("the grid of $name", ({ id, laps }) => {
   /** The player's poses at the lights with this much throttle, and the first one after they go out. */
   const waitAtLights = (throttle: number) => {
     const { world, vehicle } = setUp(level);
-    const session = createRaceSession(world, surveyRoad(track), vehicle, unqualifiedGrid("normal"), laps);
+    const session = createRaceSession(world, surveyRoad(track, level.car), vehicle, unqualifiedGrid("normal"), laps);
     const waiting: VehiclePose[] = [];
     for (let tick = 0; tick < 1200; tick++) {
       const { started } = session.race;
@@ -81,7 +80,7 @@ describe.each(TRACKS)("the grid of $name", ({ id, laps }) => {
   it("lets the player rev out of gear at the lights, which moves nothing, and puts a gear in at the start", () => {
     const [idle, revving] = [waitAtLights(0), waitAtLights(1)];
     expect(revving.waiting.every(({ gear }) => gear === 0)).toBe(true);
-    expect(Math.max(...revving.waiting.map(({ rpm }) => rpm))).toBeGreaterThan(DEFAULT_TUNING.engine.redlineRpm * 0.95);
+    expect(Math.max(...revving.waiting.map(({ rpm }) => rpm))).toBeGreaterThan(level.car.tuning.engine.redlineRpm * 0.95);
     expect(revving.waiting.at(-1)?.position).toEqual(idle.waiting.at(-1)?.position);
     expect(revving.away.gear).toBe(1);
   });
@@ -89,7 +88,7 @@ describe.each(TRACKS)("the grid of $name", ({ id, laps }) => {
   it("keeps the whole car behind the line, and times the lap from there", () => {
     const { world, vehicle } = setUp(level);
     const line = track.stations[0]!.position;
-    expect(vehicle.currentPose.position.z + DEFAULT_TUNING.chassis.halfLength).toBeLessThan(line.z);
+    expect(vehicle.currentPose.position.z + level.car.tuning.chassis.halfLength).toBeLessThan(line.z);
 
     const timer = createLapTimer(track);
     let seconds = 0;

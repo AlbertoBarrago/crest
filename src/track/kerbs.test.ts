@@ -2,12 +2,12 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { beforeAll, describe, expect, it } from "vitest";
 import { NEUTRAL_INPUT } from "../core/input";
 import { FIXED_STEP_SECONDS } from "../core/loop";
-import { createTrackLevel } from "../level/level";
+import { createTrackLevel, withCar } from "../level/level";
 import { rotateVector } from "../physics/math";
 import { createWorld, initPhysics } from "../physics/world";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
+import { CARS, CAR_IDS, type CarId } from "../vehicle/cars";
 import { createVehicle } from "../vehicle/vehicle";
-import { TRACKS, type TrackId } from "./catalogue";
+import { TRACKS, type CatalogueEntry, type TrackId } from "./catalogue";
 import { kerbRise } from "./mesh";
 import { NO_TRACKSIDE } from "./trackside";
 
@@ -30,10 +30,11 @@ interface Crossing {
 
 beforeAll(initPhysics);
 
-/** Sends the car over raised kerbs all around the lap and lists the crossings that rolled it over. */
-function findRollovers(id: TrackId, crossings: Crossing[]): string[] {
+/** Sends the car over raised kerbs all around the lap and lists the crossings that rolled it over. It is the car of the track unless another is given. */
+function findRollovers(id: TrackId, crossings: Crossing[], type?: CarId): string[] {
+  const own = createTrackLevel(id);
   // Without the barriers: they stand where these cars cross, and this is about the kerbs alone.
-  const level = { ...createTrackLevel(id), trackside: NO_TRACKSIDE };
+  const level = { ...(type ? withCar(own, CARS[type]) : own), trackside: NO_TRACKSIDE };
   const { track } = level;
   if (!track) throw new Error("The level has no track");
   const world = createWorld(level);
@@ -55,7 +56,7 @@ function findRollovers(id: TrackId, crossings: Crossing[]): string[] {
         const down = new RAPIER.Ray({ x, y: SKY_HEIGHT, z }, { x: 0, y: -1, z: 0 });
         const hit = world.castRay(down, SKY_HEIGHT * 2, true);
         if (!hit) throw new Error("Nothing to stand on beside the road");
-        const car = createVehicle(world, DEFAULT_TUNING, { x, y: SKY_HEIGHT - hit.timeOfImpact + RIDE_HEIGHT, z });
+        const car = createVehicle(world, level.car.tuning, { x, y: SKY_HEIGHT - hit.timeOfImpact + RIDE_HEIGHT, z });
 
         const bodies: RAPIER.RigidBody[] = [];
         world.forEachRigidBody((body) => bodies.push(body));
@@ -97,5 +98,18 @@ describe.each(TRACKS)("raised kerbs of $name", ({ id }) => {
       [8, 20].map((angle) => ({ heading: "in" as const, angle, slide: 0, speed })),
     );
     expect(findRollovers(id, crossings)).toEqual([]);
+  });
+});
+
+describe.each(CAR_IDS.filter((car) => car !== "emberline"))("the raised kerbs under the %s", (car) => {
+  // A share and not "never": going over every angle, one crossing in some hundreds ends badly for
+  // any car, the supercar included (14 degrees and 35 m/s from the grass at 1203 m of Thornknot).
+  it.each(TRACKS.filter((track: CatalogueEntry) => track.car !== car))("hardly ever roll it over on $name, sliding off or coming back", ({ id }) => {
+    const crossings = SPEEDS.flatMap((speed): Crossing[] => [
+      ...[20, 40].map((angle) => ({ heading: "out" as const, angle, slide: 60, speed })),
+      ...[8, 20].map((angle) => ({ heading: "in" as const, angle, slide: 0, speed })),
+    ]);
+    // Ten places for each.
+    expect(findRollovers(id, crossings, car).length).toBeLessThanOrEqual(crossings.length * 10 * 0.01);
   });
 });

@@ -25,17 +25,18 @@ const apart = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z
 /** Machines with a world each, racing in one room over a connection with 40 ms each way. */
 function meet(paces: number[], laps: number = trackEntry(DEFAULT_TRACK).laps) {
   const place = createTestRoom(0.02);
-  const { track } = createCircuitLevel();
+  const { track, car: type } = createCircuitLevel();
   if (!track) throw new Error("The circuit has no track");
+  const road = surveyRoad(track, type);
   const machines = paces.map((pace, index) => {
     const level = createCircuitLevel();
     const world = createWorld(level);
     const car = createVehicle(world, structuredClone(DEFAULT_TUNING), level.spawn);
-    const driver = createDriver(surveyRoad(track), { pace, bias: 0 });
+    const driver = createDriver(road, { pace, bias: 0 });
     const machine: { client: RoomClient; session: RaceSession<RacingCar> | null; tick(): void } = {
       client: place.join(`Driver ${index}`, {
         started(players, at) {
-          machine.session = createOnlineSession(world, track, car, machine.client, players, at, laps);
+          machine.session = createOnlineSession(world, road, car, machine.client, players, at, laps);
           driver.reset(machine.session.race.cars[machine.session.player]?.station ?? 0);
         },
       }),

@@ -4,12 +4,10 @@ import { createTickClock } from "../net/clock";
 import type { Player } from "../net/messages";
 import { REPORT_TICKS } from "../net/remoteCar";
 import type { RoomClient } from "../net/roomClient";
-import type { Track } from "../track/track";
-import { DEFAULT_TUNING } from "../vehicle/tuning";
 import { createRemoteVehicle, type RemoteVehicle } from "../vehicle/remoteVehicle";
 import type { Vehicle } from "../vehicle/vehicle";
 import { foreseeCrashes } from "./crashes";
-import { createDriver, surveyRoad } from "./driver";
+import { createDriver, type Road } from "./driver";
 import { createPlacing } from "./placing";
 import { START_SECONDS, createRace } from "./race";
 import { COOL_DOWN_PACE, FALLEN, PLAYER_COLOR, type RaceSession, type Racer, type RacingCar } from "./raceSession";
@@ -38,14 +36,14 @@ export type RaceRoom = Pick<RoomClient, "car" | "players" | "racing" | "now" | "
  */
 export function createOnlineSession(
   world: RAPIER.World,
-  track: Track,
+  road: Road,
   playerCar: Vehicle,
   room: RaceRoom,
   players: readonly Player[],
   startAt: number,
   laps: number,
 ): RaceSession<RacingCar> {
-  const road = surveyRoad(track);
+  const { track } = road;
   const placing = createPlacing(track, road);
   const line = [...players].sort((a, b) => a.car - b.car);
   const player = line.findIndex(({ car }) => car === room.car);
@@ -58,7 +56,7 @@ export function createOnlineSession(
     return playerCar.currentPose;
   };
   const remotes = line.map(({ car }, slot): RemoteVehicle | null =>
-    car === room.car ? null : createRemoteVehicle(world, DEFAULT_TUNING, start(slot)),
+    car === room.car ? null : createRemoteVehicle(world, road.car.tuning, start(slot)),
   );
   start(player);
   const racers = line.map(({ car, name }, index): Racer<RacingCar> => ({

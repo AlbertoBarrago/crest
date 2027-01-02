@@ -7,9 +7,9 @@ import { createDriver, surveyRoad } from "./driver";
 import { createPlacing } from "./placing";
 
 describe("a driver", () => {
-  const { track } = createTrackLevel("thornknot");
+  const { track, car } = createTrackLevel("thornknot");
   if (!track) throw new Error("The level has no track");
-  const road = surveyRoad(track);
+  const road = surveyRoad(track, car);
   const placing = createPlacing(track, road);
   /** A car on the racing line, `metres` into the lap, going along it. */
   const carAt = (metres: number): VehiclePose => {
